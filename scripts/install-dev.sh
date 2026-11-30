@@ -34,7 +34,15 @@ RUNNING="Input Methods/RimeLingo.app/Contents/MacOS/RimeLingo"
 if pkill -f "$RUNNING" 2>/dev/null; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$RUNNING" >/dev/null || break; /bin/sleep 0.1; done
 fi
-pgrep -f "$RUNNING" >/dev/null || open -g "$DEST/RimeLingo.app"
+# Right after the old process went away LaunchServices may still refuse (error -600):
+# try a few times instead of leaving the user without an input method.
+if ! pgrep -f "$RUNNING" >/dev/null; then
+  for _ in 1 2 3 4 5; do
+    open -g "$DEST/RimeLingo.app" 2>/dev/null && break
+    /bin/sleep 0.5
+  done
+  pgrep -f "$RUNNING" >/dev/null || echo "warning: could not start RimeLingo; it starts when its input source is next used." >&2
+fi
 # A system-wide copy (/Library) has the same bundle id: macOS may launch either one and
 # keeps showing cached icons. Exactly one copy should exist.
 if [[ -d "/Library/Input Methods/RimeLingo.app" ]]; then
