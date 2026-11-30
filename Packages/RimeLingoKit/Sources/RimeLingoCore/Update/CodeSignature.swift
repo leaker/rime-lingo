@@ -130,8 +130,14 @@ public enum UpdateEligibility: Equatable, Sendable {
     case eligible(bundle: URL)
     /// No manifest key yet: the feature is inert.
     case notConfigured
-    /// Not signed with the team's Developer ID Application certificate (Apple Development
-    /// and ad-hoc builds): never updated, never offered an update.
+    /// A development build (Apple Development or ad-hoc signature) installed in an Input
+    /// Methods folder the user can write to. Nothing happens by itself: no daily check, no
+    /// background download, no install when idle. The user's own "check" and "install"
+    /// replace it with the latest release, whatever its version, so that going back to a
+    /// release needs no manual install.
+    case manualOnly(bundle: URL)
+    /// A development build anywhere else (a build folder), or one whose own signature is
+    /// broken: never updated, never offered an update.
     case developmentBuild
     /// The bundle is not where the current user can replace its files.
     case unsupportedLocation(String)
@@ -141,10 +147,17 @@ public enum UpdateEligibility: Equatable, Sendable {
         guard keys.isConfigured else { return .notConfigured }
         let running = signature.evaluateRunningProcess()
         guard running.isValid, running.satisfiesDeveloperID, running.teamID == UpdateConfiguration.teamID else {
-            return .developmentBuild
+            guard running.isValid, isInstalledInputMethod(bundle), isReplaceable(bundle, fs: fs) else { return .developmentBuild }
+            return .manualOnly(bundle: bundle)
         }
         guard isReplaceable(bundle, fs: fs) else { return .unsupportedLocation(bundle.path) }
         return .eligible(bundle: bundle)
+    }
+
+    /// In an Input Methods folder, where the system runs input methods from: a build
+    /// product started from a build folder is not something to replace with a release.
+    static func isInstalledInputMethod(_ bundle: URL) -> Bool {
+        bundle.standardizedFileURL.deletingLastPathComponent().lastPathComponent == "Input Methods"
     }
 
     /// Whether the current user can replace the files of the bundle where it lies.
@@ -155,7 +168,7 @@ public enum UpdateEligibility: Equatable, Sendable {
 
     public var failure: UpdateFailure? {
         switch self {
-        case .eligible: nil
+        case .eligible, .manualOnly: nil
         case .notConfigured: .notConfigured
         case .developmentBuild: .developmentBuild
         case let .unsupportedLocation(path): .unsupportedLocation(path)

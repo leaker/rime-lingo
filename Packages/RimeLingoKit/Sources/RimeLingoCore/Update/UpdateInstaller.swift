@@ -18,6 +18,10 @@ public struct InstallMarker: Codable, Sendable, Equatable {
     public var bundle: String
     public var phase: Phase
     public var startedAt: Date
+    /// The backup beside this marker is the development build the install was replacing,
+    /// not a release. It is never restored at launch; the flag can only make a recovery
+    /// give the install up (see `recoverHoldingLock`), so it needs no authentication.
+    public var developmentBackup: Bool?
 
     static func read(_ url: URL) -> InstallMarker? {
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -87,7 +91,15 @@ public struct UpdateInstaller: Sendable {
     /// finds the same release at its next daily check and installs it again. Updates can
     /// go back on once a fixed release with a higher version is published. The relaunch
     /// helper or the settings app could do all of this later.
-    public func install(staged: URL, release: AppRelease, into bundle: URL, current: AppVersion, bundleID: String) throws {
+    ///
+    /// `replacingDevelopmentBuild` is the user putting a release over a development build:
+    /// the release need not be newer, and the backup is that development build. Should the
+    /// install fail, this call puts it back after checking that it still is the bundle
+    /// that was copied (valid signature, same identity and version). An install cut short
+    /// by a crash is different: at the next launch only a release is ever restored, so
+    /// the development build has to be installed again.
+    public func install(staged: URL, release: AppRelease, into bundle: URL, current: AppVersion, bundleID: String,
+                        replacingDevelopmentBuild: Bool = false) throws {
         // An install that could not be undone left its marker and the only good backup
         // behind: finish that first, and never build a new backup from a mixed bundle.
         if FileManager.default.fileExists(atPath: paths.marker.path),
@@ -95,7 +107,8 @@ public struct UpdateInstaller: Sendable {
             throw UpdateFailure.rollbackFailed(detail)
         }
         // The staging directory is user-writable: verify again right before using it.
-        try BundleVerification.verify(signature.evaluate(bundle: staged), release: release, bundleID: bundleID, installed: current)
+        try BundleVerification.verify(signature.evaluate(bundle: staged), release: release, bundleID: bundleID,
+                                      installed: replacingDevelopmentBuild ? nil : current)
 
         do {
             // A colour tag or custom icon given in Finder puts these on the bundle's
@@ -113,18 +126,20 @@ public struct UpdateInstaller: Sendable {
         // its sealed version (what is on disk, not what this process was started from) is
         // the one the update must be newer than.
         let backup = signature.evaluate(bundle: paths.backupApp)
-        guard Self.isRelease(backup, bundleID: bundleID), let installedVersion = backup.version else {
+        let trusted = replacingDevelopmentBuild ? backup.isValid && backup.bundleID == bundleID : Self.isRelease(backup, bundleID: bundleID)
+        guard trusted, let installedVersion = backup.version else {
             try? fs.removeItem(at: paths.backup)
             throw UpdateFailure.backupFailed("untrusted")
         }
-        guard AppVersion(installedVersion, build: backup.build) < release.appVersion else {
+        guard replacingDevelopmentBuild || AppVersion(installedVersion, build: backup.build) < release.appVersion else {
             try? fs.removeItem(at: paths.backup)
             throw UpdateFailure.notNewer
         }
 
         var marker = InstallMarker(pid: getpid(), from: .init(version: installedVersion, build: backup.build),
                                    to: .init(version: release.version, build: release.build),
-                                   bundle: bundle.path, phase: .prepare, startedAt: now())
+                                   bundle: bundle.path, phase: .prepare, startedAt: now(),
+                                   developmentBackup: replacingDevelopmentBuild ? true : nil)
         let replacer = replacer
         do {
             try marker.write(paths.marker)
@@ -143,7 +158,8 @@ public struct UpdateInstaller: Sendable {
                 try replacer.removeStale(plan)
                 try BundleVerification.verify(signature.evaluate(bundle: bundle), release: release, bundleID: bundleID, installed: nil)
             } catch {
-                try rollback(bundle: bundle, bundleID: bundleID, marker: marker, reason: Self.describe(error))
+                try rollback(bundle: bundle, bundleID: bundleID, marker: marker, reason: Self.describe(error),
+                             developmentBackup: replacingDevelopmentBuild)
             }
         } catch let failure as UpdateFailure {
             throw failure
@@ -163,12 +179,13 @@ public struct UpdateInstaller: Sendable {
 
     /// Restores the backup. Always throws: `.installFailed` when the previous version is
     /// back, `.rollbackFailed` (marker and backup kept for the next launch) when not.
-    private func rollback(bundle: URL, bundleID: String, marker: InstallMarker, reason: String) throws -> Never {
+    private func rollback(bundle: URL, bundleID: String, marker: InstallMarker, reason: String,
+                          developmentBackup: Bool = false) throws -> Never {
         var marker = marker
         marker.phase = .rollback
         try? marker.write(paths.marker)
         do {
-            try restore(bundle: bundle, bundleID: bundleID, marker: marker)
+            try restore(bundle: bundle, bundleID: bundleID, marker: marker, developmentBackup: developmentBackup)
         } catch {
             throw UpdateFailure.rollbackFailed("\(reason); \(Self.describe(error))")
         }
@@ -182,6 +199,14 @@ public struct UpdateInstaller: Sendable {
         info.isValid && info.satisfiesDeveloperID && info.teamID == UpdateConfiguration.teamID && info.bundleID == bundleID
     }
 
+    /// The development build an install copied before replacing it: still sealed, the
+    /// same identity and version.
+    private static func requireDevelopmentBuild(_ info: SignatureInfo, bundleID: String, version: InstallMarker.Version) throws {
+        guard info.isValid else { throw UpdateFailure.untrustedBundle }
+        guard info.bundleID == bundleID else { throw UpdateFailure.wrongBundle }
+        guard info.version == version.version, info.build == version.build else { throw UpdateFailure.versionMismatch }
+    }
+
     private static func requireRelease(_ info: SignatureInfo, bundleID: String, version: InstallMarker.Version) throws {
         guard info.isValid, info.satisfiesDeveloperID, info.teamID == UpdateConfiguration.teamID else {
             throw UpdateFailure.untrustedBundle
@@ -193,11 +218,15 @@ public struct UpdateInstaller: Sendable {
     /// The backup lies in a user-writable cache and the marker beside it is not
     /// authenticated: nothing is put into the bundle unless the backup is a release of
     /// ours, and the result is checked the same way.
-    private func restore(bundle: URL, bundleID: String, marker: InstallMarker) throws {
+    ///
+    /// `developmentBackup` is never read from a file: it is true only inside the install
+    /// that made the backup from the development build it was replacing a moment ago.
+    private func restore(bundle: URL, bundleID: String, marker: InstallMarker, developmentBackup: Bool = false) throws {
         guard BundleTree.entry(at: paths.backupApp)?.kind == .directory else { throw CocoaError(.fileNoSuchFile) }
-        try Self.requireRelease(signature.evaluate(bundle: paths.backupApp), bundleID: bundleID, version: marker.from)
+        let require = developmentBackup ? Self.requireDevelopmentBuild : Self.requireRelease
+        try require(signature.evaluate(bundle: paths.backupApp), bundleID, marker.from)
         try replacer.replace(from: paths.backupApp, into: bundle)
-        try Self.requireRelease(signature.evaluate(bundle: bundle), bundleID: bundleID, version: marker.from)
+        try require(signature.evaluate(bundle: bundle), bundleID, marker.from)
         process.registerWithLaunchServices(bundle)
     }
 
@@ -206,6 +235,16 @@ public struct UpdateInstaller: Sendable {
     /// over, or to one whose marker cannot be read, and is left alone.
     func discardKeptBackup() {
         guard !FileManager.default.fileExists(atPath: paths.marker.path) else { return }
+        try? fs.removeItem(at: paths.backup)
+    }
+
+    /// Drops the marker and the backup of an install that no longer concerns the bundle
+    /// (see `UpdateCoordinator.recoverAtLaunch`). Does nothing while another process
+    /// holds the lock.
+    func discardSupersededInstall() {
+        guard let lock = UpdateLock.acquire(paths) else { return }
+        defer { withExtendedLifetime(lock) {} }
+        try? fs.removeItem(at: paths.marker)
         try? fs.removeItem(at: paths.backup)
     }
 
@@ -259,6 +298,16 @@ public struct UpdateInstaller: Sendable {
                 try? fs.removeItem(at: paths.staged)
                 return .completed(version: marker.to.version, build: marker.to.build)
             }
+        }
+        if marker.developmentBackup == true {
+            // The backup is a development build: not something to put back from a cache
+            // anyone can write to. Once a whole bundle lies here again (the developer
+            // installed one, or a release was installed by hand) the interrupted install
+            // is over, and must not stand in the way of every later launch and update.
+            guard signature.evaluate(bundle: bundle).isValid else { return .failed("developmentBackup") }
+            try? fs.removeItem(at: paths.marker)
+            try? fs.removeItem(at: paths.backup)
+            return .cleaned
         }
         do {
             try restore(bundle: bundle, bundleID: bundleID, marker: marker)

@@ -392,15 +392,31 @@ import Testing
                                            keys: ManifestKeys(UpdateConfiguration.placeholderPublicKey)) == .notConfigured)
     }
 
-    @Test func developmentBuildsOfTheSameTeamNeverUpdate() {
+    @Test func installedDevelopmentBuildsUpdateOnlyByHand() {
         let signature = FakeSignature()
+        func evaluate(_ bundle: URL, fs: FaultyFileSystem = FaultyFileSystem()) -> UpdateEligibility {
+            UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: fs, keys: ManifestKeys(key))
+        }
         // Apple Development: valid, same team identifier, but not Developer ID.
         signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false, teamID: UpdateConfiguration.teamID)
-        #expect(UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: FaultyFileSystem(), keys: ManifestKeys(key)) == .developmentBuild)
-        signature.running = .unsigned  // ad hoc
-        #expect(UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: FaultyFileSystem(), keys: ManifestKeys(key)) == .developmentBuild)
+        #expect(evaluate(bundle) == .manualOnly(bundle: bundle))
+        signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false)  // ad hoc
+        #expect(evaluate(bundle) == .manualOnly(bundle: bundle))
         signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: true, teamID: "ABCDEFGHIJ")
-        #expect(UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: FaultyFileSystem(), keys: ManifestKeys(key)) == .developmentBuild)
+        #expect(evaluate(bundle) == .manualOnly(bundle: bundle))
+        // A build product run from a build folder is never replaced with a release,
+        #expect(evaluate(URL(fileURLWithPath: "/Users/someone/code/build/Release/RimeLingo.app")) == .developmentBuild)
+        // nor is a bundle the user cannot write to,
+        let readOnly = FaultyFileSystem()
+        readOnly.userWritable = false
+        #expect(evaluate(bundle, fs: readOnly) == .developmentBuild)
+        // a process without a valid signature of its own,
+        signature.running = .unsigned
+        #expect(evaluate(bundle) == .developmentBuild)
+        // or a build without a manifest key.
+        signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false)
+        #expect(UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: FaultyFileSystem(),
+                                           keys: ManifestKeys(UpdateConfiguration.placeholderPublicKey)) == .notConfigured)
     }
 
     @Test func aBundleTheUserCannotWriteIsLeftAlone() {

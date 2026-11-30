@@ -97,8 +97,15 @@ final class UpdateRig {
         #expect(rig.transport.requests.isEmpty)
     }
 
-    @Test func developmentBuildsNeverCheckDownloadOrInstall() async throws {
-        rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false, teamID: UpdateConfiguration.teamID)
+    /// Puts a development build of `version` where the rig's installed release was.
+    private func installDevelopmentBuild(version: String = "0.2.0", build: Int = 20) throws {
+        try FileManager.default.removeItem(at: rig.installed)
+        try makeBundle(rig.installed, version: version, build: build, extra: [fixtureDevelopmentPath: "dev"])
+        rig.signature.running = developmentRunning
+    }
+
+    @Test func developmentBuildsDoNothingByThemselves() async throws {
+        try installDevelopmentBuild()
         // Even with a verified update already staged by a release build.
         var state = UpdateState()
         state.phase = .ready
@@ -107,11 +114,148 @@ final class UpdateRig {
         try makeBundle(rig.updates.stagedApp, version: "0.3.0", build: 21)
         let before = snapshot(rig.installed)
         let coordinator = rig.coordinator()
+        #expect(await coordinator.eligibility() == .manualOnly(bundle: rig.installed))
+        _ = await coordinator.check(force: false)
+        _ = await coordinator.downloadIfNeeded()
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: false) == .notReady)
+        #expect(rig.transport.requests.isEmpty && snapshot(rig.installed) == before && rig.state == state)
+    }
+
+    @Test func aDevelopmentBuildOutsideAnInputMethodsFolderNeverUpdates() async throws {
+        rig.signature.running = developmentRunning
+        let clock = rig.clock
+        let coordinator = UpdateCoordinator(
+            paths: rig.paths, bundle: rig.published, bundleID: fixtureBundleID, current: AppVersion("0.2.0", build: 20),
+            transport: rig.transport, signature: rig.signature, fs: rig.fs, process: rig.process,
+            keys: ManifestKeys(rig.publicKey), now: { clock.now })
         #expect(await coordinator.eligibility() == .developmentBuild)
         _ = await coordinator.check(force: true)
         _ = await coordinator.downloadIfNeeded(userRequested: true)
         #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: true) == .notReady)
-        #expect(rig.transport.requests.isEmpty && snapshot(rig.installed) == before)
+        #expect(rig.transport.requests.isEmpty)
+    }
+
+    /// The reason the manual path exists: a development build of the version that is
+    /// already published goes back to that release without a manual install.
+    @Test func theUserReplacesADevelopmentBuildWithTheReleaseOfTheSameVersion() async throws {
+        try installDevelopmentBuild()
+        let release = rig.scratch.url("same/RimeLingo.app")
+        try makeBundle(release, version: "0.2.0", build: 20)
+        rig.process.archiveContents = release
+        try rig.publish(version: "0.2.0", build: 20)
+
+        let coordinator = rig.coordinator()
+        var state = await coordinator.check(force: true)
+        #expect(state.phase == .downloading && state.release?.version == "0.2.0" && state.failure == nil)
+        state = await coordinator.downloadIfNeeded(userRequested: true)
+        #expect(state.phase == .ready)
+        // Staged, but nothing installs it until the user says so.
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: false) == .notReady)
+        #expect(snapshot(rig.installed)[fixtureDevelopmentPath] != nil)
+
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: true) == .installed(version: "0.2.0"))
+        #expect(snapshot(rig.installed) == snapshot(release), "the development build's files are gone")
+        #expect(rig.state.phase == .restartPending)
+        #expect(snapshot(rig.updates.backupApp)[fixtureDevelopmentPath] != nil, "kept until the release runs")
+        // Same version number, but this process still is the development build: the
+        // restart stays pending, without the user asking again, and it confirms nothing.
+        #expect(await coordinator.installIfReady(idle: rig.typing, userRequested: false) == .installed(version: "0.2.0"))
+        #expect(await coordinator.confirmRelaunch() == nil)
+        #expect(await coordinator.relaunch(pid: 77, background: true))
+
+        // The process that comes back is the release: an ordinary, automatic build again.
+        rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: true, teamID: UpdateConfiguration.teamID,
+                                              bundleID: fixtureBundleID)
+        let relaunched = rig.coordinator()
+        #expect(await relaunched.eligibility() == .eligible(bundle: rig.installed))
+        #expect(await relaunched.confirmRelaunch() == "0.2.0")
+        #expect(rig.state.phase == .idle && BundleTree.entry(at: rig.updates.backup) == nil)
+        let final = await relaunched.check(force: true)
+        #expect(final.phase == .idle && final.release == nil, "the same version is not installed twice")
+    }
+
+    @Test func aDevelopmentBuildTakesAnOlderReleaseToo() async throws {
+        try installDevelopmentBuild(version: "0.9.0", build: 90)
+        let coordinator = rig.coordinator(current: AppVersion("0.9.0", build: 90))
+        _ = await coordinator.check(force: true)
+        _ = await coordinator.downloadIfNeeded(userRequested: true)
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: true) == .installed(version: "0.3.0"))
+        #expect(snapshot(rig.installed) == snapshot(rig.published))
+    }
+
+    @Test func aFailedInstallOverADevelopmentBuildPutsItBack() async throws {
+        try installDevelopmentBuild()
+        let coordinator = rig.coordinator()
+        _ = await coordinator.check(force: true)
+        _ = await coordinator.downloadIfNeeded(userRequested: true)
+        let before = snapshot(rig.installed)
+        rig.signature.breakEvaluation(2)  // staged, backup, then the installed bundle
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: true) == .failed(.installFailed("untrustedBundle")))
+        #expect(snapshot(rig.installed) == before, "the development build is back")
+        #expect(rig.state.phase == .failed && BundleTree.entry(at: rig.updates.marker) == nil)
+    }
+
+    /// An install finished, and a development build of the same version was installed over
+    /// the release before that release ever started.
+    @Test func aDevelopmentBuildDoesNotRestartIntoItselfForALeftoverRestart() async throws {
+        try installDevelopmentBuild()
+        var state = UpdateState()
+        state.phase = .restartPending
+        state.installed = .init(version: "0.2.0", build: 20, at: rig.clock.now, notified: false)
+        try state.save(rig.paths)
+        let coordinator = rig.coordinator()
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: false) == .notReady)
+        #expect(rig.state.phase == .idle && rig.process.relaunches.isEmpty)
+        // And a manual check is not held back by it either.
+        try state.save(rig.paths)
+        let checked = await coordinator.check(force: true)
+        #expect(checked.phase == .downloading)
+    }
+
+    /// Cut short while replacing a development build: its backup is never restored, and
+    /// the leftovers go as soon as a whole bundle is there again, whoever starts next.
+    @Test func anInterruptedInstallOverADevelopmentBuildIsGivenUpOnceTheBundleIsWhole() throws {
+        try FileManager.default.createDirectory(at: rig.updates.backup, withIntermediateDirectories: true)
+        try makeBundle(rig.updates.backupApp, version: "0.2.0", build: 20, extra: [fixtureDevelopmentPath: "dev"])
+        try InstallMarker(pid: 1, from: .init(version: "0.2.0", build: 20), to: .init(version: "0.3.0", build: 21),
+                          bundle: rig.installed.path, phase: .commit, startedAt: rig.clock.now,
+                          developmentBackup: true).write(rig.updates.marker)
+        func launch() -> RecoveryOutcome {
+            UpdateCoordinator.recoverAtLaunch(paths: rig.paths, bundle: rig.installed, bundleID: fixtureBundleID, signature: rig.signature,
+                                              fs: rig.fs, process: rig.process, keys: ManifestKeys(rig.publicKey))
+        }
+        let before = snapshot(rig.installed)
+        // The mixed bundle: nothing is restored, and the failure is said.
+        rig.signature.running = .unsigned
+        rig.signature.breakEvaluation(0)
+        #expect(launch() == .failed("developmentBackup"))
+        #expect(snapshot(rig.installed) == before && BundleTree.entry(at: rig.updates.marker) != nil)
+        // A release installed by hand since: it starts clean and can update again.
+        rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: true, teamID: UpdateConfiguration.teamID,
+                                              bundleID: fixtureBundleID)
+        #expect(launch() == .cleaned)
+        #expect(snapshot(rig.installed) == before)
+        #expect(BundleTree.entry(at: rig.updates.marker) == nil && BundleTree.entry(at: rig.updates.backup) == nil)
+    }
+
+    /// The development build was installed over a bundle whose update had been cut short.
+    @Test func launchingADevelopmentBuildDropsAnInstallItSuperseded() throws {
+        try FileManager.default.createDirectory(at: rig.updates.backup, withIntermediateDirectories: true)
+        try makeBundle(rig.updates.backupApp, version: "0.1.0", build: 9)
+        try InstallMarker(pid: 1, from: .init(version: "0.1.0", build: 9), to: .init(version: "0.2.0", build: 20),
+                          bundle: rig.installed.path, phase: .commit, startedAt: rig.clock.now).write(rig.updates.marker)
+        try installDevelopmentBuild()
+        var state = UpdateState()
+        state.phase = .installing
+        state.release = AppRelease(version: "0.2.0", build: 20, files: [:])
+        try state.save(rig.paths)
+        let before = snapshot(rig.installed)
+        let outcome = UpdateCoordinator.recoverAtLaunch(paths: rig.paths, bundle: rig.installed, bundleID: fixtureBundleID,
+                                                        signature: rig.signature, fs: rig.fs, process: rig.process,
+                                                        keys: ManifestKeys(rig.publicKey))
+        #expect(outcome == .none && snapshot(rig.installed) == before, "the old release does not come back over it")
+        #expect(BundleTree.entry(at: rig.updates.marker) == nil && BundleTree.entry(at: rig.updates.backup) == nil)
+        #expect(rig.state.phase == .idle, "and a later manual check is not stuck behind `installing`")
     }
 
     @Test func aBundleInAnUnwritableLocationIsNotUpdated() async {
@@ -445,7 +589,7 @@ final class UpdateRig {
         #expect(retried.phase == .downloading && retried.retry == .init(version: "0.3.0 (21)", count: 1))
     }
 
-    @Test func launchRecoveryIsForConfiguredReleaseBuildsOnly() throws {
+    @Test func launchRecoveryNeedsAManifestKey() throws {
         // What an interrupted install of a release build leaves behind…
         try FileManager.default.createDirectory(at: rig.updates.backup, withIntermediateDirectories: true)
         try makeBundle(rig.updates.backupApp, version: "0.1.0", build: 9)
@@ -458,12 +602,11 @@ final class UpdateRig {
         }
         // …is not acted on by a build without a manifest key,
         #expect(launch(key: UpdateConfiguration.placeholderPublicKey) == .none)
-        // by a development build of the same team,
+        // or by a development build without one, whatever it is signed with.
         rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false, teamID: UpdateConfiguration.teamID)
-        #expect(launch(key: rig.publicKey) == .none)
-        // or by an ad-hoc build.
+        #expect(launch(key: UpdateConfiguration.placeholderPublicKey) == .none)
         rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false)
-        #expect(launch(key: rig.publicKey) == .none)
+        #expect(launch(key: UpdateConfiguration.placeholderPublicKey) == .none)
         #expect(snapshot(rig.installed) == before && rig.fs.count(.rename) == 0 && rig.fs.count(.remove) == 0)
         #expect(BundleTree.entry(at: rig.updates.marker) != nil && rig.signature.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: UpdateState.file(rig.paths).path))
@@ -523,11 +666,15 @@ final class UpdateRig {
         #expect(try launch(phase: .prepare, bundle: rig.installed) == .none)
         // The marker of an install into another copy.
         #expect(try launch(phase: .commit, bundle: rig.scratch.url("elsewhere/RimeLingo.app")) == .none)
-        // A development build is validly signed and leaves a release's marker alone.
+        // A development build that cannot be updated is validly signed and leaves a
+        // release's marker alone (one that can drops it: see
+        // `launchingADevelopmentBuildDropsAnInstallItSuperseded`).
         rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: false, teamID: UpdateConfiguration.teamID)
+        rig.fs.userWritable = false
         for phase in [InstallMarker.Phase.commit, .cleanup, .rollback] {
             #expect(try launch(phase: phase, bundle: rig.installed) == .none)
         }
+        rig.fs.userWritable = true
         #expect(snapshot(rig.installed) == before && rig.signature.isEmpty)
         #expect(BundleTree.entry(at: rig.updates.marker) != nil && BundleTree.entry(at: rig.updates.backupApp) != nil)
         #expect(!FileManager.default.fileExists(atPath: UpdateState.file(rig.paths).path))

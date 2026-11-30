@@ -34,6 +34,11 @@ func makeBundle(_ url: URL, version: String, build: Int, bundleID: String = fixt
 
 let fixtureSealPath = "Contents/_CodeSignature/CodeResources"
 
+/// A fixture bundle that contains this file is a development build: sealed, but not
+/// with a Developer ID certificate (`FakeSignature`). Pass it in `extra` to `makeBundle`.
+let fixtureDevelopmentPath = "Contents/Resources/development-build"
+let developmentRunning = SignatureInfo(isValid: true, satisfiesDeveloperID: false, bundleID: fixtureBundleID)
+
 /// Seals a fixture bundle again after a test changed its files on purpose.
 func resealFixture(_ bundle: URL) throws {
     let seal = bundle.appendingPathComponent(fixtureSealPath)
@@ -121,10 +126,11 @@ final class FakeSignature: CodeSignatureEvaluating, @unchecked Sendable {
     func markDevelopmentSigned(_ url: URL) { lock.withLock { _ = developmentPaths.insert(url.path) } }
 
     func evaluate(bundle: URL) -> SignatureInfo {
-        let (index, development) = lock.withLock {
+        let (index, marked) = lock.withLock {
             defer { evaluations += 1 }
             return (evaluations, developmentPaths.contains(bundle.path))
         }
+        let development = marked || FileManager.default.fileExists(atPath: bundle.appendingPathComponent(fixtureDevelopmentPath).path)
         guard let data = try? Data(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String]
         else { return .unsigned }

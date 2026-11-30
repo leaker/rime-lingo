@@ -65,8 +65,21 @@ public actor UpdateCoordinator {
         return value
     }
 
-    private var isEligible: Bool {
-        if case .eligible = eligibility() { return true }
+    /// Whether this step may run: always for a release build, only at the user's own
+    /// request for a development build that can be replaced, never otherwise.
+    private func permits(userRequested: Bool) -> Bool {
+        switch eligibility() {
+        case .eligible: true
+        case .manualOnly: userRequested
+        case .notConfigured, .developmentBuild, .unsupportedLocation: false
+        }
+    }
+
+    /// The running build is a development build: any release replaces it, the same
+    /// version and older ones included, and the process never counts as the release that
+    /// was installed even when the version numbers are equal.
+    private var replacesDevelopmentBuild: Bool {
+        if case .manualOnly = eligibility() { return true }
         return false
     }
 
@@ -97,8 +110,8 @@ public actor UpdateCoordinator {
     /// the daily interval and the automatic-updates switch, and retries a failed version.
     @discardableResult
     public func check(force: Bool) async -> UpdateState {
-        let state = UpdateState.load(paths)
-        guard isEligible, !checking else { return state }
+        guard permits(userRequested: force), !checking else { return UpdateState.load(paths) }
+        let state = dropRestartOfAnotherBuild(UpdateState.load(paths))
         guard force || state.isDue(now: now()) else { return state }
         // The new version is on disk already and this process only has to restart: a check
         // now would compare the release against the old running version.
@@ -141,7 +154,8 @@ public actor UpdateCoordinator {
             }
         }
         // Same version, an older one, or the same version with an older build: refused.
-        guard installedVersion < release.appVersion else {
+        // A development build takes whatever the latest release is.
+        guard replacesDevelopmentBuild || installedVersion < release.appVersion else {
             discardDownloads()
             return mutate {
                 $0.lastCheck = now()
@@ -200,8 +214,8 @@ public actor UpdateCoordinator {
     @discardableResult
     public func downloadIfNeeded(userRequested: Bool = false) async -> UpdateState {
         let state = UpdateState.load(paths)
-        guard isEligible, state.phase == .downloading, let release = state.release, let file = release.archive,
-              userRequested || state.automaticUpdates, !working else { return state }
+        guard permits(userRequested: userRequested), state.phase == .downloading, let release = state.release,
+              let file = release.archive, userRequested || state.automaticUpdates, !working else { return state }
         guard let lock = UpdateLock.acquire(updates) else { return state }
         working = true
         defer {
@@ -282,7 +296,8 @@ public actor UpdateCoordinator {
     }
 
     private func verifyStaged(_ app: URL, _ release: AppRelease) throws {
-        try BundleVerification.verify(signature.evaluate(bundle: app), release: release, bundleID: bundleID, installed: installedVersion)
+        try BundleVerification.verify(signature.evaluate(bundle: app), release: release, bundleID: bundleID,
+                                      installed: replacesDevelopmentBuild ? nil : installedVersion)
     }
 
     static func matches(_ url: URL, _ file: AppRelease.File) -> Bool {
@@ -296,7 +311,7 @@ public actor UpdateCoordinator {
     /// restarts the process with `relaunch`; until that happened every call answers
     /// `.installed` again.
     public func installIfReady(idle: UpdateIdleSnapshot, userRequested: Bool) async -> InstallOutcome {
-        let state = UpdateState.load(paths)
+        let state = dropRestartOfAnotherBuild(UpdateState.load(paths))
         if state.phase == .restartPending {
             // Restarting helps only while the bundle on disk really is the version that was
             // installed and this process is not it yet; anything else would restart forever.
@@ -307,7 +322,7 @@ public actor UpdateCoordinator {
             mutate { if $0.phase == .restartPending { $0.phase = .idle } }
             return .notReady
         }
-        guard isEligible, state.phase == .ready, let release = state.release,
+        guard permits(userRequested: userRequested), state.phase == .ready, let release = state.release,
               userRequested || state.automaticUpdates else { return .notReady }
         guard idle.allowsInstall(userRequested: userRequested) else { return .deferred }
         guard !working, let lock = UpdateLock.acquire(updates) else { return .failed(.busy) }
@@ -319,7 +334,8 @@ public actor UpdateCoordinator {
         mutate { $0.phase = .installing }
         let installer = UpdateInstaller(paths: updates, signature: signature, fs: fs, process: process, now: now)
         do {
-            try installer.install(staged: updates.stagedApp, release: release, into: bundle, current: installedVersion, bundleID: bundleID)
+            try installer.install(staged: updates.stagedApp, release: release, into: bundle, current: installedVersion,
+                                  bundleID: bundleID, replacingDevelopmentBuild: replacesDevelopmentBuild)
         } catch {
             let failure = error as? UpdateFailure ?? .installFailed(UpdateInstaller.describe(error))
             try? fs.removeItem(at: updates.staged)
@@ -380,7 +396,19 @@ public actor UpdateCoordinator {
     }
 
     private func runsInstalledVersion(_ state: UpdateState) -> Bool {
-        state.installed.map { AppVersion($0.version, build: $0.build) == current } ?? false
+        guard !replacesDevelopmentBuild else { return false }
+        return state.installed.map { AppVersion($0.version, build: $0.build) == current } ?? false
+    }
+
+    /// A development build finds a restart pending: that is only true while the bundle on
+    /// disk is the release an install just put there. When it is a development build
+    /// (installed over that release before it ever started), the record is a leftover,
+    /// and acting on it would restart this process into itself again and again.
+    private func dropRestartOfAnotherBuild(_ state: UpdateState) -> UpdateState {
+        guard replacesDevelopmentBuild, state.phase == .restartPending else { return state }
+        let onDisk = signature.evaluate(bundle: bundle)
+        guard !(onDisk.isValid && onDisk.satisfiesDeveloperID && onDisk.teamID == UpdateConfiguration.teamID) else { return state }
+        return mutate { if $0.phase == .restartPending { $0.phase = .idle } }
     }
 
     /// Read from the file, not through `Bundle`, which caches what it read first.
@@ -430,6 +458,11 @@ public actor UpdateCoordinator {
         let installer = UpdateInstaller(paths: updates, signature: signature, fs: fs, process: process)
         switch UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: fs, keys: keys) {
         case .eligible: break
+        case .manualOnly:
+            // A development build with a valid signature is whole: a marker that says its
+            // files were being replaced predates it (it was installed over them), and the
+            // backup beside it is some earlier release that must not come back over it.
+            if installer.wasInterruptedWhileReplacing(bundle) { installer.discardSupersededInstall() }
         // A valid signature that is not a release's stays a development build.
         case .developmentBuild where !signature.evaluateRunningProcess().isValid
             && UpdateEligibility.isReplaceable(bundle, fs: fs) && installer.wasInterruptedWhileReplacing(bundle): break
