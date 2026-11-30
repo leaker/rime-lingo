@@ -20,8 +20,12 @@ final class UpdateService {
     /// "Install now" from Settings: waives the 30 s idle rule until that install is over.
     private var installRequest = UserInstallRequest()
     private var announcedInstall = false
-    /// Whether this build updates itself at all (false for development builds).
+    /// Whether this build updates itself by itself (a release build).
     private(set) var isEligible = false
+    /// A development build in an Input Methods folder: only "check" and "install now"
+    /// from Settings do anything, and what they install is the latest release.
+    private(set) var isManualOnly = false
+    private var canUpdate: Bool { isEligible || isManualOnly }
 
     private init() {
         coordinator = UpdateCoordinator(paths: paths, bundle: Bundle.main.bundleURL,
@@ -44,7 +48,11 @@ final class UpdateService {
                 DistributedNotificationCenter.default().postNotificationName(
                     .init(UpdateNotifications.changed), object: nil, userInfo: nil, deliverImmediately: true)
             }
-            if case .eligible = await coordinator.eligibility() { isEligible = true }
+            switch await coordinator.eligibility() {
+            case .eligible: isEligible = true
+            case .manualOnly: isManualOnly = true
+            case .notConfigured, .developmentBuild, .unsupportedLocation: break
+            }
             if let version = await coordinator.confirmRelaunch() {
                 // This process is the new version, started by the relaunch helper. Register
                 // the bundle again so the input source keeps pointing at it; this neither
@@ -60,7 +68,7 @@ final class UpdateService {
 
     /// Hourly and shortly after launch; the coordinator checks at most once a day.
     func pass(force: Bool = false) {
-        guard started, isEligible, !running else { return }
+        guard started, isEligible || (isManualOnly && force), !running else { return }
         running = true
         Task {
             defer { running = false }
@@ -74,7 +82,7 @@ final class UpdateService {
     }
 
     private func installNow() {
-        guard started, isEligible else { return }
+        guard started, canUpdate else { return }
         installRequest.make()
         scheduleInstall()
         attemptInstall()
@@ -83,7 +91,10 @@ final class UpdateService {
     /// While an update is staged, look every 10 s for a moment in which nothing is interrupted.
     private func scheduleInstall() {
         let phase = UpdateState.load(paths).phase
-        guard isEligible, phase == .ready || phase == .restartPending else {
+        // A development build installs only what the user asked it to install; the restart
+        // after that install waits for a quiet moment like any other.
+        let wanted = isEligible || (isManualOnly && (installRequest.isActive || phase == .restartPending))
+        guard wanted, phase == .ready || phase == .restartPending else {
             installTimer?.invalidate()
             installTimer = nil
             return

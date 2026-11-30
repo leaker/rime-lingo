@@ -248,7 +248,16 @@ struct VersionFooter: View {
     }
 
     private var canUpdate: Bool {
-        if case .eligible = model.updateEligibility { return true }
+        switch model.updateEligibility {
+        case .eligible, .manualOnly: true
+        case nil, .notConfigured, .developmentBuild, .unsupportedLocation: false
+        }
+    }
+
+    /// A development build: no automatic updates, but the latest release can be fetched
+    /// and installed over it by hand.
+    private var isManualOnly: Bool {
+        if case .manualOnly = model.updateEligibility { return true }
         return false
     }
 
@@ -259,10 +268,11 @@ struct VersionFooter: View {
         case .developmentBuild: return "开发版不会自动更新"
         case .notConfigured: return model.isDistributionBuild ? "尚未配置更新签名" : "开发版不会自动更新"
         case .unsupportedLocation: return "当前安装位置不可写，无法自动更新"
-        case .eligible: break
+        case .eligible, .manualOnly: break
         }
         let state = model.updateState
         var parts: [String] = []
+        if isManualOnly { parts.append("开发版不会自动更新，可手动换成最新正式版") }
         if let last = state.lastCheck {
             parts.append("上次检查：\(last.formatted(date: .abbreviated, time: .shortened))")
         }
@@ -275,10 +285,11 @@ struct VersionFooter: View {
             case .downloading:
                 let version = state.release?.version ?? ""
                 parts.append(state.progress.map { "正在下载 \(version)（\(Int($0 * 100))%）" } ?? "正在下载 \(version)")
+            case .ready where isManualOnly: parts.append("正式版 \(state.release?.version ?? "") 已就绪，点「立即安装」")
             case .ready: parts.append("\(state.release?.version ?? "新版本") 已就绪，空闲时自动安装")
             case .installing: parts.append("正在安装…")
             case .restartPending: parts.append("\(state.installed?.version ?? "新版本") 已安装，等待输入法重新启动")
-            case .idle, .failed: if state.lastCheck != nil { parts.append("已是最新版本") }
+            case .idle, .failed: if state.lastCheck != nil, !isManualOnly { parts.append("已是最新版本") }
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -286,9 +297,11 @@ struct VersionFooter: View {
 
     @ViewBuilder private var updateControls: some View {
         if canUpdate {
-            Toggle("自动更新", isOn: Binding(get: { model.updateState.automaticUpdates }, set: { model.setAutoUpdate($0) }))
-                .toggleStyle(.checkbox).font(.caption)
-                .help("每天检查一次 GitHub 上公开的版本清单，在后台下载并在输入空闲时安装；不发送任何输入内容")
+            if !isManualOnly {
+                Toggle("自动更新", isOn: Binding(get: { model.updateState.automaticUpdates }, set: { model.setAutoUpdate($0) }))
+                    .toggleStyle(.checkbox).font(.caption)
+                    .help("每天检查一次 GitHub 上公开的版本清单，在后台下载并在输入空闲时安装；不发送任何输入内容")
+            }
             Button {
                 Task { await model.checkForUpdates() }
             } label: {

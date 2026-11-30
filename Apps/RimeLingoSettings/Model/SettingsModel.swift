@@ -819,9 +819,17 @@ final class SettingsModel {
         paths: paths, bundle: Self.embeddingBundle ?? Bundle.main.bundleURL,
         bundleID: Locations.inputMethodBundleID, current: currentVersion)
 
-    private var updatesAvailable: Bool {
-        if case .eligible = updateEligibility { return true }
+    private var isManualOnly: Bool {
+        if case .manualOnly = updateEligibility { return true }
         return false
+    }
+
+    /// A release build, or a development build that the user can replace with a release.
+    private var updatesAvailable: Bool {
+        switch updateEligibility {
+        case .eligible, .manualOnly: true
+        case nil, .notConfigured, .developmentBuild, .unsupportedLocation: false
+        }
     }
 
     private var inputMethodRunning: Bool { SystemProcessControl().isRunning(bundleID: Locations.inputMethodBundleID) }
@@ -871,7 +879,8 @@ final class SettingsModel {
     /// edited or deployed, otherwise say so and let the user choose the moment.
     private func inputMethodUpdated(to version: String?) {
         updateState = UpdateState.load(paths)
-        guard let version, version != currentVersion.string else { return }
+        // A development build was replaced by a release, possibly of the same version.
+        guard let version, version != currentVersion.string || isManualOnly else { return }
         if !hasPendingChanges, !phrasesDirty, deployState != .deploying {
             Task { await reopenSettings() }
         } else {
@@ -887,6 +896,8 @@ final class SettingsModel {
               let version = info["CFBundleShortVersionString"] as? String else { return }
         let build = (info["CFBundleVersion"] as? String).flatMap { Int($0) }
         if currentVersion < AppVersion(version, build: build) { reopenForVersion = version }
+        // The same version, but this development build's files are a release now.
+        else if isManualOnly, SecCodeSignatureEvaluator.isDeveloperIDSigned(app) { reopenForVersion = version }
     }
 
     /// Quits and comes back as the version now on disk.
