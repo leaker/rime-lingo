@@ -26,7 +26,16 @@ final class RimeLingoInputController: IMKInputController {
     /// Active ⌃⌥P rewrite of the selected text (see RimeLingoInputController+Polish.swift).
     var polish: PolishSession?
     /// Open quick menu (see RimeLingoInputController+Menu.swift).
-    var quickMenu: QuickMenu?
+    /// While it is open, Esc and clicks elsewhere are watched outside the key path too
+    /// (see `MenuDismissWatch`): every way of closing it ends here.
+    var quickMenu: QuickMenu? {
+        didSet {
+            let isOpen = quickMenu != nil
+            guard isOpen != (oldValue != nil) else { return }
+            DebugLog.write(isOpen ? "menu open" : "menu close")
+            MenuDismissWatch.shared.menuChanged(isOpen: isOpen, controller: self)
+        }
+    }
     /// Holding one modifier on its own opens the quick menu (keyboard-only entry).
     var menuHold = ModifierHold()
     /// Caps Lock presses that macOS spends on switching to and from ABC.
@@ -232,6 +241,7 @@ final class RimeLingoInputController: IMKInputController {
         // apps). By then the old field no longer owns the panel and its deactivate cannot
         // hide it, so a quick menu opened there stayed on screen over the new app.
         if let previous = engine.activeController, previous !== self { previous.yieldPanel() }
+        MenuDismissWatch.shared.dropIfOrphaned()
         engine.activeController = self
         secureHint.activated()
         // A secure context gets no session, no Chinese/English state and no theme work,
@@ -664,7 +674,7 @@ final class RimeLingoInputController: IMKInputController {
                 return true
             }
             if let token = menuHold.modifiersChanged(deviceFlags) {
-                scheduleMenuHold(token: token)
+                scheduleMenuHold(token: token, client: client)
             } else if !menuHold.isArmed {
                 engine.panel.hideHoldCue(animated: true) // let go early, or another modifier joined
             }

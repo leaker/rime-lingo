@@ -14,8 +14,11 @@ extension RimeLingoInputController {
 
     /// Starts the hold timer; when the modifier is still held on its own afterwards, the
     /// menu opens (or closes, if it is already open).
-    func scheduleMenuHold(token: Int) {
+    func scheduleMenuHold(token: Int, client: (any IMKTextInput)?) {
         guard !blockedBySecureContext() else { return }
+        // No text field in focus (a web page's body): modifier changes still arrive here
+        // but keys would not, so the menu could be neither used nor closed with Esc.
+        guard quickMenu != nil || holdMayOpenMenu(client: client) else { return menuHold.abandon() }
         // While the key is held a ring fills around the RimeLingo button: the menu grows from there.
         if quickMenu == nil { InputEngine.shared.panel.showHoldCue(duration: ModifierHold.duration) }
         Task { @MainActor [weak self] in
@@ -23,6 +26,12 @@ extension RimeLingoInputController {
             guard let self, InputEngine.shared.activeController === self else { return }
             // The hold may end in a secure context: no menu there.
             guard !self.blockedBySecureContext() else { return }
+            // The field may have lost focus while the key was held.
+            if self.quickMenu == nil, self.menuHold.isPending(token: token), !self.holdMayOpenMenu(client: nil) {
+                self.menuHold.abandon()
+                InputEngine.shared.panel.hideHoldCue(animated: true)
+                return
+            }
             guard self.menuHold.fire(token: token) else {
                 if !self.menuHold.isArmed { InputEngine.shared.panel.hideHoldCue(animated: true) }
                 return
@@ -31,6 +40,31 @@ extension RimeLingoInputController {
             // modifier still down (digits for tabs, letters for cells) act on the menu.
             if self.quickMenu == nil { self.openMenu(client: nil) }
         }
+    }
+
+    /// Whether a hold may open the menu here: only where a text field has focus.
+    /// Asks the client where its selection and caret are; never for any text.
+    func holdMayOpenMenu(client: (any IMKTextInput)?) -> Bool {
+        if hasPendingInput { return true }
+        guard let client = client ?? self.client() else { return false }
+        let probe = QuickMenuGuard.ClientProbe(
+            locatesSelection: client.selectedRange().location != NSNotFound,
+            locatesCaret: cursorRect(client: client) != .zero)
+        let allowed = QuickMenuGuard.holdMayOpen(probe, hasPendingInput: false)
+        DebugLog.write("menu hold probe selection=\(probe.locatesSelection) caret=\(probe.locatesCaret) allowed=\(allowed)")
+        return allowed
+    }
+
+    /// Esc taken by the hot key that is held while a menu is open (`MenuDismissWatch`):
+    /// the same step back as Esc arriving through InputMethodKit.
+    func menuEscapePressed() {
+        guard quickMenu != nil else { return }
+        // Not the field in front any more: nothing of it may stay open.
+        guard ownsPanel else { quickMenu = nil; return }
+        // The repeats of this press go to the application once the hot key is released.
+        InputEngine.shared.sessionKeyRepeat.consumed(keyCode: 53)
+        guard let outcome = quickMenu?.handle(.back) else { return }
+        perform(outcome, client: nil)
     }
 
     /// Gathers what the menu can offer (a few small local files) and shows the root page.
