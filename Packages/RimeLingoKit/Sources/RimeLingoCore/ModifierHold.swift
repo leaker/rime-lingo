@@ -122,6 +122,15 @@ public struct ModifierHold: Sendable, Equatable {
         if isArmed { isArmed = false; token += 1 }
     }
 
+    /// The hold cannot open anything here (no text field in focus): it is dropped like a
+    /// shortcut, and its release goes on to librime as an ordinary modifier release.
+    public mutating func abandon() {
+        if isArmed { isArmed = false; token += 1 }
+    }
+
+    /// The timer started with `token` is still the pending one.
+    public func isPending(token pending: Int) -> Bool { isArmed && pending == token }
+
     /// Leaving a field invalidates its pending timer without reusing a token.
     public mutating func cancel() {
         token += 1

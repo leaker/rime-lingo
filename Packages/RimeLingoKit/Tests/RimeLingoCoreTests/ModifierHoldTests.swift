@@ -228,4 +228,20 @@ struct ModifierHoldTests {
         let newToken = hold.modifiersChanged(option)
         #expect(newToken != nil)
     }
+
+    @Test func abandonedHoldNeitherFiresNorSwallowsItsRelease() {
+        var hold = ModifierHold(key: .option)
+        let token = hold.modifiersChanged(option) ?? -1
+        #expect(hold.isPending(token: token))
+        hold.abandon()                                          // no text field in focus
+        #expect(!hold.isArmed && !hold.isPending(token: token))
+        let fired = hold.fire(token: token)
+        #expect(!fired && !hold.isFired)
+        let swallowed = hold.consumeRelease(0)                  // librime sees the release as usual
+        #expect(!swallowed)
+        // The next press arms again.
+        _ = hold.modifiersChanged(0)
+        let next = hold.modifiersChanged(option)
+        #expect(next != nil && next != token)
+    }
 }
