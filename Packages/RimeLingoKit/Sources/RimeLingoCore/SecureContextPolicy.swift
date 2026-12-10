@@ -39,9 +39,34 @@ public enum SecureContextPolicy {
         "com.apple.screensaver.engine"
     ]
 
+    /// Whether Secure Event Input, which is on, concerns the field of `clientBundleID`.
+    ///
+    /// The flag is system-wide and stays on for as long as its holder likes: a browser
+    /// that keeps it after its password field lost focus would otherwise pause Chinese
+    /// input in every other application. `ownerBundleID` is the application the window
+    /// server names for it (`kCGSSessionSecureInputPID`): measured on macOS 27, that is
+    /// the application that was frontmost when the flag went on, and it stays the same
+    /// until the flag goes off, also when a second process turns it on meanwhile.
+    ///
+    /// It concerns a field of that application (or of a helper of it, or the other way
+    /// round), every field while the owner is an authentication surface, and every field
+    /// when the owner or the client cannot be named: unknown is treated as secure.
+    ///
+    /// Not covered: while one application keeps the flag on in the background, a second
+    /// one that turns it on too (a terminal's secure keyboard entry) is not seen, and
+    /// its fields are ordinary ones. System password fields are unaffected by that: the
+    /// system keeps input methods out of them by itself.
+    public static func secureEventInputApplies(ownerBundleID: String?, clientBundleID: String?) -> Bool {
+        guard let ownerID = ownerBundleID?.lowercased(), !ownerID.isEmpty else { return true }
+        if secureClients.contains(ownerID) { return true }
+        guard let clientID = clientBundleID?.lowercased(), !clientID.isEmpty else { return true }
+        return ownerID == clientID || ownerID.hasPrefix(clientID + ".") || clientID.hasPrefix(ownerID + ".")
+    }
+
     /// - Parameters:
     ///   - bundleID: the client's bundle identifier as it reports it now.
-    ///   - secureEventInput: `IsSecureEventInputEnabled()` sampled now.
+    ///   - secureEventInput: Secure Event Input is on now and concerns this client
+    ///     (`secureEventInputApplies`).
     public static func decision(bundleID: String?, secureEventInput: Bool) -> Decision {
         guard let bundleID, !bundleID.isEmpty else { return .unknownClient }
         if secureClients.contains(bundleID.lowercased()) { return .secureClient }

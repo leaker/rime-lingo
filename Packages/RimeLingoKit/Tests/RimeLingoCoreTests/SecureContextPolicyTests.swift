@@ -10,7 +10,34 @@ struct SecureContextPolicyTests {
         #expect(!decision.isSecure)
     }
 
-    @Test func ordinaryAppIsSecureWhileAnyProcessHoldsSecureEventInput() {
+    private func applies(_ owner: String?, _ client: String?) -> Bool {
+        SecureContextPolicy.secureEventInputApplies(ownerBundleID: owner, clientBundleID: client)
+    }
+
+    /// A browser left Secure Event Input on in the background: other applications type as usual.
+    @Test func secureEventInputLeftOnByAnotherApplicationDoesNotApply() {
+        #expect(!applies("com.microsoft.edgemac", "com.apple.TextEdit"))
+        #expect(!applies("com.microsoft.edgemac", "com.microsoft.edgemac2"))
+    }
+
+    @Test func secureEventInputAppliesToItsOwnerAndItsHelpers() {
+        #expect(applies("com.microsoft.edgemac", "com.microsoft.edgemac"))
+        #expect(applies("com.microsoft.edgemac", "COM.Microsoft.EdgeMac.helper"))
+        #expect(applies("com.apple.Safari.PasswordHelper", "com.apple.Safari"))
+    }
+
+    @Test func secureEventInputAppliesWhenItsOwnerOrTheClientIsUnknown() {
+        #expect(applies(nil, "com.apple.TextEdit"))
+        #expect(applies("", "com.apple.TextEdit"))
+        #expect(applies("com.microsoft.edgemac", nil))
+        #expect(applies("com.microsoft.edgemac", ""))
+    }
+
+    @Test func secureEventInputOfAnAuthenticationSurfaceAppliesEverywhere() {
+        #expect(applies("com.apple.loginwindow", "com.apple.TextEdit"))
+    }
+
+    @Test func ordinaryAppIsSecureWhileSecureEventInputAppliesToIt() {
         let decision = SecureContextPolicy.decision(bundleID: "com.apple.Safari", secureEventInput: true)
         #expect(decision == .secureEventInput)
         #expect(decision.isSecure)
