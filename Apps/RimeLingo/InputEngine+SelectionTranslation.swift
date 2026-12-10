@@ -133,10 +133,10 @@ extension InputEngine {
     }
 
     /// True in a secure context, after dropping the capture and its preview. With no
-    /// active field only the system-wide flag can tell.
+    /// active field the frontmost application is what Secure Event Input is judged by.
     private func selectionBlockedBySecureContext() -> Bool {
         // The active field's own check already drops everything pending, this preview included.
-        let secure = activeController?.blockedBySecureContext() ?? IsSecureEventInputEnabled()
+        let secure = activeController?.blockedBySecureContext() ?? SecureInput.appliesToFrontmostApplication
         if secure { selection.end() }
         return secure
     }

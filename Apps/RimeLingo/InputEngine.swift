@@ -261,8 +261,9 @@ final class InputEngine {
     /// What an update install would interrupt right now (see `UpdateIdleSnapshot`).
     func updateIdleSnapshot() -> UpdateIdleSnapshot {
         let controller = activeController
-        // A secure field or the lock screen: Secure Event Input is on, nothing is installed.
-        let secure = IsSecureEventInputEnabled() || controller?.secureContext().isSecure == true
+        // A secure field or the lock screen: nothing is installed. Secure Event Input that
+        // another application merely left on does not hold an install back for days.
+        let secure = SecureInput.appliesToFrontmostApplication || controller?.secureContext().isSecure == true
         return UpdateIdleSnapshot(
             secondsSinceLastKey: Date().timeIntervalSince(max(lastUserKeyAt, lastSecureKeyAt)),
             isComposing: controller?.isComposing ?? false,
@@ -712,9 +713,9 @@ final class InputEngine {
 
     func showStatus(_ text: String) {
         // No bubble in a secure context, and no cursor lookup in its client. With no
-        // active field only the system-wide flag can tell.
+        // active field the frontmost application is what Secure Event Input is judged by.
         // Whatever the panel still shows there (a busy action, an earlier status) goes.
-        let secure = activeController?.blockedBySecureContext() ?? IsSecureEventInputEnabled()
+        let secure = activeController?.blockedBySecureContext() ?? SecureInput.appliesToFrontmostApplication
         guard !secure, bubbleAllowed else {
             statusHideTask?.cancel()
             panel.hide()
