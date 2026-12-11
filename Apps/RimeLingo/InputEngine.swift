@@ -261,9 +261,11 @@ final class InputEngine {
     /// What an update install would interrupt right now (see `UpdateIdleSnapshot`).
     func updateIdleSnapshot() -> UpdateIdleSnapshot {
         let controller = activeController
-        // A secure field or the lock screen: nothing is installed. Secure Event Input that
-        // another application merely left on does not hold an install back for days.
+        // A secure field, the lock screen or an authentication dialog (`bubbleAllowed`):
+        // nothing is installed. Secure Event Input that another application merely left
+        // on does not hold an install back for days.
         let secure = SecureInput.appliesToFrontmostApplication || controller?.secureContext().isSecure == true
+            || !bubbleAllowed
         return UpdateIdleSnapshot(
             secondsSinceLastKey: Date().timeIntervalSince(max(lastUserKeyAt, lastSecureKeyAt)),
             isComposing: controller?.isComposing ?? false,
