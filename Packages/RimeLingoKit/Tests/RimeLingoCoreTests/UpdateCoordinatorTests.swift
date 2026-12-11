@@ -555,6 +555,26 @@ final class UpdateRig {
         #expect(!FileManager.default.fileExists(atPath: rig.paths.userDataDir.path))
     }
 
+    /// A development build fetched 0.3.0 by hand and was then replaced by that very
+    /// release from the installer: the leftover is dropped, not installed and refused.
+    @Test func launchDropsADownloadNoNewerThanTheReleaseStartingNow() async throws {
+        let coordinator = rig.coordinator()
+        _ = await coordinator.check(force: false)
+        #expect(await coordinator.downloadIfNeeded().phase == .ready)
+        func launch() -> RecoveryOutcome {
+            UpdateCoordinator.recoverAtLaunch(paths: rig.paths, bundle: rig.installed, bundleID: fixtureBundleID, signature: rig.signature,
+                                              fs: rig.fs, process: rig.process, keys: ManifestKeys(rig.publicKey))
+        }
+        // Still newer than what is installed: kept.
+        #expect(launch() == .none)
+        #expect(rig.state.phase == .ready && BundleTree.entry(at: rig.updates.stagedApp) != nil)
+        try FileManager.default.removeItem(at: rig.installed)
+        try makeBundle(rig.installed, version: "0.3.0", build: 21)
+        #expect(launch() == .none)
+        #expect(rig.state.phase == .idle && rig.state.release == nil)
+        #expect(BundleTree.entry(at: rig.updates.staged) == nil && BundleTree.entry(at: rig.updates.archive("RimeLingo-0.3.0.zip")) == nil)
+    }
+
     @Test func launchAfterACrashWhileInstallingRestoresAndRecordsIt() async throws {
         let coordinator = rig.coordinator()
         _ = await coordinator.check(force: false)

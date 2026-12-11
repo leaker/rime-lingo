@@ -456,8 +456,9 @@ public actor UpdateCoordinator {
         let updates = UpdatePaths(paths)
         guard FileManager.default.fileExists(atPath: updates.root.path) else { return .none }
         let installer = UpdateInstaller(paths: updates, signature: signature, fs: fs, process: process)
+        var isRelease = false
         switch UpdateEligibility.evaluate(bundle: bundle, signature: signature, fs: fs, keys: keys) {
-        case .eligible: break
+        case .eligible: isRelease = true
         case .manualOnly:
             // A development build with a valid signature is whole: a marker that says its
             // files were being replaced predates it (it was installed over them), and the
@@ -503,6 +504,18 @@ public actor UpdateCoordinator {
         case .cleaned, .none, .busy:
             if state.phase == .installing { state.phase = stagedExists && state.release != nil ? .ready : .idle }
             if state.phase == .ready, !stagedExists { state.phase = state.release == nil ? .idle : .downloading }
+            // A development build that sat here may have fetched, by hand, a release no
+            // newer than the one starting now. Left alone it would be installed when
+            // idle, refused as not newer and reported as a failed update.
+            if isRelease, state.phase == .ready || state.phase == .downloading, let release = state.release,
+               let installed = versionOnDisk(bundle), !(installed < release.appVersion) {
+                try? fs.removeItem(at: updates.staged)
+                for file in (try? BundleTree.children(of: updates.root)) ?? [] where file.hasSuffix(".zip") {
+                    try? fs.removeItem(at: updates.archive(file))
+                }
+                state.phase = .idle
+                state.release = nil
+            }
         }
         state.progress = nil
         // The previous version is kept, without a marker, from an install until the new
