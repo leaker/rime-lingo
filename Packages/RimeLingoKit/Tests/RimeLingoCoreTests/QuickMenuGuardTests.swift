@@ -23,6 +23,25 @@ struct QuickMenuGuardTests {
         #expect(QuickMenuGuard.holdMayOpen(nothing, hasPendingInput: true))
     }
 
+    @Test func holdYieldsToASubmitShortcutOnTheSameModifier() {
+        func yields(_ key: ModifierHold.Key, _ submit: String, pending: Bool = true) -> Bool {
+            QuickMenuGuard.holdYieldsToSubmit(key: key, submitShortcut: submit, submitPending: pending)
+        }
+        #expect(yields(.option, "Alt+Return"))                 // the defaults
+        #expect(yields(.command, "Super+Return"))
+        #expect(yields(.control, "Control+Alt+Return"))        // any one of several modifiers
+        #expect(yields(.option, "Control+Alt+Return"))
+        // Nothing to submit: the hold opens the menu as everywhere else.
+        #expect(!yields(.option, "Alt+Return", pending: false))
+        // Another modifier, or no hold key at all.
+        #expect(!yields(.control, "Alt+Return"))
+        #expect(!yields(.option, "Super+Return"))
+        #expect(!yields(.off, "Alt+Return"))
+        // A key bound to one side was set apart from the submit shortcut on purpose.
+        #expect(!yields(.optionRight, "Alt+Return"))
+        #expect(!yields(.optionLeft, "Alt+Return"))
+    }
+
     @Test func watchFollowsTheMenu() {
         var watch = QuickMenuGuard.Watch()
         #expect(!watch.isWatching)

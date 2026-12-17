@@ -26,6 +26,19 @@ public enum QuickMenuGuard {
         hasPendingInput || probe.locatesSelection || probe.locatesCaret
     }
 
+    /// Whether a hold is left to the submit shortcut while a translation waits for it.
+    /// The default keys share ⌥ (hold it, or ⌥↩ to submit): Return coming a little late
+    /// after ⌥ would open the menu instead of submitting. A key bound to one side keeps
+    /// opening the menu: choosing a side sets that key apart, and the other one submits.
+    /// `submitShortcut` is in the recorder's notation (see `TranslationShortcutBindings`).
+    public static func holdYieldsToSubmit(
+        key: ModifierHold.Key, submitShortcut: String, submitPending: Bool
+    ) -> Bool {
+        guard submitPending, key.sideMask == nil, let flag = key.cocoaFlag,
+              let submit = TranslationShortcutBindings.parse(submitShortcut) else { return false }
+        return !submit.modifiers.isDisjoint(with: HotkeyFormatter.Modifiers(eventFlags: flag))
+    }
+
     /// Which input context the outside watch (Esc hot key, clicks elsewhere) serves.
     /// The watch must never outlive the menu: a hot key left registered would swallow
     /// Esc everywhere.

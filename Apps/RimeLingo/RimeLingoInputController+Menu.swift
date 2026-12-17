@@ -18,6 +18,7 @@ extension RimeLingoInputController {
         guard !blockedBySecureContext() else { return }
         // No text field in focus (a web page's body): modifier changes still arrive here
         // but keys would not, so the menu could be neither used nor closed with Esc.
+        // Nor while the key is the start of a submit shortcut pressed slowly.
         guard quickMenu != nil || holdMayOpenMenu(client: client) else { return menuHold.abandon() }
         // While the key is held a ring fills around the RimeLingo button: the menu grows from there.
         if quickMenu == nil { InputEngine.shared.panel.showHoldCue(duration: ModifierHold.duration) }
@@ -42,9 +43,24 @@ extension RimeLingoInputController {
         }
     }
 
-    /// Whether a hold may open the menu here: only where a text field has focus.
+    /// The submit shortcut has something to act on: the draft or composition of a live
+    /// translation session, or a selection preview with nothing pending over it.
+    private var submitPending: Bool {
+        guard polish == nil else { return false }
+        return hasPendingInput ? live != nil : selectionPreviewIsAttached
+    }
+
+    /// Whether a hold may open the menu here: only where a text field has focus, and not
+    /// while the same modifier is about to submit a translation (⌃⌥M still opens it).
     /// Asks the client where its selection and caret are; never for any text.
     func holdMayOpenMenu(client: (any IMKTextInput)?) -> Bool {
+        let engine = InputEngine.shared
+        if QuickMenuGuard.holdYieldsToSubmit(
+            key: engine.features.menuHoldKey, submitShortcut: engine.translationBindings[.submit],
+            submitPending: submitPending) {
+            DebugLog.write("menu hold yields to submit")
+            return false
+        }
         if hasPendingInput { return true }
         guard let client = client ?? self.client() else { return false }
         let probe = QuickMenuGuard.ClientProbe(

@@ -122,8 +122,9 @@ public struct ModifierHold: Sendable, Equatable {
         if isArmed { isArmed = false; token += 1 }
     }
 
-    /// The hold cannot open anything here (no text field in focus): it is dropped like a
-    /// shortcut, and its release goes on to librime as an ordinary modifier release.
+    /// The hold opens nothing here (no text field in focus, or the key belongs to a
+    /// pending submit shortcut): it is dropped like a shortcut, and its release goes on to
+    /// librime as an ordinary modifier release.
     public mutating func abandon() {
         if isArmed { isArmed = false; token += 1 }
     }
