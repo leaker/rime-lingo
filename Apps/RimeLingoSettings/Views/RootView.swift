@@ -129,6 +129,7 @@ struct RootView: View {
         .tint(Theme.accent)
         .onboardingHost(bypassed: selection == .about)
         .themeImportHost(model)
+        .updatePromptHost(model)
         .overlay(alignment: .bottom) { ErrorBanner() }
         // The input method's quick menu opens a specific pane in a running Settings app.
         .onReceive(DistributedNotificationCenter.default().publisher(for: .init("com.leelib.rimelingo.settings.showPane"))) { note in

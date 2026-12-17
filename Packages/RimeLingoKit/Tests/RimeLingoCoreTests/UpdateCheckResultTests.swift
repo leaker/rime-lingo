@@ -1,0 +1,54 @@
+import Foundation
+@testable import RimeLingoCore
+import Testing
+
+struct UpdateCheckResultTests {
+    private let asked = Date(timeIntervalSince1970: 1_000_000.7)
+    /// As stored: whole seconds, so it reads as earlier than `asked`.
+    private let answered = Date(timeIntervalSince1970: 1_000_000)
+    private let before = Date(timeIntervalSince1970: 999_000)
+
+    private func state(_ phase: UpdateState.Phase, checked: Date?, version: String? = nil) -> UpdateState {
+        var state = UpdateState()
+        state.phase = phase
+        state.lastCheck = checked
+        state.release = version.map { AppRelease(version: $0, build: 28, files: [:]) }
+        return state
+    }
+
+    @Test func tellsWhetherThereIsAnUpdate() {
+        #expect(UpdateCheckResult(state(.idle, checked: answered), asked: asked) == .upToDate)
+        #expect(UpdateCheckResult(state(.downloading, checked: answered, version: "0.3.0"), asked: asked) == .available(version: "0.3.0"))
+        #expect(UpdateCheckResult(state(.ready, checked: answered, version: "0.3.0"), asked: asked) == .available(version: "0.3.0"))
+    }
+
+    @Test func waitsForTheAnswer() {
+        #expect(UpdateCheckResult(state(.idle, checked: nil), asked: asked) == nil)
+        #expect(UpdateCheckResult(state(.idle, checked: before), asked: asked) == nil)
+        // A newer release may have replaced the one that is ready.
+        #expect(UpdateCheckResult(state(.ready, checked: before, version: "0.3.0"), asked: asked) == nil)
+        // Already downloading: no second check runs.
+        #expect(UpdateCheckResult(state(.downloading, checked: before, version: "0.3.0"), asked: asked) == .available(version: "0.3.0"))
+    }
+
+    @Test func reportsOnlyAFailureOfThisCheck() {
+        var offline = state(.idle, checked: before)
+        offline.failure = .init(code: "network", detail: nil, version: nil, at: before)
+        #expect(UpdateCheckResult(offline, asked: asked) == nil)
+        offline.failure?.at = answered
+        #expect(UpdateCheckResult(offline, asked: asked) == .failed(.network("")))
+        var unsupported = state(.idle, checked: answered)
+        unsupported.failure = .init(code: "unsupportedSystem", detail: "28.0", version: "0.3.0", at: answered)
+        #expect(UpdateCheckResult(unsupported, asked: asked) == .failed(.unsupportedSystem("28.0")))
+    }
+
+    @Test func knowsAnInstalledVersionThatWaitsForTheRestart() {
+        var installed = state(.restartPending, checked: before)
+        installed.installed = .init(version: "0.3.0", build: 28, at: before, notified: false)
+        #expect(UpdateCheckResult(installed, asked: asked) == .restartPending(version: "0.3.0"))
+        // Still installing: `installed` is the version before.
+        installed.phase = .installing
+        installed.release = AppRelease(version: "0.4.0", build: 29, files: [:])
+        #expect(UpdateCheckResult(installed, asked: asked) == .restartPending(version: "0.4.0"))
+    }
+}

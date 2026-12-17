@@ -803,6 +803,12 @@ final class SettingsModel {
     private(set) var updateEligibility: UpdateEligibility?
     private(set) var updateChecking = false
     private(set) var updateNotice: String?
+    /// The answer to the user's "check for updates", shown as an alert until dismissed.
+    private(set) var updatePrompt: UpdatePrompt?
+    /// When the check whose answer is still awaited was asked for.
+    @ObservationIgnored private var checkAsked: Date?
+    /// Set when the user chose to install an update that is still downloading.
+    @ObservationIgnored private var installWanted: Date?
     /// Set when the input method on disk is newer than this running settings app.
     private(set) var reopenForVersion: String?
     /// Signed with the team's Developer ID certificate (a release), not a development build.
@@ -857,10 +863,14 @@ final class SettingsModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.updateState = UpdateState.load(self.paths)
-                // Whatever the check found, it changed the state: the wait is over, and
-                // the state (a failure included) says more than an earlier notice.
-                self.updateChecking = false
+                // The state (a failure included) says more than an earlier notice.
                 self.updateNotice = nil
+                if let asked = self.checkAsked {
+                    if let result = UpdateCheckResult(self.updateState, asked: asked) { self.finishCheck(.result(result)) }
+                } else {
+                    self.updateChecking = false
+                }
+                self.installIfWanted()
             }
         }
         center.addObserver(forName: .init(UpdateNotifications.installed), object: nil, queue: .main) { [weak self] note in
@@ -881,10 +891,18 @@ final class SettingsModel {
         updateState = UpdateState.load(paths)
         // A development build was replaced by a release, possibly of the same version.
         guard let version, version != currentVersion.string || isManualOnly else { return }
-        if !hasPendingChanges, !phrasesDirty, deployState != .deploying {
-            Task { await reopenSettings() }
-        } else {
-            reopenForVersion = version
+        Task {
+            // The answer to the check is out of date, and an open sheet keeps the app from quitting.
+            if updatePrompt != nil {
+                updatePrompt = nil
+                try? await Task.sleep(for: .milliseconds(600))
+            }
+            let editing = NSApp.windows.contains { $0.attachedSheet != nil }
+            if !hasPendingChanges, !phrasesDirty, deployState != .deploying, !editing {
+                await reopenSettings()
+            } else {
+                reopenForVersion = version
+            }
         }
     }
 
@@ -909,22 +927,55 @@ final class SettingsModel {
         NSApp.terminate(nil)
     }
 
+    /// The user's "check for updates". Whatever comes of it is said in an alert.
     func checkForUpdates() async {
         guard updatesAvailable, !updateChecking else { return }
         updateNotice = nil
         updateChecking = true
+        let asked = Date()
+        checkAsked = asked
         if inputMethodRunning {
             DistributedNotificationCenter.default().postNotificationName(
                 .init(UpdateNotifications.check), object: nil, userInfo: nil, deliverImmediately: true)
             // The input method answers through the shared state; stop waiting after a while.
             try? await Task.sleep(for: .seconds(20))
+            guard checkAsked == asked else { return }
             updateState = UpdateState.load(paths)
-            updateChecking = false
+            finishCheck(UpdateCheckResult(updateState, asked: asked).map(UpdatePrompt.result) ?? .noAnswer)
             return
         }
-        defer { updateChecking = false }
-        await updater.check(force: true)
+        updateState = await updater.check(force: true)
+        finishCheck(UpdateCheckResult(updateState, asked: asked).map(UpdatePrompt.result) ?? .noAnswer)
         updateState = await updater.downloadIfNeeded(userRequested: true)
+        installIfWanted()
+    }
+
+    private func finishCheck(_ prompt: UpdatePrompt) {
+        checkAsked = nil
+        updateChecking = false
+        updatePrompt = prompt
+    }
+
+    func dismissUpdatePrompt() { updatePrompt = nil }
+
+    /// "Update now" in the alert; the download may still be running.
+    func installWhenReady() {
+        installWanted = Date()
+        updateState = UpdateState.load(paths)
+        installIfWanted()
+    }
+
+    private func installIfWanted() {
+        guard let wanted = installWanted else { return }
+        if let failure = UpdateCheckResult.failure(in: updateState, since: wanted) {
+            installWanted = nil
+            updatePrompt = .result(.failed(failure))
+        } else if updateState.phase == .ready {
+            installWanted = nil
+            Task { await installUpdate() }
+        } else if updateState.phase != .downloading {
+            installWanted = nil
+        }
     }
 
     func setAutoUpdate(_ on: Bool) {
