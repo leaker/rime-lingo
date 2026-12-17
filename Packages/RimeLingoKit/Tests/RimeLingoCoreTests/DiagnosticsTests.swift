@@ -22,7 +22,7 @@ import Testing
         try put("user.yaml", "var:\n  previously_selected_schema: rime_ice\nprivate: PRIVATE_USER_YAML_SENTINEL\n")
         try put("rimelingo/features.json", #"{"aiBaseURL":"https://PRIVATE_BASE_SENTINEL.example/v1"}"#)
         try put("rimelingo/update.json", #"{"schema":2,"automaticUpdates":false,"phase":"failed","notes":"PRIVATE_NOTE_SENTINEL","release":{"version":"0.3.0","build":21,"notes":"PRIVATE_REMOTE_SENTINEL"},"failure":{"code":"unsupportedLocation","detail":"/Users/PRIVATE_PATH_SENTINEL"}}"#)
-        try put("logs/a.log", (0..<600).map { "line-\($0)" }.joined(separator: "\n") + "\nsk-PRIVATE_LOG_KEY\nBearer PRIVATE_BEARER\nhttps://user:PRIVATE_PASS@example.com/PRIVATE_PATH?key=PRIVATE_QUERY\ninput: PRIVATE_INPUT_SENTINEL\nPRIVATE_CREDENTIAL_SENTINEL\nhttps://PRIVATE_BASE_SENTINEL.example/v1/PRIVATE_SUFFIX?secret=PRIVATE_SUFFIX_QUERY\n")
+        try put("logs/rime.rimelingo.x.log.INFO.20261217-000000.1.log", (0..<600).map { "line-\($0)" }.joined(separator: "\n") + "\nRunning on machine: PRIVATE_HOST.local\nopen '/Users/PRIVATE_NAME/Library/x.yaml'\nsk-PRIVATE_LOG_KEY\nBearer PRIVATE_BEARER\nhttps://user:PRIVATE_PASS@example.com/PRIVATE_PATH?key=PRIVATE_QUERY\ninput: PRIVATE_INPUT_SENTINEL\nPRIVATE_CREDENTIAL_SENTINEL\nhttps://PRIVATE_BASE_SENTINEL.example/v1/PRIVATE_SUFFIX?secret=PRIVATE_SUFFIX_QUERY\n")
         try FileManager.default.createSymbolicLink(at: paths.logDir.appendingPathComponent("secret.log"), withDestinationURL: paths.userDataDir.appendingPathComponent("credentials.json"))
         var report = Diagnostics(paths: paths, librimeVersion: "1.17.0", settingsURL: root.appendingPathComponent("Settings.app"))
         report.credentialsURL = paths.userDataDir.appendingPathComponent("credentials.json")
@@ -38,7 +38,7 @@ import Testing
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
         let files = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-        #expect(Set(files.map(\.lastPathComponent)) == ["system.json", "update.json", "log-0-a.txt"])
+        #expect(Set(files.map(\.lastPathComponent)) == ["system.json", "update.json", "log-0-rime-INFO.txt"])
         let contents = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
         #expect(!contents.contains("PRIVATE_"))
         #expect(contents.contains("重复安装"))
@@ -54,8 +54,8 @@ import Testing
         #expect(update["automaticUpdates"] as? Bool == false && update["phase"] as? String == "failed")
         #expect((update["release"] as? [String: Any])?["version"] as? String == "0.3.0")
         #expect(update["failure"] as? [String: String] == ["code": "unsupportedLocation"])
-        let log = try String(contentsOf: unpacked.appendingPathComponent("log-0-a.txt"), encoding: .utf8)
-        #expect(log.hasPrefix("# a\n"))
+        let log = try String(contentsOf: unpacked.appendingPathComponent("log-0-rime-INFO.txt"), encoding: .utf8)
+        #expect(log.hasPrefix("# rime INFO\n"))
         #expect(log.split(separator: "\n").count == 501)
     }
 
@@ -65,12 +65,13 @@ import Testing
         let paths = RimeLingoPaths(userDataDir: root.appendingPathComponent("Rime"))
         try FileManager.default.createDirectory(at: paths.logDir, withIntermediateDirectories: true)
         let lines = (0..<2000).map { "10:00:00.000 keyDown \($0)" }.joined(separator: "\n")
-        for day in ["2026-12-16", "2026-12-17", "2026-12-17.1"] {
+        for day in ["2026-12-10", "2026-12-16", "2026-12-17", "2026-12-17.1"] {
             try (lines + "\nsk-PRIVATE_LOG_KEY\n").write(to: paths.logDir.appendingPathComponent("ime-debug-\(day).log"), atomically: true, encoding: .utf8)
         }
         var report = Diagnostics(paths: paths, settingsURL: root.appendingPathComponent("Settings.app"))
         report.credentialsURL = root.appendingPathComponent("absent.json")
         report.appURLs = []
+        report.now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
         let zip = root.appendingPathComponent("diagnostics.zip")
         try report.export(to: zip, note: " 菜单打不开\n" + String(repeating: "长", count: 3000))
         let unpacked = root.appendingPathComponent("unpacked")
@@ -102,11 +103,11 @@ import Testing
         try put("probe.log", minutesAgo: 5)
         for day in 10..<17 { try put("ime-debug-2026-12-\(day).log", minutesAgo: 1) }
         let picked = Diagnostics.recentLogs(files.shuffled())
-        #expect(picked.count == 5)
-        #expect(picked.map(\.kind) == ["probe", "rime WARNING", "rime WARNING", "rime INFO", "rime INFO"])
-        #expect(picked[3].url.lastPathComponent.contains("INFO.20260910"))
-        #expect(picked[4].url.lastPathComponent.contains("INFO.20260934"))
-        #expect(picked[1].url.lastPathComponent.contains("WARNING.20260914"))
+        #expect(picked.count == 4)
+        #expect(picked.map(\.kind) == ["rime WARNING", "rime WARNING", "rime INFO", "rime INFO"])
+        #expect(picked[2].url.lastPathComponent.contains("INFO.20260910"))
+        #expect(picked[3].url.lastPathComponent.contains("INFO.20260934"))
+        #expect(picked[0].url.lastPathComponent.contains("WARNING.20260914"))
     }
 
     @Test func findsTheCompanionSettingsForAZipInstallation() throws {

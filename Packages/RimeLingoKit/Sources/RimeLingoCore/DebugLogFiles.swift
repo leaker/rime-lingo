@@ -36,15 +36,25 @@ public struct DebugLogFiles: Sendable {
 
     /// Removes the files of days no longer kept, and the single unbounded file of 0.2.6 and earlier.
     public func prune(now: Date) {
+        remove { !keeps($0, now: now) }
+    }
+
+    /// Removes the whole log, when it is turned off.
+    public func removeAll() { remove { _ in true } }
+
+    private func remove(where condition: (String) -> Bool) {
         let files = FileManager.default
-        let today = calendar.startOfDay(for: now)
-        for name in (try? files.contentsOfDirectory(atPath: directory.path)) ?? [] {
-            guard Self.isDebugLog(name) else { continue }
-            if let day = day(of: name), let age = calendar.dateComponents([.day], from: day, to: today).day,
-               // In both directions: a clock that was once far ahead must not leave files for good.
-               abs(age) < Self.keptDays { continue }
+        for name in (try? files.contentsOfDirectory(atPath: directory.path)) ?? [] where Self.isDebugLog(name) && condition(name) {
             try? files.removeItem(at: directory.appendingPathComponent(name))
         }
+    }
+
+    /// Whether `name` is a file of this log from one of the kept days.
+    public func keeps(_ name: String, now: Date) -> Bool {
+        guard Self.isDebugLog(name), let day = day(of: name),
+              let age = calendar.dateComponents([.day], from: day, to: calendar.startOfDay(for: now)).day else { return false }
+        // In both directions: a clock that was once far ahead must not leave files for good.
+        return abs(age) < Self.keptDays
     }
 
     /// Whether `name` is a file of this log, in the current or the earlier naming.

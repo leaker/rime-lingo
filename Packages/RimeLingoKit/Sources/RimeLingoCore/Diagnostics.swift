@@ -8,6 +8,7 @@ public struct Diagnostics: Sendable {
     public var appURLs: [URL]
     public var settingsURL: URL
     public var credentialsURL: URL
+    var now = Date()
 
     public init(paths: RimeLingoPaths, librimeVersion: String? = nil,
                 settingsURL: URL? = nil) {
@@ -37,7 +38,7 @@ public struct Diagnostics: Sendable {
         return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates.last!
     }
 
-    public static let disclosure = "包含版本、安装状态、配置文件名与大小、更新状态及最近 7 天的日志（用过输入法的应用、按键时间和文字长度）；不包含输入内容、词频、常用语、统计、配置原文或密钥。"
+    public static let disclosure = "包含版本、安装状态、配置文件名与大小、更新状态、RIME 引擎日志及最近 7 天的输入法日志（用过输入法的应用、按键时间和文字长度）；不包含输入内容、词频、常用语、统计、配置原文或密钥。"
 
     public static func filename(date: Date = Date()) -> String {
         let formatter = DateFormatter()
@@ -143,17 +144,14 @@ public struct Diagnostics: Sendable {
         }
         // Every kept day in full: the log bounds its own files, and a problem is often
         // reported days after it happened.
-        for log in logs where DebugLogFiles.isDebugLog(log.lastPathComponent) {
-            guard let size = try? log.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= Self.maximumDebugLogBytes,
-                  let data = try? Data(contentsOf: log) else { continue }
+        // Days no longer kept may still be on disk while nothing has been typed since.
+        let debugLog = DebugLogFiles(directory: paths.logDir)
+        for log in logs where debugLog.keeps(log.lastPathComponent, now: now) {
+            guard let data = try? Data(contentsOf: log) else { continue }
             try Self.scrub(String(decoding: data, as: UTF8.self), secrets: secrets)
                 .write(to: directory.appendingPathComponent(log.lastPathComponent), atomically: true, encoding: .utf8)
         }
     }
-
-    /// Well above the size at which the debug log starts a new file. Only the single file
-    /// of earlier versions, which nothing bounded, exceeds it.
-    private static let maximumDebugLogBytes = 16 * 1024 * 1024
 
     private static func scrub(_ text: String, secrets: [String]) -> String {
         var text = text
@@ -170,8 +168,8 @@ public struct Diagnostics: Sendable {
     }
 
     /// glog rolls one file per IME launch and names sort oldest-first, so pick by modification date:
-    /// the newest two of each severity plus the other logs, at most eight files. The debug log
-    /// is not among them: `writeReport` takes all of it.
+    /// the newest two of each severity. Nothing else in the folder is taken: what an unknown
+    /// file holds cannot be promised to the user.
     static func recentLogs(_ files: [URL]) -> [(kind: String, url: URL)] {
         func modified(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -179,17 +177,14 @@ public struct Diagnostics: Sendable {
         var groups: [String: [URL]] = [:]
         for url in files {
             let name = url.lastPathComponent
-            guard url.pathExtension == "log" || name.contains(".log."), !DebugLogFiles.isDebugLog(name) else { continue }
-            let kind = ["INFO", "WARNING", "ERROR", "FATAL"].first { name.contains(".log.\($0).") || url.pathExtension == $0 }
-                .map { "rime \($0)" } ?? url.deletingPathExtension().lastPathComponent
-            groups[kind, default: []].append(url)
+            guard name.hasPrefix("rime."),
+                  let severity = ["INFO", "WARNING", "ERROR", "FATAL"].first(where: { name.contains(".log.\($0).") }) else { continue }
+            groups["rime \(severity)", default: []].append(url)
         }
         let order = ["rime FATAL", "rime ERROR", "rime WARNING", "rime INFO"]
-        let kinds = groups.keys.sorted { (order.firstIndex(of: $0) ?? -1, $0) < (order.firstIndex(of: $1) ?? -1, $1) }
-        let picked = kinds.flatMap { kind in
-            groups[kind]!.sorted { modified($0) > modified($1) }.prefix(kind.hasPrefix("rime ") ? 2 : 1).map { (kind: kind, url: $0) }
+        return order.flatMap { kind in
+            (groups[kind] ?? []).sorted { modified($0) > modified($1) }.prefix(2).map { (kind: kind, url: $0) }
         }
-        return Array(picked.prefix(8))
     }
 
     private func bundleInfo(_ url: URL) -> [String: Any] {
@@ -250,7 +245,10 @@ public struct Diagnostics: Sendable {
     }
 
     static func redact(_ text: String) -> String {
+        // The account name in paths and the computer's name in glog headers are often the user's own.
         var result = text
+            .replacingOccurrences(of: #"/Users/[^/\s\"'<>:]+"#, with: "~", options: .regularExpression)
+            .replacingOccurrences(of: #"(?m)^(Running on machine:).*$"#, with: "$1 [已脱敏]", options: .regularExpression)
         // Drop sensitive labelled payloads, then scrub tokens and all URL components except the host.
         for pattern in [#"(?im)^.*(?:input|preedit|composing|userdb|custom_phrase|credentials|api[_ -]?key|base[_ -]?url|prompt|commitText|输入内容|常用语)[\"' ]*\s*[:=].*$"#,
                         #"(?i)sk-[A-Za-z0-9_-]+"#, #"(?i)Bearer\s+[^\s\"'<>]+"#] {

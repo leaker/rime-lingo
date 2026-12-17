@@ -56,6 +56,15 @@ struct DebugLogFilesTests {
         }
     }
 
+    @Test func removesEverythingWhenTurnedOff() throws {
+        try withLog { log in
+            log.append("x", at: midnight)
+            for name in ["ime-debug.log", "probe.log"] { try Data("old".utf8).write(to: log.directory.appendingPathComponent(name)) }
+            log.removeAll()
+            #expect(names(log) == ["probe.log"])
+        }
+    }
+
     @Test func boundsADay() throws {
         try withLog(maximumBytes: 30) { log in
             for line in ["a", "b", "c", "d", "e"] { log.append(line, at: midnight) }

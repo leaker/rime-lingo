@@ -6,10 +6,18 @@ import RimeLingoCore
 /// kinds, flags, application identifiers and text *lengths* only — never the characters
 /// typed. Nothing leaves the Mac unless the user sends it from Settings. To turn it off:
 ///   defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO
-/// and restart the input method.
+/// and restart the input method; what was recorded before is then removed.
 @MainActor
 enum DebugLog {
-    private static let isOn = UserDefaults.standard.object(forKey: "RimeLingoDebugLog") as? Bool ?? true
+    /// Read once per launch, at the first event.
+    private static let isOn: Bool = {
+        let isOn = UserDefaults.standard.object(forKey: "RimeLingoDebugLog") as? Bool ?? true
+        if !isOn {
+            let files = DebugLogFiles(directory: RimeLingoPaths.standard.logDir)
+            DispatchQueue.global(qos: .utility).async { files.removeAll() }
+        }
+        return isOn
+    }()
     private static let writer: Writer = {
         let writer = Writer(directory: RimeLingoPaths.standard.logDir)
         let system = ProcessInfo.processInfo.operatingSystemVersion
