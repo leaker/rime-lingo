@@ -59,6 +59,32 @@ import Testing
         #expect(log.split(separator: "\n").count == 501)
     }
 
+    @Test func takesEveryDayOfTheDebugLogAndTheNote() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = RimeLingoPaths(userDataDir: root.appendingPathComponent("Rime"))
+        try FileManager.default.createDirectory(at: paths.logDir, withIntermediateDirectories: true)
+        let lines = (0..<2000).map { "10:00:00.000 keyDown \($0)" }.joined(separator: "\n")
+        for day in ["2026-12-16", "2026-12-17", "2026-12-17.1"] {
+            try (lines + "\nsk-PRIVATE_LOG_KEY\n").write(to: paths.logDir.appendingPathComponent("ime-debug-\(day).log"), atomically: true, encoding: .utf8)
+        }
+        var report = Diagnostics(paths: paths, settingsURL: root.appendingPathComponent("Settings.app"))
+        report.credentialsURL = root.appendingPathComponent("absent.json")
+        report.appURLs = []
+        let zip = root.appendingPathComponent("diagnostics.zip")
+        try report.export(to: zip, note: " 菜单打不开\n" + String(repeating: "长", count: 3000))
+        let unpacked = root.appendingPathComponent("unpacked")
+        let process = try Process.run(URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-x", "-k", zip.path, unpacked.path])
+        process.waitUntilExit()
+        let names = try FileManager.default.contentsOfDirectory(atPath: unpacked.path)
+        #expect(Set(names) == ["system.json", "update.json", "note.txt", "ime-debug-2026-12-16.log",
+                               "ime-debug-2026-12-17.log", "ime-debug-2026-12-17.1.log"])
+        let log = try String(contentsOf: unpacked.appendingPathComponent("ime-debug-2026-12-16.log"), encoding: .utf8)
+        #expect(log == lines + "\n[已脱敏]\n")
+        let note = try String(contentsOf: unpacked.appendingPathComponent("note.txt"), encoding: .utf8)
+        #expect(note.hasPrefix("菜单打不开\n长") && note.count == Diagnostics.maximumNoteLength)
+    }
+
     @Test func picksTheNewestLogsOfEachSeverity() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -73,10 +99,11 @@ import Testing
         // Names sort oldest-first in glog; give the alphabetically first INFO file the newest date.
         for day in 10..<35 { try put("rime.rimelingo.x.log.INFO.202609\(day)-000000.1.log", minutesAgo: day == 10 ? 1 : Double(100 - day)) }
         for day in 10..<15 { try put("rime.rimelingo.x.log.WARNING.202609\(day)-000000.1.log", minutesAgo: Double(100 - day)) }
-        try put("ime-debug.log", minutesAgo: 5)
+        try put("probe.log", minutesAgo: 5)
+        for day in 10..<17 { try put("ime-debug-2026-12-\(day).log", minutesAgo: 1) }
         let picked = Diagnostics.recentLogs(files.shuffled())
         #expect(picked.count == 5)
-        #expect(picked.map(\.kind) == ["ime-debug", "rime WARNING", "rime WARNING", "rime INFO", "rime INFO"])
+        #expect(picked.map(\.kind) == ["probe", "rime WARNING", "rime WARNING", "rime INFO", "rime INFO"])
         #expect(picked[3].url.lastPathComponent.contains("INFO.20260910"))
         #expect(picked[4].url.lastPathComponent.contains("INFO.20260934"))
         #expect(picked[1].url.lastPathComponent.contains("WARNING.20260914"))

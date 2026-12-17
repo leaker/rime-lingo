@@ -205,6 +205,9 @@ final class RimeLingoInputController: IMKInputController {
         if session.option("ascii_punct") != desired { session.setOption("ascii_punct", desired) }
     }
 
+    /// The last "ascii record" line of the debug log.
+    private static var lastAsciiRecord = ""
+
     /// Records the current Chinese/English state (shared, or this app's own), and the
     /// punctuation state unless this app pins its own.
     private func rememberAsciiMode() {
@@ -212,7 +215,12 @@ final class RimeLingoInputController: IMKInputController {
         if appOptions.asciiPunct == nil, engine.activeController === self {
             engine.asciiPunct = session.option("ascii_punct")
         }
-        DebugLog.write("ascii record app=\(bundleID ?? "?") appDefault=\(appOptions.asciiMode.map(String.init) ?? "nil") ascii=\(session.option("ascii_mode"))")
+        // Called for every key: only a change is worth a line.
+        let record = "ascii record app=\(bundleID ?? "?") appDefault=\(appOptions.asciiMode.map(String.init) ?? "nil") ascii=\(session.option("ascii_mode"))"
+        if record != Self.lastAsciiRecord {
+            Self.lastAsciiRecord = record
+            DebugLog.write(record)
+        }
         engine.asciiState.record(session.option("ascii_mode"), app: bundleID, appDefault: appOptions.asciiMode,
                                  isActive: engine.activeController === self)
     }

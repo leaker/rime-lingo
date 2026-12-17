@@ -37,7 +37,7 @@ public struct Diagnostics: Sendable {
         return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates.last!
     }
 
-    public static let disclosure = "包含版本、安装状态、配置文件名与大小、更新状态及脱敏日志；不包含输入内容、词频、常用语、统计、配置原文或密钥。"
+    public static let disclosure = "包含版本、安装状态、配置文件名与大小、更新状态及最近 7 天的日志（用过输入法的应用、按键时间和文字长度）；不包含输入内容、词频、常用语、统计、配置原文或密钥。"
 
     public static func filename(date: Date = Date()) -> String {
         let formatter = DateFormatter()
@@ -46,8 +46,12 @@ public struct Diagnostics: Sendable {
         return "RimeLingo-diagnostics-\(formatter.string(from: date)).zip"
     }
 
+    /// The longest `note` taken along, in characters.
+    public static let maximumNoteLength = 2000
+
     /// Creates a zip from fresh, private staging files only. The source is read-only.
-    public func export(to destination: URL) throws {
+    /// `note` is what the user wrote about the problem; it goes in as written.
+    public func export(to destination: URL, note: String = "") throws {
         let fm = FileManager.default
         let stage = fm.temporaryDirectory.appendingPathComponent("rimelingo-diagnostics-\(UUID().uuidString)")
         try fm.createDirectory(at: stage, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -55,6 +59,8 @@ public struct Diagnostics: Sendable {
         let report = stage.appendingPathComponent("report")
         try fm.createDirectory(at: report, withIntermediateDirectories: false)
         try writeReport(to: report)
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumNoteLength)
+        if !note.isEmpty { try note.write(to: report.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8) }
         let zip = stage.appendingPathComponent("report.zip")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -129,24 +135,43 @@ public struct Diagnostics: Sendable {
             }
         }
         try writeJSON(update, to: directory.appendingPathComponent("update.json"))
-        for (index, (kind, log)) in Self.recentLogs(safeFiles(paths.logDir)).enumerated() {
-            var tail = "# \(kind)\n" + (try tailLines(log))
-            for secret in secrets.sorted(by: { $0.count > $1.count }) {
-                if let scheme = URLComponents(string: secret)?.scheme, ["http", "https"].contains(scheme.lowercased()) {
-                    // Remove the whole endpoint, including any suffix after a configured base URL.
-                    let pattern = NSRegularExpression.escapedPattern(for: secret) + #"[^\s\"'<>]*"#
-                    tail = tail.replacingOccurrences(of: pattern, with: "[已脱敏]", options: .regularExpression)
-                } else {
-                    tail = tail.replacingOccurrences(of: secret, with: "[已脱敏]")
-                }
-            }
-            try Self.redact(tail).write(to: directory.appendingPathComponent("log-\(index)-\(kind.replacingOccurrences(of: " ", with: "-")).txt"),
-                                        atomically: true, encoding: .utf8)
+        let logs = safeFiles(paths.logDir)
+        for (index, (kind, log)) in Self.recentLogs(logs).enumerated() {
+            let tail = Self.scrub("# \(kind)\n" + (try tailLines(log)), secrets: secrets)
+            try tail.write(to: directory.appendingPathComponent("log-\(index)-\(kind.replacingOccurrences(of: " ", with: "-")).txt"),
+                           atomically: true, encoding: .utf8)
+        }
+        // Every kept day in full: the log bounds its own files, and a problem is often
+        // reported days after it happened.
+        for log in logs where DebugLogFiles.isDebugLog(log.lastPathComponent) {
+            guard let size = try? log.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= Self.maximumDebugLogBytes,
+                  let data = try? Data(contentsOf: log) else { continue }
+            try Self.scrub(String(decoding: data, as: UTF8.self), secrets: secrets)
+                .write(to: directory.appendingPathComponent(log.lastPathComponent), atomically: true, encoding: .utf8)
         }
     }
 
+    /// Well above the size at which the debug log starts a new file. Only the single file
+    /// of earlier versions, which nothing bounded, exceeds it.
+    private static let maximumDebugLogBytes = 16 * 1024 * 1024
+
+    private static func scrub(_ text: String, secrets: [String]) -> String {
+        var text = text
+        for secret in secrets.sorted(by: { $0.count > $1.count }) {
+            if let scheme = URLComponents(string: secret)?.scheme, ["http", "https"].contains(scheme.lowercased()) {
+                // Remove the whole endpoint, including any suffix after a configured base URL.
+                let pattern = NSRegularExpression.escapedPattern(for: secret) + #"[^\s\"'<>]*"#
+                text = text.replacingOccurrences(of: pattern, with: "[已脱敏]", options: .regularExpression)
+            } else {
+                text = text.replacingOccurrences(of: secret, with: "[已脱敏]")
+            }
+        }
+        return redact(text)
+    }
+
     /// glog rolls one file per IME launch and names sort oldest-first, so pick by modification date:
-    /// the newest two of each severity plus the other logs (ime-debug.log), at most eight files.
+    /// the newest two of each severity plus the other logs, at most eight files. The debug log
+    /// is not among them: `writeReport` takes all of it.
     static func recentLogs(_ files: [URL]) -> [(kind: String, url: URL)] {
         func modified(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -154,7 +179,7 @@ public struct Diagnostics: Sendable {
         var groups: [String: [URL]] = [:]
         for url in files {
             let name = url.lastPathComponent
-            guard url.pathExtension == "log" || name.contains(".log.") else { continue }
+            guard url.pathExtension == "log" || name.contains(".log."), !DebugLogFiles.isDebugLog(name) else { continue }
             let kind = ["INFO", "WARNING", "ERROR", "FATAL"].first { name.contains(".log.\($0).") || url.pathExtension == $0 }
                 .map { "rime \($0)" } ?? url.deletingPathExtension().lastPathComponent
             groups[kind, default: []].append(url)

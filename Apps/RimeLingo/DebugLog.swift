@@ -1,48 +1,38 @@
 import Foundation
 import RimeLingoCore
 
-/// Opt-in diagnostics for the input path, off by default:
-///   defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool YES
-/// and restart the input method. Writes to ~/Library/Logs/RimeLingo/ime-debug.log. Records
-/// event kinds, flags and text *lengths* only — never the characters typed (see docs/privacy.md).
-/// Seven days after it was turned on the log turns itself off and its files are removed.
+/// Diagnostics for the input path, kept for seven days in ~/Library/Logs/RimeLingo
+/// (`DebugLogFiles`) so that a problem can be looked into after it happened. Records event
+/// kinds, flags, application identifiers and text *lengths* only — never the characters
+/// typed. Nothing leaves the Mac unless the user sends it from Settings. To turn it off:
+///   defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO
+/// and restart the input method.
 @MainActor
 enum DebugLog {
-    private static let switchKey = "RimeLingoDebugLog"
-    private static let startKey = "RimeLingoDebugLogStart"
-    private static let file = DebugLogFile(url: FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/RimeLingo/ime-debug.log"))
-    private static let formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withTime, .withFractionalSeconds, .withColonSeparatorInTime]
-        return formatter
-    }()
-
-    /// When the log was turned on, nil while it is off. The switch is read once per launch.
-    private static var start: Date? = {
-        let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: switchKey) else {
-            // Turned on again later, the log gets its full time.
-            defaults.removeObject(forKey: startKey)
-            return nil
-        }
-        if let start = defaults.object(forKey: startKey) as? Date { return start }
-        let now = Date()
-        defaults.set(now, forKey: startKey)
-        return now
+    private static let isOn = UserDefaults.standard.object(forKey: "RimeLingoDebugLog") as? Bool ?? true
+    private static let writer: Writer = {
+        let writer = Writer(directory: RimeLingoPaths.standard.logDir)
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        writer.append("launch version=\(AppVersion.current()) macOS=\(system.majorVersion).\(system.minorVersion).\(system.patchVersion) utcOffset=\(TimeZone.current.secondsFromGMT())")
+        return writer
     }()
 
     static func write(_ message: @autoclosure () -> String) {
-        guard let start else { return }
-        let now = Date()
-        guard !DebugLogFile.hasExpired(since: start, now: now) else { return turnOff() }
-        file.append("\(formatter.string(from: now)) \(message())")
+        guard isOn else { return }
+        writer.append(message())
     }
 
-    private static func turnOff() {
-        start = nil
-        UserDefaults.standard.removeObject(forKey: switchKey)
-        UserDefaults.standard.removeObject(forKey: startKey)
-        file.remove()
+    /// Off the main thread: a key press never waits for the disk. One serial queue keeps the order.
+    private final class Writer: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "com.leelib.rimelingo.debug-log", qos: .utility)
+        /// Touched on `queue` only.
+        private var files: DebugLogFiles
+
+        init(directory: URL) { files = DebugLogFiles(directory: directory) }
+
+        func append(_ message: String) {
+            let now = Date()
+            queue.async { self.files.append(message, at: now) }
+        }
     }
 }
