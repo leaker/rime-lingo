@@ -214,6 +214,7 @@ struct VersionFooter: View {
 
     @State private var exporting = false
     @State private var exportNotice: String?
+    @State private var showsSend = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -231,6 +232,9 @@ struct VersionFooter: View {
             }
             if let status { Text(status).font(.caption).foregroundStyle(Theme.secondaryText) }
             HStack(spacing: 12) {
+                Button("发送诊断信息…") { showsSend = true }
+                    .controlSize(.small)
+                    .help("把最近 7 天的日志发给开发者，用来排查问题")
                 Button("导出诊断信息…") { exportDiagnostics() }
                     .disabled(exporting)
                     .controlSize(.small)
@@ -239,6 +243,7 @@ struct VersionFooter: View {
             }
         }
         .padding(.top, 4)
+        .sheet(isPresented: $showsSend) { SendDiagnosticsSheet() }
     }
 
     private var version: some View {

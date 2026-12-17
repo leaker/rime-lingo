@@ -133,13 +133,14 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 ### Where data is kept
 
 - Configuration and dictionaries: `~/Library/RimeLingo/Rime`
-- Logs: `~/Library/Logs/RimeLingo`
+- Logs: `~/Library/Logs/RimeLingo`, the last 7 days
 
 ## Privacy
 
 - With the on-device model, text does not leave your Mac.
 - Text is sent out only if you configure an online service under "AI 助手", and only to the address you entered.
 - Input statistics are off by default and stay on your Mac when turned on.
+- A log for troubleshooting stays on your Mac for 7 days. It records the applications RimeLingo was used in, the times of key presses and text lengths, never what you type. The developer gets it only when you click "发送诊断信息…" (Send diagnostics) on the "概览" (Overview) page, and the server deletes it after 30 days. To turn the log off, run `defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO` in Terminal and log in again.
 
 ## Updates and removal
 
