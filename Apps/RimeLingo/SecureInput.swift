@@ -19,11 +19,24 @@ enum SecureInput {
         applies(to: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     }
 
+    /// For the debug log: the bundle identifier the window server names for Secure Event
+    /// Input, "pid <n>" for a process without one, "none" when it names none. It names the
+    /// frontmost application, not necessarily the process that turned the flag on (a
+    /// headless browser filling a password field shows as whichever app is in front).
+    static var ownerDescription: String {
+        guard let pid = ownerPID() else { return "none" }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "pid \(pid)"
+    }
+
     /// The application the window server names for Secure Event Input; nil when it names
     /// none or that process has no bundle identifier.
     private static func ownerBundleID() -> String? {
+        ownerPID().flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+    }
+
+    private static func ownerPID() -> pid_t? {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         guard let pid = (session?["kCGSSessionSecureInputPID"] as? NSNumber)?.int32Value, pid > 0 else { return nil }
-        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        return pid
     }
 }

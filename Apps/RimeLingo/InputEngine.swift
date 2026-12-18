@@ -69,7 +69,9 @@ final class InputEngine {
     var sessionKeyRepeat = ConsumedKeyRepeat()
     /// When a key last passed through in a secure context. A time and nothing else; it
     /// only keeps a background redeploy from running while a password is being typed.
-    var lastSecureKeyAt = Date.distantPast
+    private(set) var lastSecureKeyAt = Date.distantPast
+    /// The pause in progress: when its first key passed through, and how many have.
+    private var securePause: (since: Date, keys: Int)?
     /// Chinese/English state sharing (global / per app / per window), for the life of
     /// the process. The scope comes from `ascii_state/scope` in rimelingo.yaml.
     var asciiState = AsciiStatePolicy()
@@ -782,6 +784,28 @@ final class InputEngine {
             frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
             screenLocked: session?["CGSSessionScreenIsLocked"] as? Bool ?? false,
             onConsole: session?[kCGSessionOnConsoleKey as String] as? Bool ?? true)
+    }
+
+    /// A key passed through in a secure context. The debug log gets the start of each
+    /// pause (why, the client, the app the window server names) and its end, so that a
+    /// report of "Chinese stopped" can be matched to its cause; never the key itself.
+    func notePausedKey(_ decision: SecureContextPolicy.Decision, client: String?) {
+        let now = Date()
+        lastSecureKeyAt = now
+        if let pause = securePause {
+            securePause = (pause.since, pause.keys + 1)
+            return
+        }
+        securePause = (now, 1)
+        DebugLog.write("secure pause start reason=\(decision) client=\(client ?? "?") owner=\(SecureInput.ownerDescription)")
+    }
+
+    /// A key arrived in an eligible context: the pause in progress, if any, is over.
+    func noteEligibleKey() {
+        guard let pause = securePause else { return }
+        securePause = nil
+        let seconds = Date().timeIntervalSince(pause.since)
+        DebugLog.write("secure pause end after=\(String(format: "%.1f", seconds))s keys=\(pause.keys)")
     }
 
     /// Says why Chinese input is paused while keys pass through untouched. Placed where

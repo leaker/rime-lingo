@@ -257,8 +257,8 @@ final class RimeLingoInputController: IMKInputController {
         // and nothing pending in this controller survives into it.
         let context = secureContext(client: client)
         if context.isSecure {
-            // The reason only (a case name): which kind of context paused input.
-            DebugLog.write("activate secure context reason=\(context)")
+            // Which kind of context paused input, and the app the window server names.
+            DebugLog.write("activate secure context reason=\(context) owner=\(SecureInput.ownerDescription)")
             bundleID = client?.bundleIdentifier()
             discardPendingState()
             engine.panel.hide()
@@ -423,7 +423,8 @@ final class RimeLingoInputController: IMKInputController {
 
     private func handle(_ event: NSEvent, client: (any IMKTextInput)?) -> Bool {
         // Secure context: every key passes through untouched. Nothing else happens —
-        // no session, no librime call, no state change, no logging of the event.
+        // no session, no librime call, no state change. The log gets the start and end of
+        // the pause (`notePausedKey`), never the event.
         let context = secureContext(client: client)
         if context.isSecure {
             discardPendingState()
@@ -433,10 +434,11 @@ final class RimeLingoInputController: IMKInputController {
                 lastModifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
                 lastDeviceFlags = event.modifierFlags.rawValue
             }
-            if event.type == .keyDown { engine.lastSecureKeyAt = Date() }
+            if event.type == .keyDown { engine.notePausedKey(context, client: client?.bundleIdentifier()) }
             if event.type == .keyDown, secureHint.shouldShow(for: context) { engine.showSecureInputHint(for: context) }
             return false
         }
+        engine.noteEligibleKey()
         if activationDeferred {
             // Activated in a secure context that has since ended, with no new activation:
             // the setup skipped then runs now. The modifier snapshot is not retaken; it
