@@ -15,8 +15,8 @@ public enum LanguageModelSettingsError: Error, Equatable, CustomStringConvertibl
 }
 
 extension SettingsStore {
-    /// Grammar defaults from amzxyz/rime-wanxiang v18.0.15 (CC-BY-4.0):
-    /// https://github.com/amzxyz/rime-wanxiang/blob/v18.0.15/wanxiang.schema.yaml
+    /// Grammar defaults from amzxyz/rime-wanxiang v18.4.1 (CC-BY-4.0), unchanged since v18.0.15:
+    /// https://github.com/amzxyz/rime-wanxiang/blob/v18.4.1/wanxiang.schema.yaml
     /// The ownership map lets Reset remove only parameters this helper supplied.
     private static let languageModelDefaults: [ConfigValue.Entry] = [
         .init("grammar/collocation_max_length", 6),

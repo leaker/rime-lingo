@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-05",
+  "updated": "2026-12-18",
   "packages": [
     {
       "id": "rime-ice",
@@ -68,11 +68,11 @@
       "source": {
         "type": "github-release",
         "repo": "amzxyz/rime_wanxiang",
-        "tag": "v18.0.15",
+        "tag": "v18.4.1",
         "asset": "rime-wanxiang-base.zip"
       },
-      "sha256": "9f6cfaf4d9861846d1c0619713be9d1766c3588d6c5c0075b4c04f05c074f4b1",
-      "size": 35138284,
+      "sha256": "505f97a4cf66fc53a309c94107e76cec276492d0539b81f5ae189421d842b6de",
+      "size": 26093027,
       "family": "wanxiang",
       "edition": "标准版",
       "conflicts": [
@@ -88,6 +88,9 @@
       "license": "CC-BY-4.0",
       "kind": "schema",
       "schemas": [
+        "wanxiang_lite"
+      ],
+      "formerSchemas": [
         "wanxiang"
       ],
       "requires": [
@@ -96,11 +99,11 @@
       "source": {
         "type": "github-release",
         "repo": "amzxyz/rime_wanxiang",
-        "tag": "v18.0.15",
+        "tag": "v18.4.1",
         "asset": "rime-wanxiang-lite.zip"
       },
-      "sha256": "4525579f2f0bec2e113190373700806af03ca8010ffd831860743f3820f9c65c",
-      "size": 32229221,
+      "sha256": "5da07fe83b286e389ba1aa936f392e69e3599ee1d72e0762944d4285dee562a8",
+      "size": 24030472,
       "family": "wanxiang",
       "edition": "轻量版",
       "conflicts": [
@@ -124,11 +127,11 @@
       "source": {
         "type": "github-release",
         "repo": "gaboolic/rime-frost",
-        "tag": "1.0.4",
+        "tag": "1.0.6",
         "asset": "rime-frost-schemas.zip"
       },
-      "sha256": "4f4998ae83f63d757c0a4ace192f69d48265bddfabe231642b73e3739ed0f2f5",
-      "size": 44008360,
+      "sha256": "ef588b6ed789e07125869cc6612961de849b1947dc352e6a8364e91d67ce0a4a",
+      "size": 44261129,
       "conflicts": [
         "rime-ice"
       ],
@@ -145,12 +148,12 @@
       "requires": [],
       "source": {
         "type": "raw",
-        "url": "https://raw.githubusercontent.com/rime/rime-essay/054920de4f54c9e5994276a96a4fc2a35cb51aa3/essay.txt",
+        "url": "https://raw.githubusercontent.com/rime/rime-essay/aacf6d4b09294574231b56630584b62707c5aa27/essay.txt",
         "filename": "essay.txt",
-        "tag": "054920d"
+        "tag": "aacf6d4"
       },
-      "sha256": "3e8512ebaa6657e35961b1f5762060717c647e3bf471d5e3b86e783b4e934ffb",
-      "size": 5887319,
+      "sha256": "ac9888ed1c3f874b07b1f7e2da1097cc31ad7bfc8b06a6fdf595a62db1f8b72b",
+      "size": 5884770,
       "advanced": true,
       "audience": "只有声明 use_preset_vocabulary 的方案才用得到，雾凇不需要。"
     }
