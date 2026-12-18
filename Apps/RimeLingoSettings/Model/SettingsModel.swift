@@ -524,8 +524,8 @@ final class SettingsModel {
         let manager = PackageManager(paths: paths)
         do {
             let previous = manager.installed(package.id)
-            try await manager.install(package.id) { message in
-                Task { @MainActor in self.packageActivity[package.id] = message }
+            try await manager.install(package.id) { step in
+                Task { @MainActor in self.packageActivity[package.id] = Self.describe(step) }
             }
             // A schema renamed upstream (or listed wrongly before) stays enabled under its name now.
             try store.followSchemas(of: package, from: previous)
@@ -536,6 +536,16 @@ final class SettingsModel {
             lastError = "\(package.title)：\(error)"
         }
         revision += 1
+    }
+
+    private static func describe(_ step: PackageProgress) -> String {
+        switch step {
+        case .checkingLatest: "正在查询最新版本…"
+        case .usingCached: "使用已下载的文件…"
+        case .downloading: "正在下载…"
+        case .extracting: "正在解压…"
+        case let .installing(count): "正在安装 \(count) 个文件…"
+        }
     }
 
     func uninstall(_ package: DictionaryPackage) { uninstall(id: package.id) }

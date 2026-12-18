@@ -14,6 +14,12 @@ public struct DictionaryPackage: Sendable, Codable, Identifiable, Hashable {
         public var url: String?
         public var filename: String?
         public var assetID: Int?
+        /// Day (yyyy-MM-dd) the file was last published upstream; set for the newest version
+        /// (`PackageUpstream`), where it tells the versions of a rolling release apart.
+        public var updated: String?
+        /// Git blob hash of a `raw` file at its newest commit, which the download is verified
+        /// against (its SHA-256 is known only once it is downloaded).
+        public var gitBlob: String?
 
         public var downloadURL: URL? {
             switch type {
@@ -71,7 +77,10 @@ public struct DictionaryPackage: Sendable, Codable, Identifiable, Hashable {
         if source.type == "github-release-asset", let assetID = source.assetID {
             return "asset-\(assetID)"
         }
-        return source.tag ?? String(sha256.prefix(7))
+        guard let tag = source.tag else { return String(sha256.prefix(7)) }
+        // A rolling release ("nightly") keeps its tag; the day it was last built tells its versions apart.
+        if source.type == "github-release", let updated = source.updated, !tag.contains(where: \.isNumber) { return "\(tag) \(updated)" }
+        return tag
     }
 }
 
@@ -106,6 +115,13 @@ public struct InstalledPackage: Sendable, Codable, Hashable {
     public var licenseURL: String?
     public var attribution: String?
 
+    /// Whether `latest` (`PackageUpstream`) is another version than this one. Files are compared
+    /// by SHA-256 when it is known before the download, so a rolling release counts as updated
+    /// when its file changed.
+    public func isOutdated(comparedTo latest: DictionaryPackage) -> Bool {
+        latest.sha256.isEmpty ? version != latest.version : sha256 != latest.sha256
+    }
+
     /// Names of the `.gram` language models this package put in the user data dir.
     public var languageModelNames: [String] {
         files.keys.filter { $0.hasSuffix(".gram") && !$0.contains("/") }.map { String($0.dropLast(5)) }.sorted()
@@ -119,6 +135,8 @@ public enum PackageError: Error, Equatable, CustomStringConvertible {
     case downloadFailed(String)
     case extractionFailed(String)
     case notInstalled(String)
+    /// The archive lacks schemas the registry lists for the package (renamed upstream).
+    case missingSchemas([String])
 
     public var description: String {
         switch self {
@@ -128,14 +146,50 @@ public enum PackageError: Error, Equatable, CustomStringConvertible {
         case let .downloadFailed(reason): "download failed: \(reason)"
         case let .extractionFailed(reason): "could not extract archive: \(reason)"
         case let .notInstalled(id): "package '\(id)' is not installed"
+        case let .missingSchemas(ids): "the archive does not contain the schemas \(ids.joined(separator: ", "))"
+        }
+    }
+}
+
+/// A step of an install, for a progress line (English here; the settings app says it in Chinese).
+public enum PackageProgress: Sendable, Equatable, CustomStringConvertible {
+    case checkingLatest
+    case usingCached(String)
+    case downloading(URL)
+    case extracting
+    case installing(files: Int)
+
+    public var description: String {
+        switch self {
+        case .checkingLatest: "checking GitHub for the newest version"
+        case let .usingCached(name): "using cached \(name)"
+        case let .downloading(url): "downloading \(url.absoluteString)"
+        case .extracting: "extracting"
+        case let .installing(count): "installing \(count) files"
+        }
+    }
+}
+
+/// Why `installLatest` installed the version the registry pins instead of the newest one.
+public enum LatestFallback: Sendable, Equatable, CustomStringConvertible {
+    /// GitHub could not be asked, or did not describe the newest version well enough to verify it.
+    case unavailable(String)
+    /// The newest version no longer ships schemas the registry lists (renamed upstream).
+    case missingSchemas(version: String, schemas: [String])
+
+    public var description: String {
+        switch self {
+        case let .unavailable(reason): "the newest version could not be checked (\(reason))"
+        case let .missingSchemas(version, schemas): "\(version) no longer ships \(schemas.joined(separator: ", "))"
         }
     }
 }
 
 /// Downloads, verifies and installs registry packages into the RimeLingo user directory.
 ///
-/// * Every archive is verified against the registry's pinned sha256 before anything
-///   is written; a mismatch aborts the install.
+/// * Every archive is verified before anything is written, against the SHA-256 the registry
+///   pins or, for the newest upstream version (`installLatest`), the digest GitHub publishes
+///   for it; a mismatch aborts the install.
 /// * Files the package would overwrite that are not owned by an earlier install of
 ///   the same package are backed up to `rimelingo/backup/<id>-<timestamp>/`.
 /// * `*.custom.yaml`, `installation.yaml`, `user.yaml` and `build/` inside archives are
@@ -200,16 +254,60 @@ public struct PackageManager: Sendable {
 
     // MARK: - Install
 
-    /// Downloads (or reads from cache) and installs a registry package.
+    /// Downloads (or reads from cache) and installs a registry package at the version the
+    /// registry pins.
     @discardableResult
-    public func install(_ id: String, progress: (@Sendable (String) -> Void)? = nil) async throws -> InstalledPackage {
+    public func install(_ id: String, progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
         guard let package = registry.package(id) else { throw PackageError.unknownPackage(id) }
+        return try await install(package, progress: progress)
+    }
+
+    /// Downloads (or reads from cache) and installs `package` as it is given.
+    @discardableResult
+    public func install(_ package: DictionaryPackage, progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
         let archive = try await download(package, progress: progress)
         return try install(package, archive: archive, progress: progress)
     }
 
+    public struct LatestInstall: Sendable {
+        public var record: InstalledPackage
+        /// The package as installed: the newest version, or the registry's after a fallback.
+        public var package: DictionaryPackage
+        public var fallback: LatestFallback?
+    }
+
+    /// Installs a registry package at its newest upstream version (`PackageUpstream`), so that
+    /// an install gets it while the app and its registry stay as they are. Falls back to the
+    /// version the registry pins when GitHub cannot be asked, or when the newest version no
+    /// longer ships the schemas the registry lists. Installed packages change only this way,
+    /// when the user asks for it.
+    public func installLatest(_ id: String, upstream: PackageUpstream = PackageUpstream(),
+                              progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> LatestInstall {
+        guard let pinned = registry.package(id) else { throw PackageError.unknownPackage(id) }
+        progress?(.checkingLatest)
+        var latest: DictionaryPackage
+        do {
+            latest = try await upstream.latest(pinned)
+        } catch {
+            let record = try await install(pinned, progress: progress)
+            return LatestInstall(record: record, package: pinned, fallback: .unavailable(String(describing: error)))
+        }
+        guard latest != pinned else {
+            return LatestInstall(record: try await install(pinned, progress: progress), package: pinned, fallback: nil)
+        }
+        let archive = try await download(latest, progress: progress)
+        if latest.sha256.isEmpty { latest.sha256 = try Self.sha256(of: archive) }
+        do {
+            let record = try install(latest, archive: archive, requiring: latest.schemas, progress: progress)
+            return LatestInstall(record: record, package: latest, fallback: nil)
+        } catch let PackageError.missingSchemas(missing) {
+            let record = try await install(pinned, progress: progress)
+            return LatestInstall(record: record, package: pinned, fallback: .missingSchemas(version: latest.version, schemas: missing))
+        }
+    }
+
     /// Returns a verified local copy of the package payload.
-    public func download(_ package: DictionaryPackage, progress: (@Sendable (String) -> Void)? = nil) async throws -> URL {
+    public func download(_ package: DictionaryPackage, progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> URL {
         guard let request = package.source.downloadRequest, let url = request.url else { throw PackageError.noDownloadURL(package.id) }
         let fm = FileManager.default
         try fm.createDirectory(at: paths.cacheDir, withIntermediateDirectories: true)
@@ -217,20 +315,21 @@ public struct PackageManager: Sendable {
         guard !name.isEmpty, !name.contains("/"), !name.contains("..") else {
             throw PackageError.downloadFailed("invalid file name \(name)")
         }
-        let cached = paths.cacheDir.appendingPathComponent("\(package.sha256.prefix(16))-\(name)")
+        let identity = package.source.gitBlob ?? package.sha256
+        let cached = paths.cacheDir.appendingPathComponent("\(identity.prefix(16))-\(name)")
         if fm.fileExists(atPath: cached.path), (try? Self.verify(package, payload: cached)) != nil {
-            progress?("using cached \(name)")
+            progress?(.usingCached(name))
             return cached
         }
-        progress?("downloading \(url.absoluteString)")
+        progress?(.downloading(url))
         if usesInjectedFetch {
             let data = try await fetch(url)
-            let digest = Self.sha256(of: data)
-            guard digest == package.sha256 else {
-                throw PackageError.checksumMismatch(expected: package.sha256, actual: digest)
-            }
-            try Self.verifyModelSize(package, actual: data.count)
-            try data.write(to: cached, options: .atomic)
+            let temporary = fm.temporaryDirectory.appendingPathComponent("rimelingo-pkg-dl-\(UUID().uuidString)")
+            try data.write(to: temporary)
+            defer { try? fm.removeItem(at: temporary) }
+            try Self.verify(package, payload: temporary)
+            if fm.fileExists(atPath: cached.path) { try fm.removeItem(at: cached) }
+            try fm.moveItem(at: temporary, to: cached)
         } else {
             // One download call, with no retry loop. URLSession follows the asset redirect.
             let (temporary, response) = try await downloadFile(request)
@@ -245,9 +344,11 @@ public struct PackageManager: Sendable {
         return cached
     }
 
-    /// Installs from an already-downloaded payload. The payload is re-verified.
+    /// Installs from an already-downloaded payload. The payload is re-verified, and nothing is
+    /// written when it lacks one of the `requiring` schemas (`<id>.schema.yaml` at its top).
     @discardableResult
-    public func install(_ package: DictionaryPackage, archive: URL, progress: (@Sendable (String) -> Void)? = nil) throws -> InstalledPackage {
+    public func install(_ package: DictionaryPackage, archive: URL, requiring: [String] = [],
+                        progress: (@Sendable (PackageProgress) -> Void)? = nil) throws -> InstalledPackage {
         try Self.verify(package, payload: archive)
 
         let fm = FileManager.default
@@ -262,7 +363,7 @@ public struct PackageManager: Sendable {
             }
             try fm.copyItem(at: archive, to: staging.appendingPathComponent(name))
         } else if archive.pathExtension.lowercased() == "zip" {
-            progress?("extracting")
+            progress?(.extracting)
             try Self.unzip(archive, to: staging)
         } else {
             let name = package.source.filename ?? archive.lastPathComponent
@@ -273,6 +374,10 @@ public struct PackageManager: Sendable {
         }
         let root = Self.contentRoot(of: staging)
         let files = Self.installableFiles(in: root)
+        let suffix = ".schema.yaml"
+        let shipped = Set(files.filter { !$0.contains("/") && $0.hasSuffix(suffix) }.map { String($0.dropLast(suffix.count)) })
+        let missing = requiring.filter { !shipped.contains($0) }
+        guard missing.isEmpty else { throw PackageError.missingSchemas(missing) }
 
         let previous = installed(package.id)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
@@ -280,7 +385,7 @@ public struct PackageManager: Sendable {
         var backedUp = false
         var manifestFiles: [String: String] = [:]
 
-        progress?("installing \(files.count) files")
+        progress?(.installing(files: files.count))
         var copied: [URL] = []
         var movedToBackup: [(original: URL, backup: URL, scratch: Bool)] = []
         do {
@@ -358,10 +463,18 @@ public struct PackageManager: Sendable {
 
     // MARK: - Helpers
 
+    /// Against the git blob hash when one is given (a raw file's newest version) and the
+    /// SHA-256 when it is known; at least one of the two always.
     static func verify(_ package: DictionaryPackage, payload: URL) throws {
-        let digest = try sha256(of: payload)
-        guard digest == package.sha256 else {
-            throw PackageError.checksumMismatch(expected: package.sha256, actual: digest)
+        if let blob = package.source.gitBlob {
+            let actual = try gitBlobSHA1(of: payload)
+            guard actual == blob.lowercased() else { throw PackageError.checksumMismatch(expected: blob, actual: actual) }
+        }
+        if package.source.gitBlob == nil || !package.sha256.isEmpty {
+            let digest = try sha256(of: payload)
+            guard digest == package.sha256 else {
+                throw PackageError.checksumMismatch(expected: package.sha256, actual: digest)
+            }
         }
         if package.kind == .model {
             let size = try payload.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -411,6 +524,19 @@ public struct PackageManager: Sendable {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Git's object id of the file as a blob: SHA-1 of "blob <size>", a NUL byte and the contents.
+    static func gitBlobSHA1(of url: URL) throws -> String {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = Insecure.SHA1()
+        hasher.update(data: Data("blob \(size)\u{0}".utf8))
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
