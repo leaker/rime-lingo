@@ -215,14 +215,19 @@ struct Package: AsyncParsableCommand {
             let lock = try Workspace.lock(workspace.paths)
             defer { _ = lock }
             let manager = PackageManager(paths: workspace.paths)
+            guard let package = manager.registry.package(id) else { throw PackageError.unknownPackage(id) }
+            let previous = manager.installed(id)
             let record: InstalledPackage
             if let fromFile {
-                guard let package = manager.registry.package(id) else { throw PackageError.unknownPackage(id) }
                 record = try manager.install(package, archive: URL(fileURLWithPath: fromFile)) { print($0) }
             } else {
                 record = try await manager.install(id) { print($0) }
             }
             print("installed \(record.id)@\(record.version): \(record.files.count) files")
+            let store = SettingsStore(paths: workspace.paths)
+            if try store.followSchemas(of: package, from: previous) {
+                print("renamed schemas followed; schema list: \(store.pendingSchemas().joined(separator: ", "))")
+            }
             if let backup = record.backupDir { print("backed up overwritten files to \(backup)") }
             print("run `rimelingo deploy` to apply")
         }

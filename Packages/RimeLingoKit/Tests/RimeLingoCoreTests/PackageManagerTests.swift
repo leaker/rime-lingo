@@ -105,6 +105,50 @@ struct PackageManagerTests {
         #expect(manager([]).installed("demo") == nil)
     }
 
+    @Test func updateFollowsARenamedSchema() async throws {
+        let store = SettingsStore(paths: paths)
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n", "demo_t9.schema.yaml": "t9\n"])
+        let previous = try await manager([try package("demo", archive: v1)]).install("demo")
+        try store.setEnabledSchemas(["other", "demo", "demo_t9"])
+        // 2.0 renames its main schema and keeps the other one.
+        let v2 = try makeArchive("v2", files: ["demo_lite.schema.yaml": "v2\n", "demo_t9.schema.yaml": "t9\n"])
+        var renamed = try package("demo", archive: v2, tag: "2.0")
+        renamed.schemas = ["demo_lite"]
+        let installed = try await manager([renamed]).install("demo")
+        #expect(try store.followSchemas(of: renamed, from: previous))
+        #expect(store.pendingSchemas() == ["other", "demo_lite", "demo_t9"])
+        // Nothing left to follow.
+        #expect(try !store.followSchemas(of: renamed, from: installed))
+    }
+
+    @Test func updateLeavesSchemasAloneWhenTheFileStays() async throws {
+        let store = SettingsStore(paths: paths)
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let previous = try await manager([try package("demo", archive: v1)]).install("demo")
+        try store.setEnabledSchemas(["demo"])
+        // Edited by the user, so the update keeps the old file: the schema still loads.
+        try "edited\n".write(to: paths.userDataDir.appendingPathComponent("demo.schema.yaml"), atomically: true, encoding: .utf8)
+        let v2 = try makeArchive("v2", files: ["demo_lite.schema.yaml": "v2\n"])
+        var renamed = try package("demo", archive: v2, tag: "2.0")
+        renamed.schemas = ["demo_lite"]
+        _ = try await manager([renamed]).install("demo")
+        #expect(try !store.followSchemas(of: renamed, from: previous))
+        #expect(store.pendingSchemas() == ["demo"])
+    }
+
+    @Test func installReplacesAFormerSchemaThatDoesNotExist() async throws {
+        // The registry listed 万象 Lite as `wanxiang`, a schema only the standard edition ships.
+        let store = SettingsStore(paths: paths)
+        try store.setEnabledSchemas(["wanxiang", "other"])
+        let zip = try makeArchive("lite", files: ["wanxiang_lite.schema.yaml": "lite\n"])
+        var lite = try package("lite", archive: zip)
+        lite.schemas = ["wanxiang_lite"]
+        lite.formerSchemas = ["wanxiang"]
+        _ = try await manager([lite]).install("lite")
+        #expect(try store.followSchemas(of: lite, from: nil))
+        #expect(store.pendingSchemas() == ["wanxiang_lite", "other"])
+    }
+
     @Test func bundledRegistryIsPinned() {
         let registry = DictionaryRegistry.bundled
         #expect(registry.packages.count >= 5)

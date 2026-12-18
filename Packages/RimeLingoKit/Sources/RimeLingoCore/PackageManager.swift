@@ -56,6 +56,10 @@ public struct DictionaryPackage: Sendable, Codable, Identifiable, Hashable {
     public var edition: String?
     /// Packages whose files this one replaces; installing it removes them first, after asking.
     public var conflicts: [String]?
+    /// Schema ids the registry used to list for this package (an upstream rename, or a wrong
+    /// entry corrected): installing the package replaces an enabled one that no longer
+    /// exists (see `SettingsStore.followSchemas`).
+    public var formerSchemas: [String]?
     /// A dictionary-only update offered on another package's card (e.g. 雾凇 · 仅词库).
     public var addonFor: String?
     /// Rarely needed; listed under 高级.

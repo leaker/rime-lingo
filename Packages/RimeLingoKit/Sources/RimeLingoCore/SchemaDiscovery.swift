@@ -58,6 +58,35 @@ extension SettingsStore {
         try layers.setGenerated(.default, keypath: "schema_list", value: list)
     }
 
+    /// After `package` was installed over `previous` (nil for a first install): an enabled
+    /// schema that no longer exists anywhere, and was either installed by the previous
+    /// version or is one of the package's `formerSchemas`, takes the place of the first
+    /// schema the package lists that exists now, or leaves the list when there is none.
+    /// Upstream renames and corrected registry entries thus keep the user's choice working.
+    /// Returns whether the list changed; it is never emptied.
+    @discardableResult
+    public func followSchemas(of package: DictionaryPackage, from previous: InstalledPackage?) throws -> Bool {
+        let directories = [paths.userDataDir, paths.sharedDataDir].compactMap { $0 }
+        let suffix = ".schema.yaml"
+        func exists(_ id: String) -> Bool {
+            directories.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(id + suffix).path) }
+        }
+        let installedBefore = (previous.map { Array($0.files.keys) } ?? []).compactMap { path in
+            !path.contains("/") && path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : nil
+        }
+        let gone = Set(installedBefore + (package.formerSchemas ?? [])).filter { !exists($0) }
+        let enabled = pendingSchemas()
+        guard enabled.contains(where: gone.contains) else { return false }
+        let successor = package.schemas.first(where: exists)
+        var list: [String] = []
+        for id in enabled {
+            if let kept = gone.contains(id) ? successor : id, !list.contains(kept) { list.append(kept) }
+        }
+        guard !list.isEmpty, list != enabled else { return false }
+        try setEnabledSchemas(list)
+        return true
+    }
+
     /// `schema_list` including a pending (not yet deployed) change.
     public func pendingSchemas() -> [String] {
         let list = layers.generatedValue(.default, keypath: "schema_list") ?? built(.default)?.value(at: "schema_list")

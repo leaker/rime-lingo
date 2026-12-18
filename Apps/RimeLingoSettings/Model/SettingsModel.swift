@@ -523,9 +523,12 @@ final class SettingsModel {
         packageActivity[package.id] = "准备下载…"
         let manager = PackageManager(paths: paths)
         do {
+            let previous = manager.installed(package.id)
             try await manager.install(package.id) { message in
                 Task { @MainActor in self.packageActivity[package.id] = message }
             }
+            // A schema renamed upstream (or listed wrongly before) stays enabled under its name now.
+            try store.followSchemas(of: package, from: previous)
             packageActivity[package.id] = nil
             hasPendingChanges = true
         } catch {
