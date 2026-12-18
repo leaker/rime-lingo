@@ -63,11 +63,12 @@
 # `manifestBackupPublicKey`; the everyday private key is not needed for that release.
 #
 # Schemas and dictionaries: the library installs the newest upstream version of each
-# package; dicts/registry.json pins the version this release is tested with (the bundled
-# rime-ice, and what an install falls back to). The script refuses to publish while a pin
-# is behind the newest versioned upstream release (`python3 scripts/update-registry.py`
-# bumps them; test, commit, run this again); RIMELINGO_ALLOW_STALE_REGISTRY=1 releases
-# anyway, e.g. when an update does not work yet.
+# package once it has been public for three days; dicts/registry.json pins the version
+# this release is tested with (the bundled rime-ice, and what an install falls back to).
+# The script refuses to publish while a pin is behind the newest versioned upstream
+# release public that long (`python3 scripts/update-registry.py` bumps them; test, commit,
+# run this again); RIMELINGO_ALLOW_STALE_REGISTRY=1 releases anyway, e.g. when an update
+# does not work yet.
 #
 # The release notes start with the section of CHANGELOG.md for this version, if there is
 # one (scripts/promote-changelog.sh writes it; only plain x.y.z versions are released).

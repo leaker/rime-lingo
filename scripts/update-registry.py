@@ -4,19 +4,22 @@
     python3 scripts/update-registry.py           # update the pins, downloading each new file to hash it
     python3 scripts/update-registry.py --check   # only report; exit 1 when a pin is behind
 
-The library installs the newest upstream version at install time (PackageUpstream in
-RimeLingoCore). The pins are the version a release was tested with: what the app bundles
-(rime-ice), and what an install falls back to when GitHub cannot be asked or the newest
-version no longer ships a listed schema. release.sh runs --check and refuses to publish
-while a pin is behind. After an update, install and deploy each changed package in a
-scratch workspace before committing:
+The library installs the newest upstream version once it has been public for three days
+(PackageUpstream in RimeLingoCore). The pins are the version a release was tested with:
+what the app bundles (rime-ice), and what an install falls back to when GitHub cannot be
+asked, nothing newer has been public that long, or the newest version no longer ships a
+listed schema. release.sh runs --check and refuses to publish while a pin is behind. After
+an update, install and deploy each changed package in a scratch workspace before
+committing:
 
     rimelingo package install <id> --pinned --user-dir <scratch> && rimelingo deploy --user-dir <scratch>
 
 Latest means the newest versioned, non-prerelease GitHub release for `github-release`
 packages (rolling releases such as "nightly" replace their files, so they cannot be
 pinned; installs may still get one when the repository marks it as its latest), and the
-latest commit that changed the file for `raw` files on raw.githubusercontent.com.
+latest commit that changed the file for `raw` files on raw.githubusercontent.com. As for
+installs, only a version public for three days counts (a release from its publication and
+its asset's last upload), and a pin never moves back.
 GITHUB_TOKEN, when set, raises GitHub's rate limit; nothing else is sent.
 """
 
@@ -40,6 +43,9 @@ REGISTRY = ROOT / "Packages/RimeLingoKit/Sources/RimeLingoCore/Resources/registr
 # Local only (not in git): its table names the pinned version next to each upstream repository.
 NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
 RAW = re.compile(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([0-9a-f]{40})/(.+)$")
+# Like installs (PackageUpstream), pins take a version only once it has been public this
+# long: time for a poisoned release to be noticed and taken down.
+MINIMUM_AGE = datetime.timedelta(days=3)
 
 
 def request(url, accept="application/vnd.github+json"):
@@ -85,39 +91,56 @@ def missing_schemas(package, archive):
     return [schema for schema in package["schemas"] if schema not in shipped], shipped
 
 
-def newest_versioned_release(repo):
-    """The newest published release whose tag names a version.
+def has_waited(*timestamps):
+    """Whether the latest of these GitHub timestamps ("2026-12-14T05:29:35Z") is MINIMUM_AGE ago."""
+    times = [datetime.datetime.fromisoformat(t.replace("Z", "+00:00")) for t in timestamps if t]
+    return bool(times) and datetime.datetime.now(datetime.timezone.utc) - max(times) >= MINIMUM_AGE
+
+
+def newest_versioned_release(package, releases):
+    """(release, asset) of the newest published release whose tag names a version and that has
+    been public for MINIMUM_AGE, or of the pinned release when nothing after it has.
 
     Rolling releases ("nightly", "tools") are skipped: their assets are replaced in place,
     so a pinned SHA-256 would stop matching. GitHub's own "latest" may point at one of them
     (rime-ice marks its nightly build as latest), so it is not used.
     """
-    candidates = [r for r in api(f"repos/{repo}/releases?per_page=50")
-                  if not r["draft"] and not r["prerelease"] and re.search(r"\d", r["tag_name"])]
-    if not candidates:
-        raise SystemExit(f"{repo} has no versioned release")
-    return max(candidates, key=lambda r: r["published_at"])
+    source, repo = package["source"], package["source"]["repo"]
+    if repo not in releases:
+        releases[repo] = sorted((r for r in api(f"repos/{repo}/releases?per_page=50")
+                                 if not r["draft"] and not r["prerelease"] and re.search(r"\d", r["tag_name"])),
+                                key=lambda r: r["published_at"], reverse=True)
+    for release in releases[repo]:
+        asset = next((a for a in release["assets"] if a["name"] == source["asset"]), None)
+        pinned = release["tag_name"] == source.get("tag")
+        if not pinned and not has_waited(release["published_at"]):
+            continue
+        if asset is None:
+            raise SystemExit(f"{package['id']}: release {release['tag_name']} of {repo} has no asset {source['asset']}")
+        # A replaced asset waits from its upload.
+        if pinned or has_waited(asset["updated_at"]):
+            return release, asset
+    raise SystemExit(f"{package['id']}: {repo} has no versioned release public for {MINIMUM_AGE.days} days")
 
 
 def latest(package, releases):
     """(version label, download URL, source changes) of the newest upstream version."""
     source = package["source"]
     if source["type"] == "github-release":
-        repo = source["repo"]
-        if repo not in releases:
-            releases[repo] = newest_versioned_release(repo)
-        release = releases[repo]
-        asset = next((a for a in release["assets"] if a["name"] == source["asset"]), None)
-        if asset is None:
-            raise SystemExit(f"{package['id']}: release {release['tag_name']} of {repo} has no asset {source['asset']}")
+        release, asset = newest_versioned_release(package, releases)
         return release["tag_name"], asset["browser_download_url"], {"tag": release["tag_name"]}
     if source["type"] == "raw":
         match = RAW.match(source.get("url", ""))
         if not match:
             raise SystemExit(f"{package['id']}: raw URL is not a raw.githubusercontent.com commit URL")
-        owner, repo, _, path = match.groups()
-        commits = api(f"repos/{owner}/{repo}/commits?path={urllib.parse.quote(path)}&per_page=1")
-        sha = commits[0]["sha"]
+        owner, repo, pinned, path = match.groups()
+        # Newest first: the pinned commit, or one after it that has waited. A commit date is set
+        # by whoever commits; the only raw package is a word list.
+        commits = api(f"repos/{owner}/{repo}/commits?path={urllib.parse.quote(path)}&per_page=30")
+        sha = next((c["sha"] for c in commits
+                    if c["sha"] == pinned or has_waited((c["commit"].get("committer") or {}).get("date"))), None)
+        if sha is None:
+            raise SystemExit(f"{package['id']}: no commit of {path} public for {MINIMUM_AGE.days} days")
         url = f"https://raw.githubusercontent.com/{owner}/{repo}/{sha}/{path}"
         return sha[:7], url, {"url": url, "tag": sha[:7]}
     raise SystemExit(f"{package['id']}: source type {source['type']} is not supported")
