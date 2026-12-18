@@ -50,6 +50,13 @@ final class SettingsModel {
 
     /// Package id → in-flight status text.
     private(set) var packageActivity: [String: String] = [:]
+    /// Package id → what its last install needs to say, e.g. that the tested version was
+    /// installed because GitHub could not be asked for the newest one.
+    private(set) var packageNotices: [String: String] = [:]
+    /// Package id → its newest upstream version (`PackageUpstream`), asked for when the library
+    /// is shown; a package GitHub could not tell about is missing.
+    private(set) var latestPackages: [String: DictionaryPackage] = [:]
+    private var latestCheckedAt: Date?
     /// Progress text while a vocabulary subscription is being fetched.
     private(set) var subscriptionActivity: String?
     private(set) var subscriptionNotice: String?
@@ -519,13 +526,23 @@ final class SettingsModel {
         setEnabledSchemas([schema] + enabledSchemas.filter { $0 != schema })
     }
 
-    func install(_ package: DictionaryPackage) async {
-        packageActivity[package.id] = "准备下载…"
+    /// Installs (or updates) `package` at its newest upstream version, or at the version this
+    /// release was tested with (`tested`). Installed packages change only through here.
+    func install(_ package: DictionaryPackage, tested: Bool = false) async {
+        packageActivity[package.id] = tested ? "准备下载…" : Self.describe(.checkingLatest)
+        packageNotices[package.id] = nil
         let manager = PackageManager(paths: paths)
+        let progress: @Sendable (PackageProgress) -> Void = { step in
+            Task { @MainActor in self.packageActivity[package.id] = Self.describe(step) }
+        }
         do {
             let previous = manager.installed(package.id)
-            try await manager.install(package.id) { step in
-                Task { @MainActor in self.packageActivity[package.id] = Self.describe(step) }
+            if tested {
+                try await manager.install(package.id, progress: progress)
+            } else {
+                let result = try await manager.installLatest(package.id, progress: progress)
+                if result.fallback == nil { latestPackages[package.id] = result.package }
+                packageNotices[package.id] = result.fallback.map { Self.notice($0, installed: result.record.version) }
             }
             // A schema renamed upstream (or listed wrongly before) stays enabled under its name now.
             try store.followSchemas(of: package, from: previous)
@@ -538,6 +555,22 @@ final class SettingsModel {
         revision += 1
     }
 
+    /// Asks GitHub for the newest version of every package, at most every 30 minutes (60
+    /// unauthenticated requests an hour per address; this takes four or five).
+    func refreshLatestPackages() async {
+        if let checked = latestCheckedAt, Date().timeIntervalSince(checked) < 30 * 60 { return }
+        let found = await PackageUpstream().latest(registry.packages)
+        if !found.isEmpty { latestCheckedAt = Date() }
+        latestPackages.merge(found) { _, newer in newer }
+    }
+
+    /// The newest version of an installed package when it is another than the installed one.
+    func update(for package: DictionaryPackage) -> DictionaryPackage? {
+        guard let installed = installed(package.id), let latest = latestPackages[package.id],
+              installed.isOutdated(comparedTo: latest) else { return nil }
+        return latest
+    }
+
     private static func describe(_ step: PackageProgress) -> String {
         switch step {
         case .checkingLatest: "正在查询最新版本…"
@@ -545,6 +578,15 @@ final class SettingsModel {
         case .downloading: "正在下载…"
         case .extracting: "正在解压…"
         case let .installing(count): "正在安装 \(count) 个文件…"
+        }
+    }
+
+    private static func notice(_ fallback: LatestFallback, installed version: String) -> String {
+        switch fallback {
+        case .unavailable:
+            "暂时无法向 GitHub 查询最新版本，已安装灵译测试过的 \(version)。之后有新版本时可以在「管理」里更新。"
+        case let .missingSchemas(latest, schemas):
+            "最新版 \(latest) 里没有方案 \(schemas.joined(separator: "、"))，已安装灵译测试过的 \(version)。"
         }
     }
 

@@ -505,7 +505,7 @@ private struct SchemeCatalogSection: View {
             } header: {
                 Text("输入方案").id("schemes")
             } footer: {
-                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装或卸载后自动部署；被替换的同名文件会备份到 rimelingo/backup/。")
+                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装时下载上游的最新版本；已装的方案不会自动更新，有新版本时在「管理」里选择更新。安装或卸载后自动部署；被替换的同名文件会备份到 rimelingo/backup/。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !advanced.isEmpty {
@@ -516,6 +516,7 @@ private struct SchemeCatalogSection: View {
                 }
             }
         }
+        .task { await model.refreshLatestPackages() }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
             if let package = confirm {
                 Button("替换并安装") { Task { await model.installReplacing(package) } }
@@ -548,6 +549,9 @@ private struct SchemeCard: View {
     var body: some View {
         let package = card.first { $0.id == edition } ?? card[0]
         let installed = model.installed(package.id)
+        // What 安装 gets: the newest upstream version when GitHub has told it.
+        let offered = model.latestPackages[package.id] ?? package
+        let update = model.update(for: package)
         let primary = model.enabledSchemas.first
         let inUse = installed != nil && package.schemas.contains { $0 == primary }
         let activity = model.packageActivity[package.id]
@@ -569,7 +573,10 @@ private struct SchemeCard: View {
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Theme.success.opacity(0.15), in: Capsule()).foregroundStyle(Theme.success)
                     }
-                    Text(installed?.version ?? package.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(installed?.version ?? offered.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    if let update {
+                        Text("有新版本 \(update.version)").font(.caption2.weight(.medium)).foregroundStyle(Theme.accentText)
+                    }
                 }
                 if card.count > 1 {
                     Picker("", selection: $edition) {
@@ -583,7 +590,7 @@ private struct SchemeCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 10) {
-                    if let size = package.size { Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) }
+                    if let size = offered.size { Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) }
                     Text(package.license)
                     Link(destination: URL(string: package.homepage)!) { Label("主页", systemImage: "arrow.up.right.square") }
                     if let others = conflictNames(package), !others.isEmpty {
@@ -592,6 +599,10 @@ private struct SchemeCard: View {
                 }
                 .font(.caption2).foregroundStyle(.secondary)
                 if let activity { Text(activity).font(.caption).foregroundStyle(Theme.accentText) }
+                if let notice = model.packageNotices[package.id] {
+                    Label(notice, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 6) {
@@ -604,10 +615,12 @@ private struct SchemeCard: View {
                         Button("设为主方案") { model.makePrimary(schema) }.buttonStyle(.borderedProminent)
                     }
                     Menu {
-                        if installed?.version != package.version { Button("更新到 \(package.version)") { Task { await model.install(package) } } }
-                        if let addon {
-                            Button(model.installed(addon.id) == nil ? "只更新词库（\(addon.version)）" : "重新更新词库") { Task { await model.install(addon) } }
+                        if let update { Button("更新到 \(update.version)") { Task { await model.install(package) } } }
+                        // The way back when the newest version does not work here.
+                        if installed?.version != package.version {
+                            Button("改用灵译测试过的 \(package.version)") { Task { await model.install(package, tested: true) } }
                         }
+                        if let addon { addonButton(addon) }
                         Button("卸载", role: .destructive) { model.uninstall(package) }
                     } label: { Text("管理") }
                     .menuStyle(.borderlessButton).fixedSize()
@@ -616,6 +629,17 @@ private struct SchemeCard: View {
             .controlSize(.small)
         }
         .padding(.vertical, 6)
+    }
+
+    private func addonButton(_ addon: DictionaryPackage) -> some View {
+        let title = if model.installed(addon.id) == nil {
+            "只更新词库（\((model.latestPackages[addon.id] ?? addon).version)）"
+        } else if let update = model.update(for: addon) {
+            "更新词库到 \(update.version)"
+        } else {
+            "重新安装词库"
+        }
+        return Button(title) { Task { await model.install(addon) } }
     }
 
     private func conflictNames(_ package: DictionaryPackage) -> String? {
@@ -635,13 +659,19 @@ private struct AddonRow: View {
 
     var body: some View {
         let installed = model.installed(package.id)
+        let update = model.update(for: package)
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(package.title).font(.body.weight(.medium))
                     if package.kind != .model {
-                        Text(package.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(installed?.version ?? (model.latestPackages[package.id] ?? package).version)
+                            .font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
+                }
+                if let notice = model.packageNotices[package.id] {
+                    Label(notice, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(package.audience ?? package.summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if package.kind == .model {
@@ -660,6 +690,9 @@ private struct AddonRow: View {
             } else {
                 if package.kind == .model && installed?.version != package.version {
                     Button("更新") { Task { await model.install(package) } }.controlSize(.small)
+                }
+                if let update {
+                    Button("更新到 \(update.version)") { Task { await model.install(package) } }.controlSize(.small)
                 }
                 Button("卸载", role: .destructive) { model.uninstall(package) }.controlSize(.small)
             }
