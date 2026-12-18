@@ -196,20 +196,30 @@ struct Package: AsyncParsableCommand {
 
     struct List: AsyncParsableCommand {
         @OptionGroup var workspace: WorkspaceOptions
+        @Flag(help: "Also ask GitHub for the newest version of each package (what `install` gets).") var latest = false
+
         func run() async throws {
             let manager = PackageManager(paths: workspace.paths)
+            let newest = latest ? await PackageUpstream().latest(manager.registry.packages) : [:]
             for package in manager.registry.packages {
                 let installed = manager.installed(package.id)
-                let mark = installed.map { "installed \($0.version)" } ?? "-"
-                print("\(package.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(package.version.padding(toLength: 12, withPad: " ", startingAt: 0)) \(mark.padding(toLength: 22, withPad: " ", startingAt: 0)) \(package.title) · \(package.license)")
+                var mark = installed.map { "installed \($0.version)" } ?? "-"
+                if let installed, let found = newest[package.id], installed.isOutdated(comparedTo: found) { mark += " (update)" }
+                let newestColumn = latest ? "\((newest[package.id]?.version ?? "?").padding(toLength: 20, withPad: " ", startingAt: 0)) " : ""
+                print("\(package.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(package.version.padding(toLength: 12, withPad: " ", startingAt: 0)) \(newestColumn)\(mark.padding(toLength: 30, withPad: " ", startingAt: 0)) \(package.title) · \(package.license)")
             }
         }
     }
 
     struct Install: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Install (or update) a package at its newest upstream version.",
+            discussion: "The version the registry pins is installed instead when GitHub cannot be asked or the newest version no longer ships the schemas the registry lists."
+        )
         @OptionGroup var workspace: WorkspaceOptions
         @Argument(help: "Package id from `rimelingo package list`.") var id: String
-        @Option(help: "Install from a local file instead of downloading (still sha256-verified).") var fromFile: String?
+        @Flag(help: "Install the version the registry pins instead of the newest upstream one.") var pinned = false
+        @Option(help: "Install from a local file of the pinned version instead of downloading (still sha256-verified).") var fromFile: String?
 
         func run() async throws {
             let lock = try Workspace.lock(workspace.paths)
@@ -220,8 +230,12 @@ struct Package: AsyncParsableCommand {
             let record: InstalledPackage
             if let fromFile {
                 record = try manager.install(package, archive: URL(fileURLWithPath: fromFile)) { print($0) }
-            } else {
+            } else if pinned {
                 record = try await manager.install(id) { print($0) }
+            } else {
+                let result = try await manager.installLatest(id) { print($0) }
+                record = result.record
+                if let fallback = result.fallback { print("installed the registry's \(record.version) instead: \(fallback)") }
             }
             print("installed \(record.id)@\(record.version): \(record.files.count) files")
             let store = SettingsStore(paths: workspace.paths)
