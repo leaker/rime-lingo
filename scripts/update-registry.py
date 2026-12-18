@@ -15,11 +15,10 @@ committing:
     rimelingo package install <id> --pinned --user-dir <scratch> && rimelingo deploy --user-dir <scratch>
 
 Latest means the newest versioned, non-prerelease GitHub release for `github-release`
-packages (rolling releases such as "nightly" replace their files, so they cannot be
-pinned; installs may still get one when the repository marks it as its latest), and the
-latest commit that changed the file for `raw` files on raw.githubusercontent.com. As for
-installs, only a version public for three days counts (a release from its publication and
-its asset's last upload), and a pin never moves back.
+packages (rolling releases such as "nightly" replace their files in place; neither pins
+nor installs take them), and the latest commit that changed the file for `raw` files on
+raw.githubusercontent.com. As for installs, only a version public for three days counts
+(a release from its publication and its asset's last upload), and a pin never moves back.
 GITHUB_TOKEN, when set, raises GitHub's rate limit; nothing else is sent.
 """
 

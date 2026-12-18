@@ -505,7 +505,7 @@ private struct SchemeCatalogSection: View {
             } header: {
                 Text("输入方案").id("schemes")
             } footer: {
-                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装时下载上游发布满 3 天的最新版本；已装的方案不会自动更新，有新版本时在「管理」里选择更新。安装或卸载后自动部署；被替换的同名文件会备份到 rimelingo/backup/。")
+                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装时下载上游发布满 3 天的最新正式版本；已装的方案不会自动更新，有新版本时在「管理」里选择更新。安装或卸载后自动部署；被替换的同名文件会备份到 rimelingo/backup/。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !advanced.isEmpty {

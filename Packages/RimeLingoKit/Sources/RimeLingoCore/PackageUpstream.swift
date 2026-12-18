@@ -6,21 +6,23 @@ public import Foundation
 ///
 /// A version is taken only once it has been public for `minimumAge` (three days): schemas
 /// ship Lua that runs inside the input method, and the wait leaves time for a poisoned
-/// release to be noticed and taken down before RimeLingo installs it. A latest version that
-/// has not waited long enough gives way to the newest earlier one that has, never to one
-/// older than the pinned version (that is installed instead).
+/// release to be noticed and taken down before RimeLingo installs it. A newer version that
+/// has not waited long enough gives way to the newest one that has, never to one older than
+/// the pinned version (that is installed instead).
 ///
-/// * `github-release`: the release the repository marks as its latest (never a draft or a
-///   prerelease; it may be a rolling build such as rime-ice's "nightly"), and in it the asset
-///   the registry names. The download is verified against the SHA-256 digest GitHub publishes
-///   for that asset. Its age counts from the later of the release's publication and the
-///   asset's upload, both recorded by GitHub: an asset can be replaced under the same tag.
+/// * `github-release`: the newest official release, as `scripts/update-registry.py` pins
+///   one: published, not a prerelease, and tagged with a version, so never a rolling build
+///   such as rime-ice's "nightly", whose files are replaced in place. (GitHub's own latest is
+///   not used: rime-ice marks its nightly build as latest.) In it, the asset the registry
+///   names; the download is verified against the SHA-256 digest GitHub publishes for that
+///   asset. Its age counts from the later of the release's publication and the asset's last
+///   upload, both recorded by GitHub: an asset can be replaced under the same tag.
 /// * `raw` on raw.githubusercontent.com: the latest commit that changed the file, verified
 ///   against the file's git blob hash at that commit. Its age is the commit date, which the
 ///   committer sets; the only such package is a word list, not code.
 ///
 /// GitHub REST API requests with nothing but the repository and file names in them: one per
-/// repository (two while its latest release is too new), two for a raw file that changed.
+/// repository, two for a raw file that changed.
 /// Unauthenticated (60 an hour per address) unless GITHUB_TOKEN is set, as it may be for the
 /// command-line tool; it is sent to api.github.com only.
 public struct PackageUpstream: Sendable {
@@ -119,11 +121,13 @@ public struct PackageUpstream: Sendable {
         var draft: Bool?
         var prerelease: Bool?
         var assets: [Asset]
+
+        /// Neither a draft, a prerelease nor a rolling build: rolling tags ("nightly") name no version.
+        var isOfficial: Bool { draft != true && prerelease != true && tagName.contains(where: \.isNumber) }
     }
 
     /// Answers already had, by repository: packages from one repository share them.
     private struct Lookups {
-        var latest: [String: Release] = [:]
         var releases: [String: [Release]] = [:]
     }
 
@@ -153,30 +157,18 @@ public struct PackageUpstream: Sendable {
         guard let repo = package.source.repo, Self.isRepository(repo), let name = package.source.asset else {
             throw UpstreamError.unsupported(package.id)
         }
-        let latest: Release
-        if let known = lookups.latest[repo] {
-            latest = known
-        } else {
-            latest = try decode(Release.self, try await fetch(Self.api("repos/\(repo)/releases/latest")))
-            lookups.latest[repo] = latest
-        }
-        let (asset, sha256) = try Self.verifiable(latest, asset: name)
-        if hasWaited(latest, asset) { return Self.version(latest, asset: asset, sha256: sha256, of: package) }
-
-        // Too new: the newest release before it that has waited long enough, back to the pinned
-        // one. GitHub lists releases newest first; one created after the latest is not taken,
-        // since the repository did not mark it as its latest.
         let releases: [Release]
         if let known = lookups.releases[repo] {
             releases = known
         } else {
             releases = try decode([Release].self, try await fetch(Self.api("repos/\(repo)/releases?per_page=30")))
+                .filter(\.isOfficial)
+                .sorted { (Self.date($0.publishedAt ?? "") ?? .distantPast) > (Self.date($1.publishedAt ?? "") ?? .distantPast) }
             lookups.releases[repo] = releases
         }
-        var beforeLatest = false
-        for release in releases where release.draft != true && release.prerelease != true {
-            if release.tagName == package.source.tag { break }
-            guard beforeLatest else { beforeLatest = release.tagName == latest.tagName; continue }
+        // Newest first: the first that has waited long enough, back to the pinned one.
+        for release in releases {
+            if release.tagName == package.source.tag { return package }
             guard let (asset, sha256) = try? Self.verifiable(release, asset: name), hasWaited(release, asset) else { continue }
             return Self.version(release, asset: asset, sha256: sha256, of: package)
         }
@@ -202,7 +194,6 @@ public struct PackageUpstream: Sendable {
         if sha256 == package.sha256 { return package }
         var latest = package
         latest.source.tag = release.tagName
-        latest.source.updated = asset.updatedAt.flatMap(Self.day)
         latest.sha256 = sha256
         latest.size = asset.size
         return latest
@@ -239,7 +230,6 @@ public struct PackageUpstream: Sendable {
         var latest = package
         latest.source.url = "\(prefix)\(repo)/\(head.sha)/\(parts[3])"
         latest.source.tag = String(head.sha.prefix(7))
-        latest.source.updated = head.commit.committer?.date.flatMap(Self.day)
         latest.source.gitBlob = content.sha.lowercased()
         // Known once downloaded (`PackageManager.installLatest`).
         latest.sha256 = ""
@@ -271,12 +261,5 @@ public struct PackageUpstream: Sendable {
 
     static func date(_ timestamp: String) -> Date? {
         try? Date(timestamp, strategy: .iso8601)
-    }
-
-    /// "2026-12-14T05:29:35Z" → "2026-12-14".
-    static func day(_ timestamp: String) -> String? {
-        let day = timestamp.prefix(10)
-        let digits = day.filter(\.isNumber)
-        return day.count == 10 && digits.count == 8 && day.dropFirst(4).first == "-" ? String(day) : nil
     }
 }

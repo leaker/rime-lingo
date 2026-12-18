@@ -29,9 +29,8 @@ extension PackageManagerTests {
         return ["tag_name": tag, "published_at": published, "draft": false, "prerelease": prerelease, "assets": [file]]
     }
 
-    func releaseJSON(tag: String, archive: URL?, digest: String? = nil, asset: String = "pack.zip", published: String = old,
-                     updated: String = "2026-12-14T05:29:35Z") throws -> Data {
-        try JSONSerialization.data(withJSONObject: release(tag: tag, archive: archive, digest: digest, asset: asset, published: published, updated: updated))
+    func releasesJSON(_ releases: [[String: Any]]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: releases)
     }
 
     func upstream(_ answers: [String: Data], counter: RequestCounter? = nil) -> PackageUpstream {
@@ -52,51 +51,55 @@ extension PackageManagerTests {
         }
     }
 
-    static let latestURL = "https://api.github.com/repos/o/r/releases/latest"
     static let releasesURL = "https://api.github.com/repos/o/r/releases?per_page=30"
     static func download(_ tag: String) -> String { "https://github.com/o/r/releases/download/\(tag)/pack.zip" }
 
-    @Test func latestReleaseMovesToTheNewestAsset() async throws {
+    @Test func latestReleaseMovesToTheNewestOfficialRelease() async throws {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
         let pinned = try releasePackage(archive: v1)
-        let latest = try await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v2)]).latest(pinned)
+        let counter = RequestCounter()
+        let latest = try await upstream([Self.releasesURL: try releasesJSON([
+            try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+        ])], counter: counter).latest(pinned)
         #expect(latest.version == "2.0")
         #expect(latest.sha256 == (try PackageManager.sha256(of: v2)))
         #expect(latest.size == 10)
         #expect(latest.source.downloadURL?.absoluteString == Self.download("2.0"))
+        #expect(await counter.urls == [Self.releasesURL])
+        let record = InstalledPackage(id: "demo", version: "1.0", sha256: pinned.sha256, installedAt: Date(), files: [:])
+        #expect(record.isOutdated(comparedTo: latest))
+        #expect(!record.isOutdated(comparedTo: pinned))
         // The registry's own version stays as it is.
-        let same = try await upstream([Self.latestURL: try releaseJSON(tag: "1.0", archive: v1)]).latest(pinned)
+        let same = try await upstream([Self.releasesURL: try releasesJSON([try release(tag: "1.0", archive: v1)])]).latest(pinned)
         #expect(same == pinned)
     }
 
-    @Test func rollingReleaseIsToldApartByTheDayItWasBuilt() async throws {
+    @Test func rollingBuildsAndPrereleasesAreNeverTaken() async throws {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
-        let latest = try await upstream([Self.latestURL: try releaseJSON(tag: "nightly", archive: v2)]).latest(try releasePackage(archive: v1))
-        #expect(latest.version == "nightly 2026-12-14")
-        let record = InstalledPackage(id: "demo", version: "nightly 2026-12-14", sha256: try PackageManager.sha256(of: v1),
-                                      installedAt: Date(), files: [:])
-        // Same tag and day, another file: still an update.
-        #expect(record.isOutdated(comparedTo: latest))
-        #expect(!record.isOutdated(comparedTo: try releasePackage(archive: v1)))
+        let v3 = try makeArchive("v3", files: ["demo.schema.yaml": "v3\n"])
+        // rime-ice marks its nightly build as its latest release; here it is the newest too.
+        let latest = try await upstream([Self.releasesURL: try releasesJSON([
+            try release(tag: "nightly", archive: v3, published: "2026-12-14T05:29:35Z"),
+            try release(tag: "3.0-beta", archive: v3, published: "2026-12-10T00:00:00Z", prerelease: true),
+            try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+        ])]).latest(try releasePackage(archive: v1))
+        #expect(latest.version == "2.0")
     }
 
-    @Test func latestNeedsTheAssetItsDigestAndAPlainTag() async throws {
+    @Test func releasesWithoutTheAssetItsDigestOrAPlainTagArePassedOver() async throws {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
-        let pinned = try releasePackage(archive: v1)
-        await #expect(throws: PackageUpstream.UpstreamError.noAsset(release: "2.0", asset: "pack.zip")) {
-            try await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v1, asset: "other.zip")]).latest(pinned)
-        }
-        await #expect(throws: PackageUpstream.UpstreamError.noDigest("pack.zip")) {
-            try await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: nil)]).latest(pinned)
-        }
-        await #expect(throws: PackageUpstream.UpstreamError.noDigest("pack.zip")) {
-            try await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: nil, digest: "md5:abc")]).latest(pinned)
-        }
-        await #expect(throws: PackageUpstream.UpstreamError.malformed("tag ../x")) {
-            try await upstream([Self.latestURL: try releaseJSON(tag: "../x", archive: v1)]).latest(pinned)
-        }
+        let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
+        let latest = try await upstream([Self.releasesURL: try releasesJSON([
+            try release(tag: "2.4", archive: v2, asset: "other.zip", published: "2026-12-10T00:00:00Z"),
+            try release(tag: "2.3", archive: nil, published: "2026-12-09T00:00:00Z"),
+            try release(tag: "2.2", archive: nil, digest: "md5:abc", published: "2026-12-08T00:00:00Z"),
+            try release(tag: "2.1/x", archive: v2, published: "2026-12-07T00:00:00Z"),
+            try release(tag: "2.0", archive: v2, published: "2026-12-06T00:00:00Z"),
+            try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+        ])]).latest(try releasePackage(archive: v1))
+        #expect(latest.version == "2.0")
     }
 
     @Test func aVersionIsTakenOnlyOnceItHasBeenPublicForThreeDays() async throws {
@@ -104,46 +107,38 @@ extension PackageManagerTests {
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
         let v3 = try makeArchive("v3", files: ["demo.schema.yaml": "v3\n"])
         let pinned = try releasePackage(archive: v1)
-        let newest = try releaseJSON(tag: "3.0", archive: v3, published: Self.young, updated: Self.young)
-        func latest(_ releases: [[String: Any]], counter: RequestCounter? = nil) async throws -> DictionaryPackage {
-            try await upstream([Self.latestURL: newest, Self.releasesURL: try JSONSerialization.data(withJSONObject: releases)], counter: counter)
-                .latest(pinned)
+        func latest(_ releases: [[String: Any]]) async throws -> DictionaryPackage {
+            try await upstream([Self.releasesURL: try releasesJSON(releases)]).latest(pinned)
         }
-        let counter = RequestCounter()
-        let waited = try await latest([
-            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
-            try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1)
-        ], counter: counter)
-        #expect(waited.version == "2.0")
-        #expect(waited.sha256 == (try PackageManager.sha256(of: v2)))
-        #expect(await counter.urls == [Self.latestURL, Self.releasesURL])
+        let young = try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young)
+        let first = try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+        #expect(try await latest([young, try release(tag: "2.0", archive: v2), first]).version == "2.0")
         // Nothing newer than the pinned version has waited: the pinned one.
+        #expect(try await latest([young, try release(tag: "2.0", archive: v2, published: Self.young, updated: Self.young), first]) == pinned)
+        // Never one older than the pinned version, even while the pinned one has not waited.
         #expect(try await latest([
-            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
-            try release(tag: "2.0", archive: v2, published: Self.young, updated: Self.young), try release(tag: "1.0", archive: v1)
+            young, try release(tag: "1.0", archive: v1, published: "2026-12-16T00:00:00Z", updated: "2026-12-16T00:00:00Z"),
+            try release(tag: "0.9", archive: v2, published: "2026-10-01T00:00:00Z")
         ]) == pinned)
-        // Never a prerelease, nor one older than the pinned version.
+        // The newest by publication, whatever order GitHub lists them in.
         #expect(try await latest([
-            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
-            try release(tag: "2.5", archive: v2, prerelease: true), try release(tag: "1.0", archive: v1), try release(tag: "0.9", archive: v2)
-        ]) == pinned)
-        // Nor one created after the latest that the repository did not mark as its latest.
-        #expect(try await latest([
-            try release(tag: "9.0", archive: v2),
-            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young), try release(tag: "1.0", archive: v1)
-        ]) == pinned)
+            try release(tag: "1.5", archive: v2, published: "2026-12-02T00:00:00Z"),
+            try release(tag: "2.0", archive: v3, published: "2026-12-05T00:00:00Z"), first
+        ]).version == "2.0")
     }
 
     @Test func aReplacedAssetWaitsFromItsUpload() async throws {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
         let pinned = try releasePackage(archive: v1)
-        let listed = try JSONSerialization.data(withJSONObject: [try release(tag: "1.0", archive: v1)])
-        // A rolling build published long ago, rebuilt yesterday.
-        let rebuilt = try releaseJSON(tag: "nightly", archive: v2, published: "2024-01-01T00:00:00Z", updated: Self.young)
-        #expect(try await upstream([Self.latestURL: rebuilt, Self.releasesURL: listed]).latest(pinned) == pinned)
-        let settled = try releaseJSON(tag: "nightly", archive: v2, published: "2024-01-01T00:00:00Z")
-        #expect(try await upstream([Self.latestURL: settled, Self.releasesURL: listed]).latest(pinned).version == "nightly 2026-12-14")
+        func latest(updated: String) async throws -> DictionaryPackage {
+            try await upstream([Self.releasesURL: try releasesJSON([
+                try release(tag: "2.0", archive: v2, updated: updated), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+            ])]).latest(pinned)
+        }
+        // Published long ago, its file replaced yesterday.
+        #expect(try await latest(updated: Self.young) == pinned)
+        #expect(try await latest(updated: "2026-12-10T00:00:00Z").version == "2.0")
     }
 
     @Test func installLatestInstallsTheNewestVersion() async throws {
@@ -151,7 +146,7 @@ extension PackageManagerTests {
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n", "demo.dict.yaml": "dict\n"])
         let pinned = try releasePackage(archive: v1)
         let result = try await manager([pinned], serving: [Self.download("2.0"): v2])
-            .installLatest("demo", upstream: upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v2)]))
+            .installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON([try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")])]))
         #expect(result.fallback == nil)
         #expect(result.record.version == "2.0")
         #expect(result.record.sha256 == (try PackageManager.sha256(of: v2)))
@@ -172,7 +167,7 @@ extension PackageManagerTests {
         let v2 = try makeArchive("v2", files: ["demo_next.schema.yaml": "v2\n", "demo_next.dict.yaml": "dict\n"])
         let pinned = try releasePackage(archive: v1)
         let result = try await manager([pinned], serving: [Self.download("1.0"): v1, Self.download("2.0"): v2])
-            .installLatest("demo", upstream: upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v2)]))
+            .installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON([try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")])]))
         #expect(result.fallback == .missingSchemas(version: "2.0", schemas: ["demo"]))
         #expect(result.record.version == "1.0")
         // Nothing of the newest version was written.
@@ -243,18 +238,11 @@ extension PackageManagerTests {
         var second = try releasePackage(archive: v1)
         second.id = "demo-dicts"
         let counter = RequestCounter()
-        let found = await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v2)], counter: counter)
+        let found = await upstream([Self.releasesURL: try releasesJSON([try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")])], counter: counter)
             .latest([try releasePackage(archive: v1), second])
         #expect(found.keys.sorted() == ["demo", "demo-dicts"])
-        #expect(await counter.urls == [Self.latestURL])
-        // While the latest release is too new, its list too, once.
-        let waiting = RequestCounter()
-        let listed = try JSONSerialization.data(withJSONObject: [try release(tag: "1.0", archive: v1)])
-        let young = try releaseJSON(tag: "2.0", archive: v2, published: Self.young, updated: Self.young)
-        let pinned = await upstream([Self.latestURL: young, Self.releasesURL: listed], counter: waiting)
-            .latest([try releasePackage(archive: v1), second])
-        #expect(pinned.values.map(\.version) == ["1.0", "1.0"])
-        #expect(await waiting.urls == [Self.latestURL, Self.releasesURL])
+        #expect(found.values.map(\.version) == ["2.0", "2.0"])
+        #expect(await counter.urls == [Self.releasesURL])
 
         var other = try releasePackage(archive: v1)
         other.id = "other"

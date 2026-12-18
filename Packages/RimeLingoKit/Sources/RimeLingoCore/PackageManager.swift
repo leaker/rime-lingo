@@ -14,9 +14,6 @@ public struct DictionaryPackage: Sendable, Codable, Identifiable, Hashable {
         public var url: String?
         public var filename: String?
         public var assetID: Int?
-        /// Day (yyyy-MM-dd) the file was last published upstream; set for the newest version
-        /// (`PackageUpstream`), where it tells the versions of a rolling release apart.
-        public var updated: String?
         /// Git blob hash of a `raw` file at its newest commit, which the download is verified
         /// against (its SHA-256 is known only once it is downloaded).
         public var gitBlob: String?
@@ -78,8 +75,6 @@ public struct DictionaryPackage: Sendable, Codable, Identifiable, Hashable {
             return "asset-\(assetID)"
         }
         guard let tag = source.tag else { return String(sha256.prefix(7)) }
-        // A rolling release ("nightly") keeps its tag; the day it was last built tells its versions apart.
-        if source.type == "github-release", let updated = source.updated, !tag.contains(where: \.isNumber) { return "\(tag) \(updated)" }
         return tag
     }
 }
@@ -116,8 +111,8 @@ public struct InstalledPackage: Sendable, Codable, Hashable {
     public var attribution: String?
 
     /// Whether `latest` (`PackageUpstream`) is another version than this one. Files are compared
-    /// by SHA-256 when it is known before the download, so a rolling release counts as updated
-    /// when its file changed.
+    /// by SHA-256 when it is known before the download, so a release whose file was replaced
+    /// counts as updated.
     public func isOutdated(comparedTo latest: DictionaryPackage) -> Bool {
         latest.sha256.isEmpty ? version != latest.version : sha256 != latest.sha256
     }
