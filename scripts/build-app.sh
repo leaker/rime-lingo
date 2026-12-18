@@ -15,7 +15,8 @@ IDENTITY="${RIMELINGO_SIGN_IDENTITY:--}"
 
 cd "$ROOT"
 [[ -d Packages/RimeLingoKit/Frameworks/CRime.xcframework ]] || bash scripts/fetch-librime.sh
-[[ -f build/SharedSupport/default.yaml ]] || bash scripts/fetch-dicts.sh
+# Rebuilt when missing or when dicts/registry.json pins another rime-ice.
+bash scripts/fetch-dicts.sh --if-stale
 # RimeLingo's own data changes more often than the dictionaries: always refresh it.
 ditto SharedSupport build/SharedSupport
 # ditto only adds: drop files a reused build/SharedSupport kept after SharedSupport/ lost them.

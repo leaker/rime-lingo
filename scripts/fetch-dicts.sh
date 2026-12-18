@@ -20,6 +20,11 @@ print(f'https://github.com/{s["repo"]}/releases/download/{s["tag"]}/{s["asset"]}
 PY
 )
 
+# --if-stale (build-app.sh): keep a build/SharedSupport that already holds the pinned rime-ice.
+if [[ "${1:-}" == --if-stale && -f "$OUT/default.yaml" && "$(cat "$OUT/rimelingo/VERSION" 2>/dev/null)" == "rime-ice $ASSET" ]]; then
+  exit 0
+fi
+
 mkdir -p "$CACHE"
 if [[ ! -f "$CACHE/$ASSET" ]]; then
   echo "==> downloading $URL"
