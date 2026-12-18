@@ -55,7 +55,7 @@
       "id": "wanxiang-base",
       "title": "万象拼音 · 标准版",
       "summary": "带声调与语法模型的全拼/双拼方案，词库规模大、长句能力强。",
-      "homepage": "https://github.com/amzxyz/rime_wanxiang",
+      "homepage": "https://github.com/amzxyz/rime-wanxiang",
       "license": "CC-BY-4.0",
       "kind": "schema",
       "schemas": [
@@ -67,7 +67,7 @@
       ],
       "source": {
         "type": "github-release",
-        "repo": "amzxyz/rime_wanxiang",
+        "repo": "amzxyz/rime-wanxiang",
         "tag": "v18.4.1",
         "asset": "rime-wanxiang-base.zip"
       },
@@ -84,7 +84,7 @@
       "id": "wanxiang-lite",
       "title": "万象拼音 · 轻量版",
       "summary": "万象的精简词库版本，占用更小，部署更快。",
-      "homepage": "https://github.com/amzxyz/rime_wanxiang",
+      "homepage": "https://github.com/amzxyz/rime-wanxiang",
       "license": "CC-BY-4.0",
       "kind": "schema",
       "schemas": [
@@ -98,7 +98,7 @@
       ],
       "source": {
         "type": "github-release",
-        "repo": "amzxyz/rime_wanxiang",
+        "repo": "amzxyz/rime-wanxiang",
         "tag": "v18.4.1",
         "asset": "rime-wanxiang-lite.zip"
       },
