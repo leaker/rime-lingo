@@ -7,6 +7,7 @@ import Testing
 extension PackageManagerTests {
     static let commitA = String(repeating: "a", count: 40)
     static let commitB = String(repeating: "b", count: 40)
+    static let commitC = String(repeating: "c", count: 40)
 
     func releasePackage(archive: URL, tag: String = "1.0") throws -> DictionaryPackage {
         DictionaryPackage(
@@ -16,17 +17,31 @@ extension PackageManagerTests {
         )
     }
 
-    func releaseJSON(tag: String, archive: URL?, digest: String? = nil, asset: String = "pack.zip") throws -> Data {
-        var file: [String: Any] = ["name": asset, "size": 10, "updated_at": "2026-12-14T05:29:35Z"]
+    /// What the tests count as now; `old` has waited the three days, `young` has not.
+    static let today = Date(timeIntervalSince1970: 1_797_552_000) // 2026-12-18T00:00:00Z
+    static let old = "2026-12-01T00:00:00Z"
+    static let young = "2026-12-17T00:00:00Z"
+
+    func release(tag: String, archive: URL?, digest: String? = nil, asset: String = "pack.zip", published: String = old,
+                 updated: String = "2026-12-14T05:29:35Z", prerelease: Bool = false) throws -> [String: Any] {
+        var file: [String: Any] = ["name": asset, "size": 10, "updated_at": updated]
         if let archive { file["digest"] = "sha256:" + (try PackageManager.sha256(of: archive)) } else if let digest { file["digest"] = digest }
-        return try JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": [file]])
+        return ["tag_name": tag, "published_at": published, "draft": false, "prerelease": prerelease, "assets": [file]]
     }
 
-    func upstream(_ answers: [String: Data]) -> PackageUpstream {
-        PackageUpstream { url in
+    func releaseJSON(tag: String, archive: URL?, digest: String? = nil, asset: String = "pack.zip", published: String = old,
+                     updated: String = "2026-12-14T05:29:35Z") throws -> Data {
+        try JSONSerialization.data(withJSONObject: release(tag: tag, archive: archive, digest: digest, asset: asset, published: published, updated: updated))
+    }
+
+    func upstream(_ answers: [String: Data], counter: RequestCounter? = nil) -> PackageUpstream {
+        var upstream = PackageUpstream { url in
+            await counter?.add(url)
             guard let data = answers[url.absoluteString] else { throw PackageUpstream.UpstreamError.http(404) }
             return data
         }
+        upstream.now = { Self.today }
+        return upstream
     }
 
     /// Serves `files` (remote URL → local file) as downloads.
@@ -38,6 +53,7 @@ extension PackageManagerTests {
     }
 
     static let latestURL = "https://api.github.com/repos/o/r/releases/latest"
+    static let releasesURL = "https://api.github.com/repos/o/r/releases?per_page=30"
     static func download(_ tag: String) -> String { "https://github.com/o/r/releases/download/\(tag)/pack.zip" }
 
     @Test func latestReleaseMovesToTheNewestAsset() async throws {
@@ -81,6 +97,53 @@ extension PackageManagerTests {
         await #expect(throws: PackageUpstream.UpstreamError.malformed("tag ../x")) {
             try await upstream([Self.latestURL: try releaseJSON(tag: "../x", archive: v1)]).latest(pinned)
         }
+    }
+
+    @Test func aVersionIsTakenOnlyOnceItHasBeenPublicForThreeDays() async throws {
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
+        let v3 = try makeArchive("v3", files: ["demo.schema.yaml": "v3\n"])
+        let pinned = try releasePackage(archive: v1)
+        let newest = try releaseJSON(tag: "3.0", archive: v3, published: Self.young, updated: Self.young)
+        func latest(_ releases: [[String: Any]], counter: RequestCounter? = nil) async throws -> DictionaryPackage {
+            try await upstream([Self.latestURL: newest, Self.releasesURL: try JSONSerialization.data(withJSONObject: releases)], counter: counter)
+                .latest(pinned)
+        }
+        let counter = RequestCounter()
+        let waited = try await latest([
+            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
+            try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1)
+        ], counter: counter)
+        #expect(waited.version == "2.0")
+        #expect(waited.sha256 == (try PackageManager.sha256(of: v2)))
+        #expect(await counter.urls == [Self.latestURL, Self.releasesURL])
+        // Nothing newer than the pinned version has waited: the pinned one.
+        #expect(try await latest([
+            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
+            try release(tag: "2.0", archive: v2, published: Self.young, updated: Self.young), try release(tag: "1.0", archive: v1)
+        ]) == pinned)
+        // Never a prerelease, nor one older than the pinned version.
+        #expect(try await latest([
+            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young),
+            try release(tag: "2.5", archive: v2, prerelease: true), try release(tag: "1.0", archive: v1), try release(tag: "0.9", archive: v2)
+        ]) == pinned)
+        // Nor one created after the latest that the repository did not mark as its latest.
+        #expect(try await latest([
+            try release(tag: "9.0", archive: v2),
+            try release(tag: "3.0", archive: v3, published: Self.young, updated: Self.young), try release(tag: "1.0", archive: v1)
+        ]) == pinned)
+    }
+
+    @Test func aReplacedAssetWaitsFromItsUpload() async throws {
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
+        let pinned = try releasePackage(archive: v1)
+        let listed = try JSONSerialization.data(withJSONObject: [try release(tag: "1.0", archive: v1)])
+        // A rolling build published long ago, rebuilt yesterday.
+        let rebuilt = try releaseJSON(tag: "nightly", archive: v2, published: "2024-01-01T00:00:00Z", updated: Self.young)
+        #expect(try await upstream([Self.latestURL: rebuilt, Self.releasesURL: listed]).latest(pinned) == pinned)
+        let settled = try releaseJSON(tag: "nightly", archive: v2, published: "2024-01-01T00:00:00Z")
+        #expect(try await upstream([Self.latestURL: settled, Self.releasesURL: listed]).latest(pinned).version == "nightly 2026-12-14")
     }
 
     @Test func installLatestInstallsTheNewestVersion() async throws {
@@ -138,8 +201,10 @@ extension PackageManagerTests {
         let path = "data/essay.txt".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         func answers(blob: String) throws -> [String: Data] {
             [
-                "https://api.github.com/repos/o/r/commits?path=\(path)&per_page=1": try JSONSerialization.data(withJSONObject: [
-                    ["sha": Self.commitB, "commit": ["committer": ["date": "2026-12-01T00:00:00Z"]]]
+                "https://api.github.com/repos/o/r/commits?path=\(path)&per_page=30": try JSONSerialization.data(withJSONObject: [
+                    ["sha": Self.commitC, "commit": ["committer": ["date": Self.young]]],
+                    ["sha": Self.commitB, "commit": ["committer": ["date": Self.old]]],
+                    ["sha": Self.commitA, "commit": ["committer": ["date": "2026-11-01T00:00:00Z"]]]
                 ]),
                 "https://api.github.com/repos/o/r/contents/data/essay.txt?ref=\(Self.commitB)": try JSONSerialization.data(withJSONObject: [
                     "sha": blob, "size": 12
@@ -147,6 +212,7 @@ extension PackageManagerTests {
             ]
         }
         let blob = try PackageManager.gitBlobSHA1(of: v2)
+        // The newest commit is a day old: the one before it, which has waited three days.
         let latest = try await upstream(try answers(blob: blob)).latest(pinned)
         #expect(latest.version == String(Self.commitB.prefix(7)))
         #expect(latest.source.url == raw + Self.commitB + "/data/essay.txt")
@@ -158,8 +224,14 @@ extension PackageManagerTests {
         #expect(result.record.sha256 == (try PackageManager.sha256(of: v2)))
         #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("essay.txt"), encoding: .utf8) == "一\t2\n二\t1\n")
 
+        // Never back past the pinned commit.
+        var pinnedAtB = pinned
+        pinnedAtB.source.url = raw + Self.commitB + "/data/essay.txt"
+        pinnedAtB.source.tag = String(Self.commitB.prefix(7))
+        #expect(try await upstream(try answers(blob: blob)).latest(pinnedAtB) == pinnedAtB)
+
         // A file that is not the one GitHub describes is refused.
-        let wrong = String(repeating: "c", count: 40)
+        let wrong = String(repeating: "d", count: 40)
         await #expect(throws: PackageError.checksumMismatch(expected: wrong, actual: blob)) {
             try await manager([pinned], serving: serving).installLatest("essay", upstream: upstream(try answers(blob: wrong)))
         }
@@ -171,13 +243,18 @@ extension PackageManagerTests {
         var second = try releasePackage(archive: v1)
         second.id = "demo-dicts"
         let counter = RequestCounter()
-        let json = try releaseJSON(tag: "2.0", archive: v2)
-        let found = await PackageUpstream { url in
-            await counter.add(url)
-            return json
-        }.latest([try releasePackage(archive: v1), second])
+        let found = await upstream([Self.latestURL: try releaseJSON(tag: "2.0", archive: v2)], counter: counter)
+            .latest([try releasePackage(archive: v1), second])
         #expect(found.keys.sorted() == ["demo", "demo-dicts"])
         #expect(await counter.urls == [Self.latestURL])
+        // While the latest release is too new, its list too, once.
+        let waiting = RequestCounter()
+        let listed = try JSONSerialization.data(withJSONObject: [try release(tag: "1.0", archive: v1)])
+        let young = try releaseJSON(tag: "2.0", archive: v2, published: Self.young, updated: Self.young)
+        let pinned = await upstream([Self.latestURL: young, Self.releasesURL: listed], counter: waiting)
+            .latest([try releasePackage(archive: v1), second])
+        #expect(pinned.values.map(\.version) == ["1.0", "1.0"])
+        #expect(await waiting.urls == [Self.latestURL, Self.releasesURL])
 
         var other = try releasePackage(archive: v1)
         other.id = "other"
@@ -192,7 +269,7 @@ extension PackageManagerTests {
     }
 }
 
-private actor RequestCounter {
+actor RequestCounter {
     private(set) var urls: [String] = []
     func add(_ url: URL) { urls.append(url.absoluteString) }
 }

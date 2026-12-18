@@ -213,8 +213,8 @@ struct Package: AsyncParsableCommand {
 
     struct Install: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Install (or update) a package at its newest upstream version.",
-            discussion: "The version the registry pins is installed instead when GitHub cannot be asked or the newest version no longer ships the schemas the registry lists."
+            abstract: "Install (or update) a package at the newest upstream version that has been public for three days.",
+            discussion: "The version the registry pins is installed instead when GitHub cannot be asked, nothing newer has been public that long, or the newest version no longer ships the schemas the registry lists."
         )
         @OptionGroup var workspace: WorkspaceOptions
         @Argument(help: "Package id from `rimelingo package list`.") var id: String
