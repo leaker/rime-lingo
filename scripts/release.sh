@@ -62,10 +62,12 @@
 # The manifest is then signed with `sign --backup` and checked against
 # `manifestBackupPublicKey`; the everyday private key is not needed for that release.
 #
-# Schemas and dictionaries: each release offers the newest upstream version of every
-# package in dicts/registry.json. The script refuses to publish while a pin is behind
-# (`python3 scripts/update-registry.py` bumps them; test, commit, run this again);
-# RIMELINGO_ALLOW_STALE_REGISTRY=1 releases anyway, e.g. when an update does not work yet.
+# Schemas and dictionaries: the library installs the newest upstream version of each
+# package; dicts/registry.json pins the version this release is tested with (the bundled
+# rime-ice, and what an install falls back to). The script refuses to publish while a pin
+# is behind the newest versioned upstream release (`python3 scripts/update-registry.py`
+# bumps them; test, commit, run this again); RIMELINGO_ALLOW_STALE_REGISTRY=1 releases
+# anyway, e.g. when an update does not work yet.
 #
 # The release notes start with the section of CHANGELOG.md for this version, if there is
 # one (scripts/promote-changelog.sh writes it; only plain x.y.z versions are released).
@@ -190,8 +192,8 @@ if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then die "release $TAG
 PUSH_CHECK="$(git push --dry-run origin "$COMMIT:refs/tags/$TAG" 2>&1)" \
   || die "git cannot push tag $TAG to origin (dry run; do the credentials git uses have write access?): $PUSH_CHECK"
 
-# Installs download exactly what dicts/registry.json pins: a pin left behind keeps every
-# user on that version. Only reads GitHub (with gh's token, against its rate limit).
+# The pins are what this release is tested with and falls back to: keep them current.
+# Only reads GitHub (with gh's token, against its rate limit).
 step "checking that the registry pins the latest upstream versions"
 GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" /usr/bin/python3 scripts/update-registry.py --check \
   || [[ "${RIMELINGO_ALLOW_STALE_REGISTRY:-}" == 1 ]] \

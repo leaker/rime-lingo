@@ -4,16 +4,19 @@
     python3 scripts/update-registry.py           # update the pins, downloading each new file to hash it
     python3 scripts/update-registry.py --check   # only report; exit 1 when a pin is behind
 
-Installs download exactly what the registry pins (tag + SHA-256), so a pin that is not
-bumped keeps every user on that version. release.sh runs --check and refuses to publish
+The library installs the newest upstream version at install time (PackageUpstream in
+RimeLingoCore). The pins are the version a release was tested with: what the app bundles
+(rime-ice), and what an install falls back to when GitHub cannot be asked or the newest
+version no longer ships a listed schema. release.sh runs --check and refuses to publish
 while a pin is behind. After an update, install and deploy each changed package in a
 scratch workspace before committing:
 
-    rimelingo package install <id> --user-dir <scratch> && rimelingo deploy --user-dir <scratch>
+    rimelingo package install <id> --pinned --user-dir <scratch> && rimelingo deploy --user-dir <scratch>
 
 Latest means the newest versioned, non-prerelease GitHub release for `github-release`
-packages (rolling "nightly" releases cannot be pinned), and the latest commit that
-changed the file for `raw` files on raw.githubusercontent.com.
+packages (rolling releases such as "nightly" replace their files, so they cannot be
+pinned; installs may still get one when the repository marks it as its latest), and the
+latest commit that changed the file for `raw` files on raw.githubusercontent.com.
 GITHUB_TOKEN, when set, raises GitHub's rate limit; nothing else is sent.
 """
 
