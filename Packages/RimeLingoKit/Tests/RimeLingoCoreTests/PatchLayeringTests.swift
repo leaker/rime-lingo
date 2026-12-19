@@ -137,7 +137,8 @@ struct PatchLayeringTests {
     }
 
     /// rime-ice types · for ` (its default.yaml); the shipped defaults bring the backtick back
-    /// in every schema that takes its punctuation from default.yaml, and Settings still win.
+    /// in every schema that takes its punctuation from default.yaml, and a switch in Settings
+    /// restores the interpunct.
     @Test func shippedDefaultsTypeABacktick() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -183,10 +184,20 @@ struct PatchLayeringTests {
         session.processKey(RimeKey.keysym(forCharacter: "`"))
         #expect(session.consumeCommit() == "`")
 
-        try layers.setGenerated(.default, keypath: "punctuator/half_shape/`", value: "·")
+        // The switch in Settings brings the interpunct back; resetting it returns to the backtick.
+        func built() throws -> String? {
+            try ConfigValue.load(contentsOf: paths.builtConfig("punct_test.schema")).value(at: "punctuator/half_shape/`")?.stringValue
+        }
+        let store = SettingsStore(paths: paths)
+        let grave = try #require(store.catalog.setting("punctuator.grave"))
+        try store.set("·", for: grave)
         _ = try deploy()
-        let restored = try ConfigValue.load(contentsOf: paths.builtConfig("punct_test.schema"))
-        #expect(restored.value(at: "punctuator/half_shape/`")?.stringValue == "·")
+        #expect(try built() == "·")
+        #expect(store.value(for: grave) == "·")
+        try store.reset(grave)
+        _ = try deploy()
+        #expect(try built() == "`")
+        #expect(store.value(for: grave) == "`")
     }
 
     @Test func composeRespectsLayerPrecedence() {

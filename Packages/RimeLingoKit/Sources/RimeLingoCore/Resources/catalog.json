@@ -1400,6 +1400,27 @@
       "doc": "#switches"
     },
     {
+      "id": "punctuator.grave",
+      "group": "general",
+      "title": "` 键（数字 1 左边）",
+      "description": "中文标点下按这个键输入的符号。反引号用于 Markdown 和代码；间隔号用于外国人名（列夫·托尔斯泰），选反引号时输入 vdian 也能打出。",
+      "file": "default",
+      "keypath": "punctuator/half_shape/`",
+      "type": "enum",
+      "default": "`",
+      "doc": "#punctuator",
+      "options": [
+        {
+          "value": "`",
+          "title": "反引号 `"
+        },
+        {
+          "value": "·",
+          "title": "间隔号 ·"
+        }
+      ]
+    },
+    {
       "id": "punctuator.digit_separators",
       "group": "advanced",
       "title": "数字内标点分隔符",

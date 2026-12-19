@@ -155,6 +155,23 @@ struct SettingsStoreTests {
         ])
     }
 
+    /// The ` switch writes default.yaml; a schema with its own mapping (Wanxiang) is out of its reach.
+    @Test func tellsWhenASchemaSetsADefaultSettingItself() throws {
+        let store = SettingsStore(paths: paths, catalog: .bundled)
+        let grave = try #require(store.catalog.setting("punctuator.grave"))
+        let backtick = "punctuator:\n  half_shape:\n    \"`\": \"`\"\n"
+        try ("schema_list:\n  - schema: rime_ice\n" + backtick).write(to: paths.builtConfig("default"), atomically: true, encoding: .utf8)
+        try backtick.write(to: paths.builtConfig("rime_ice.schema"), atomically: true, encoding: .utf8)
+        try "punctuator:\n  half_shape:\n    \"`\": [\"`\", \"```\"]\n".write(to: paths.builtConfig("wanxiang.schema"), atomically: true, encoding: .utf8)
+        try "speller: {}\n".write(to: paths.builtConfig("radical_pinyin.schema"), atomically: true, encoding: .utf8)
+        #expect(store.value(for: grave) == "`")
+        #expect(store.schemaSetsItself(grave) == false)
+        #expect(store.schemaSetsItself(grave, schemaID: "wanxiang"))
+        // No punctuation at all is not a mapping of its own.
+        #expect(store.schemaSetsItself(grave, schemaID: "radical_pinyin") == false)
+        #expect(store.schemaSetsItself(try #require(store.catalog.setting("spelling.jianpin")), schemaID: "wanxiang") == false)
+    }
+
     @Test func roundTripsYAMLWithQuoting() throws {
         let value: ConfigValue = .map([
             .init("patch", .map([

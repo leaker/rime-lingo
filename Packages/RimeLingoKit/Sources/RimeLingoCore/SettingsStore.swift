@@ -47,6 +47,15 @@ public struct SettingsStore: Sendable {
         return setting.default
     }
 
+    /// A `default`-file setting reaches a schema only through what the schema takes from
+    /// default.yaml. True when the schema's deployed value differs from default.yaml's: the
+    /// schema sets it itself (Wanxiang's own symbol table maps `), so the setting cannot change it.
+    public func schemaSetsItself(_ setting: SettingCatalog.Setting, schemaID: String? = nil) -> Bool {
+        guard setting.file == "default", let schema = schemaID ?? primarySchema(),
+              let own = built(.schema(schema))?.value(at: setting.keypath) else { return false }
+        return own != built(.default)?.value(at: setting.keypath)
+    }
+
     /// Current value of a list node, preferring a pending generated replacement.
     public func list(target: ConfigTarget, keypath: String) -> [ConfigValue] {
         (layers.generatedValue(target, keypath: keypath) ?? built(target)?.value(at: keypath))?.listValue ?? []

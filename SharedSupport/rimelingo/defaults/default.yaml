@@ -6,6 +6,7 @@
 # all of them.
 patch:
   # rime-ice types the interpunct · for ` since 2026-01 (iDvel/rime-ice#1452). Keep the
-  # backtick, as rime-frost and rime-wanxiang do: Markdown and code need it. The
-  # interpunct is still at vdian / vjgh, and names that use it are in the dictionary.
+  # backtick, as rime-frost and rime-wanxiang do: Markdown and code need it. Settings
+  # switches it back (catalog setting punctuator.grave); the interpunct is also at
+  # vdian / vjgh, and names that use it are in the dictionary.
   "punctuator/half_shape/`": "`"

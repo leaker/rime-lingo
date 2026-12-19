@@ -40,6 +40,16 @@ struct CatalogTests {
 }
 
 extension CatalogTests {
+    /// The ` switch shows RimeLingo's shipped default (rimelingo/defaults/default.yaml) until changed.
+    @Test func graveKeyDefaultIsTheShippedOne() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let shipped = try ConfigLayers.patchEntries(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"))
+        let grave = try #require(catalog.setting("punctuator.grave"))
+        #expect(shipped.first { $0.key == grave.keypath }?.value == grave.default)
+        #expect(grave.options?.map(\.value) == ["`", "·"])
+    }
+
     /// Frontend options the RimeLingo candidate panel does not implement must not be offered
     /// (behavior must match the label).
     @Test func catalogOffersOnlyImplementedFrontendOptions() {
