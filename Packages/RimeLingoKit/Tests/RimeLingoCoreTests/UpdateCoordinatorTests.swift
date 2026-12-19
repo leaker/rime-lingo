@@ -334,6 +334,46 @@ final class UpdateRig {
         #expect(final.phase == .idle && final.release == nil && final.failure == nil)
     }
 
+    /// An update the updater did not make (a disk image) is announced like one it made.
+    @Test func aReleaseAnnouncesAnUpgradeTheUpdaterDidNotMake() async throws {
+        #expect(await rig.coordinator().recordLaunch() == nil, "the first launch has nothing to compare with")
+        #expect(rig.state.lastLaunch == .init(version: "0.2.0", build: 20))
+        #expect(await rig.coordinator().recordLaunch() == nil, "the same version")
+        let newer = AppVersion("0.3.0", build: 21)
+        #expect(await rig.coordinator(current: newer).recordLaunch() == "0.3.0")
+        #expect(await rig.coordinator(current: newer).recordLaunch() == nil, "announced once")
+        // Back to the older release by hand, then up again: that is announced as well.
+        #expect(await rig.coordinator().recordLaunch() == nil)
+        #expect(await rig.coordinator(current: newer).recordLaunch() == "0.3.0")
+        #expect(await rig.coordinator(current: AppVersion("0.3.0", build: 22)).recordLaunch() == "0.3.0", "a newer build")
+    }
+
+    /// After an update by the updater both tell of it: the input method says it once.
+    @Test func anUpdateByTheUpdaterIsAlsoTheLaunchRecordsUpgrade() async throws {
+        #expect(await rig.coordinator().recordLaunch() == nil)
+        let coordinator = rig.coordinator()
+        _ = await coordinator.check(force: false)
+        _ = await coordinator.downloadIfNeeded()
+        #expect(await coordinator.installIfReady(idle: rig.idle, userRequested: false) == .installed(version: "0.3.0"))
+        let relaunched = rig.coordinator(current: AppVersion("0.3.0", build: 21))
+        #expect(await relaunched.confirmRelaunch() == "0.3.0")
+        #expect(await relaunched.recordLaunch() == "0.3.0")
+        #expect(rig.state.lastLaunch == .init(version: "0.3.0", build: 21))
+    }
+
+    @Test func aDevelopmentBuildLeavesTheLaunchRecordAlone() async throws {
+        #expect(await rig.coordinator().recordLaunch() == nil)
+        try installDevelopmentBuild(version: "0.9.0", build: 90)
+        #expect(await rig.coordinator(current: AppVersion("0.9.0", build: 90)).recordLaunch() == nil)
+        #expect(rig.state.lastLaunch == .init(version: "0.2.0", build: 20))
+        // The release that replaces it is compared with the release before it.
+        try FileManager.default.removeItem(at: rig.installed)
+        try makeBundle(rig.installed, version: "0.3.0", build: 21)
+        rig.signature.running = SignatureInfo(isValid: true, satisfiesDeveloperID: true, teamID: UpdateConfiguration.teamID,
+                                              bundleID: fixtureBundleID)
+        #expect(await rig.coordinator(current: AppVersion("0.3.0", build: 21)).recordLaunch() == "0.3.0")
+    }
+
     /// The bundle was put back to another version by hand while a restart was pending.
     @Test func aPendingRestartIsDroppedWhenTheBundleOnDiskIsNotTheInstalledVersion() async throws {
         var state = UpdateState()

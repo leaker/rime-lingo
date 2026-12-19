@@ -162,6 +162,19 @@ public struct UpdateState: Codable, Sendable, Equatable {
         public var count: Int
     }
 
+    /// A release the input method started as.
+    public struct Launch: Codable, Sendable, Equatable {
+        public var version: String
+        public var build: Int?
+
+        public init(version: String, build: Int?) {
+            self.version = version
+            self.build = build
+        }
+
+        public var appVersion: AppVersion { AppVersion(version, build: build) }
+    }
+
     public static let maxLocalRetries = 3
     public static let localRetryInterval: TimeInterval = 12 * 3600
     public static let currentSchema = 2
@@ -178,12 +191,15 @@ public struct UpdateState: Codable, Sendable, Equatable {
     public var notifiedFailure: String?
     public var installed: Installed?
     public var retry: Retry?
+    /// The release the input method started as last time, for the "updated" notice after
+    /// an update the updater did not make (the disk image). Release builds only.
+    public var lastLaunch: Launch?
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case schema, automaticUpdates, lastCheck, consecutiveFailures, phase, release, progress, failure
-        case notifiedFailure, installed, retry
+        case notifiedFailure, installed, retry, lastLaunch
         case autoCheck  // schema 1
     }
 
@@ -205,6 +221,7 @@ public struct UpdateState: Codable, Sendable, Equatable {
         notifiedFailure = try? container.decodeIfPresent(String.self, forKey: .notifiedFailure)
         installed = try? container.decodeIfPresent(Installed.self, forKey: .installed)
         retry = try? container.decodeIfPresent(Retry.self, forKey: .retry)
+        lastLaunch = try? container.decodeIfPresent(Launch.self, forKey: .lastLaunch)
         // A phase about a release is meaningless without that release.
         if release == nil, phase == .downloading || phase == .ready || phase == .installing { phase = .idle }
     }
@@ -222,6 +239,7 @@ public struct UpdateState: Codable, Sendable, Equatable {
         try container.encodeIfPresent(notifiedFailure, forKey: .notifiedFailure)
         try container.encodeIfPresent(installed, forKey: .installed)
         try container.encodeIfPresent(retry, forKey: .retry)
+        try container.encodeIfPresent(lastLaunch, forKey: .lastLaunch)
     }
 
     public static func load(_ paths: RimeLingoPaths) -> UpdateState {

@@ -57,14 +57,17 @@ final class UpdateService {
             case .manualOnly: isManualOnly = true
             case .notConfigured, .developmentBuild, .unsupportedLocation: break
             }
-            if let version = await coordinator.confirmRelaunch() {
+            let relaunched = await coordinator.confirmRelaunch()
+            let upgraded = await coordinator.recordLaunch()
+            if let relaunched {
                 // This process is the new version, started by the relaunch helper. Register
                 // the bundle again so the input source keeps pointing at it; this neither
                 // enables nor selects anything.
                 TISRegisterInputSource(Bundle.main.bundleURL as CFURL)
-                InputEngine.shared.logger.info("updated to \(version, privacy: .public)")
-                say("灵译输入法已更新到 \(version)")
+                InputEngine.shared.logger.info("updated to \(relaunched, privacy: .public)")
             }
+            // However it got here: the updater, Settings or a disk image.
+            if let version = relaunched ?? upgraded { say("灵译输入法已更新到 \(version)") }
             await reportFailure()
             scheduleInstall()
         }

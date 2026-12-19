@@ -304,6 +304,7 @@ import Testing
         state.failure = .init(code: "network", detail: "d", version: nil, at: Date(timeIntervalSince1970: 5))
         state.installed = .init(version: "0.2.0", build: 20, at: Date(timeIntervalSince1970: 6), notified: true)
         state.retry = .init(version: "0.3.0 (21)", count: 2)
+        state.lastLaunch = .init(version: "0.2.0", build: 20)
         try state.save(paths)
         #expect(UpdateState.load(paths) == state)
         #expect(!state.isDue(now: Date(timeIntervalSince1970: 3600)) && state.isDue(now: Date(timeIntervalSince1970: 90000)))

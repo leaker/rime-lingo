@@ -388,6 +388,19 @@ public actor UpdateCoordinator {
         return announce
     }
 
+    /// Called by the input method at every launch, after `confirmRelaunch`. A release build
+    /// remembers the version it started as and returns it when it is newer than the one
+    /// that started last time, so that an update the updater did not make (a disk image)
+    /// is announced too. Nil on the first launch, for the same or an older version, and
+    /// for a development build, which leaves the record alone.
+    public func recordLaunch() -> String? {
+        guard case .eligible = eligibility() else { return nil }
+        let previous = UpdateState.load(paths).lastLaunch
+        mutate { $0.lastLaunch = .init(version: current.string, build: current.build) }
+        guard let previous, previous.appVersion < current else { return nil }
+        return current.string
+    }
+
     /// Skipped while anyone holds the lock; the next launch removes it then.
     private func discardKeptBackup() {
         guard FileManager.default.fileExists(atPath: updates.backup.path), let lock = UpdateLock.acquire(updates) else { return }
