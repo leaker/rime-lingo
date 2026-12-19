@@ -75,7 +75,7 @@ struct CatalogPane: View {
     }
 
     /// Catalog settings drawn in a section of their own.
-    static let shownElsewhere: Set<String> = ["traditionalize.opencc_config"]
+    static let shownElsewhere: Set<String> = ["traditionalize.opencc_config", "punctuator.grave"]
 }
 
 /// Trigger behavior belongs with shortcuts; the candidate button's visibility stays
@@ -120,7 +120,7 @@ private struct QuickMenuShortcutsSection: View {
     }
 }
 
-/// Chinese / English punctuation, shared by all apps (#10).
+/// Chinese / English punctuation, shared by all apps (#10), and what the ` key types.
 private struct PunctuationSection: View {
     @Environment(SettingsModel.self) private var model
 
@@ -140,6 +140,13 @@ private struct PunctuationSection: View {
                     Text("中文输入时的标点")
                     Text("所有 App 共用：打字时按 ⌃⇧3 切换，其他 App 也跟着变。输入法启动时用这里的选择；「记忆的开关」里勾选了英文标点时，沿用上次的状态。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let setting = model.setting("punctuator.grave") {
+                SettingRow(setting: setting)
+                if let schema = model.schemaSettingItself(setting) {
+                    Label("主方案「\(schema)」自带这个键的设置，这里的选择对它不起作用。", systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
         } header: {

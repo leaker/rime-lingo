@@ -148,6 +148,14 @@ final class SettingsModel {
 
     func setting(_ id: String) -> SettingCatalog.Setting? { catalog.setting(id) }
 
+    /// The primary schema's name when it sets `setting` itself, out of reach of the
+    /// default.yaml value the setting writes.
+    func schemaSettingItself(_ setting: SettingCatalog.Setting) -> String? {
+        _ = revision
+        guard let schema = enabledSchemas.first, store.schemaSetsItself(setting, schemaID: schema) else { return nil }
+        return availableSchemas.first { $0.id == schema }?.name ?? schema
+    }
+
     func setEnabledSchemas(_ ids: [String]) {
         perform { try store.setEnabledSchemas(ids) }
     }
