@@ -1060,6 +1060,9 @@ final class RimeLingoInputController: IMKInputController {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu(title: "RimeLingo")
+        // Each item says itself whether it can be chosen (the update entry, while it only
+        // shows progress); the system draws this menu, not NSMenu's validation.
+        menu.autoenablesItems = false
         func item(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.target = self
@@ -1068,7 +1071,12 @@ final class RimeLingoInputController: IMKInputController {
         // No key equivalent: input menu shortcuts are live in every app, so ⌘, here would
         // shadow each app's own Settings shortcut (#6).
         menu.addItem(item(String(localized: "灵译输入法设置…"), #selector(openSettings(_:))))
-        if let title = UpdateService.shared.menuTitle { menu.addItem(item(title, #selector(openUpdate(_:)))) }
+        // Checks and installs from here, without opening Settings.
+        if let entry = UpdateService.shared.menuEntry {
+            let update = item(entry.title, #selector(updateFromMenu(_:)))
+            update.isEnabled = entry.action != nil
+            menu.addItem(update)
+        }
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "重新部署"), #selector(deploy(_:))))
         menu.addItem(item(String(localized: "同步用户数据"), #selector(syncUserData(_:))))
@@ -1097,7 +1105,7 @@ final class RimeLingoInputController: IMKInputController {
         }
     }
 
-    @objc func openUpdate(_ sender: Any?) { openSettings(pane: "overview") }
+    @objc func updateFromMenu(_ sender: Any?) { UpdateService.shared.performMenuEntry() }
     @objc func deploy(_ sender: Any?) { engine.redeploy() }
     @objc func syncUserData(_ sender: Any?) { engine.syncUserData() }
     @objc func openUserFolder(_ sender: Any?) { NSWorkspace.shared.open(engine.paths.userDataDir) }

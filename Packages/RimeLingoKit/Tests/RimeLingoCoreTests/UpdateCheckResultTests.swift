@@ -42,6 +42,17 @@ struct UpdateCheckResultTests {
         #expect(UpdateCheckResult(unsupported, asked: asked) == .failed(.unsupportedSystem("28.0")))
     }
 
+    @Test func titlesAreTheSameWhereverTheAnswerIsShown() {
+        let current = AppVersion("0.2.10", build: 30)
+        #expect(UpdateCheckResult.upToDate.title(current: current, developmentBuild: false) == "灵译输入法 0.2.10 已是最新版本")
+        #expect(UpdateCheckResult.available(version: "0.3.0").title(current: current, developmentBuild: false) == "发现新版本 0.3.0")
+        #expect(UpdateCheckResult.available(version: "0.3.0").title(current: current, developmentBuild: true) == "可以换成正式版 0.3.0")
+        #expect(UpdateCheckResult.restartPending(version: "0.3.0").title(current: current, developmentBuild: false) == "0.3.0 已安装")
+        #expect(UpdateCheckResult.restartPending(version: "").title(current: current, developmentBuild: false) == "新版本已安装")
+        #expect(UpdateCheckResult.failed(.unsupportedSystem("28.0")).title(current: current, developmentBuild: false) == "新版本不支持这台 Mac 的系统")
+        #expect(UpdateCheckResult.failed(.network("")).title(current: current, developmentBuild: false) == "更新没有成功")
+    }
+
     @Test func knowsAnInstalledVersionThatWaitsForTheRestart() {
         var installed = state(.restartPending, checked: before)
         installed.installed = .init(version: "0.3.0", build: 28, at: before, notified: false)

@@ -44,11 +44,7 @@ private struct UpdatePromptHost: ViewModifier {
     private var title: String {
         switch model.updatePrompt {
         case nil: ""
-        case .result(.upToDate): "灵译输入法 \(model.currentVersion.string) 已是最新版本"
-        case let .result(.available(version)): isDevelopmentBuild ? "可以换成正式版 \(version)" : "发现新版本 \(version)"
-        case let .result(.restartPending(version)): "\(version.isEmpty ? "新版本" : version) 已安装"
-        case .result(.failed(.unsupportedSystem)): "新版本不支持这台 Mac 的系统"
-        case .result(.failed): "更新没有成功"
+        case let .result(result): result.title(current: model.currentVersion, developmentBuild: isDevelopmentBuild)
         case .noAnswer: "没有查到结果"
         }
     }

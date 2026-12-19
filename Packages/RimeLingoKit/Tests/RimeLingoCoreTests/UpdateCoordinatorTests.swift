@@ -374,6 +374,22 @@ final class UpdateRig {
         #expect(await rig.coordinator(current: AppVersion("0.3.0", build: 21)).recordLaunch() == "0.3.0")
     }
 
+    /// A failure the user was told about as the answer to their own check is not told again.
+    @Test func anAcknowledgedFailureIsNotNotifiedAgain() async throws {
+        rig.process.archiveExtras = ["extra"]
+        let coordinator = rig.coordinator()
+        _ = await coordinator.check(force: true)
+        #expect(await coordinator.downloadIfNeeded(userRequested: true).failure?.code == "badArchive")
+        await coordinator.acknowledgeFailure()
+        #expect(await coordinator.takeFailureNotice() == nil)
+        // A later failure of another kind still is.
+        rig.process.archiveExtras = []
+        rig.signature.markDevelopmentSigned(rig.updates.stagingTemporary.appendingPathComponent("RimeLingo.app"))
+        _ = await coordinator.check(force: true)
+        _ = await coordinator.downloadIfNeeded(userRequested: true)
+        #expect(await coordinator.takeFailureNotice() == .untrustedBundle)
+    }
+
     /// The bundle was put back to another version by hand while a restart was pending.
     @Test func aPendingRestartIsDroppedWhenTheBundleOnDiskIsNotTheInstalledVersion() async throws {
         var state = UpdateState()

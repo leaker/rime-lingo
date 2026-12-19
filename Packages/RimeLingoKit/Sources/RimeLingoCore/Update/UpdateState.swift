@@ -146,6 +146,8 @@ public struct UpdateState: Codable, Sendable, Equatable {
         public var at: Date
 
         public var failure: UpdateFailure? { UpdateFailure(code: code, detail: detail) }
+        /// What `notifiedFailure` holds once the user was told about this failure.
+        var noticeKey: String { "\(code)@\(version ?? "-")" }
     }
 
     public struct Installed: Codable, Sendable, Equatable {

@@ -42,3 +42,17 @@ public enum UpdateCheckResult: Equatable, Sendable {
         return record.failure
     }
 }
+
+extension UpdateCheckResult {
+    /// The headline of the answer, the same in Settings' alert and in the input method's
+    /// notification. `developmentBuild`: any release replaces the running build.
+    public func title(current: AppVersion, developmentBuild: Bool) -> String {
+        switch self {
+        case .upToDate: "灵译输入法 \(current.string) 已是最新版本"
+        case let .available(version): developmentBuild ? "可以换成正式版 \(version)" : "发现新版本 \(version)"
+        case let .restartPending(version): version.isEmpty ? "新版本已安装" : "\(version) 已安装"
+        case .failed(.unsupportedSystem): "新版本不支持这台 Mac 的系统"
+        case .failed: "更新没有成功"
+        }
+    }
+}

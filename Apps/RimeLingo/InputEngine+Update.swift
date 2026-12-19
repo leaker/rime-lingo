@@ -15,24 +15,36 @@ final class UpdateService {
     private static let notificationID = "com.leelib.rimelingo.update"
 
     private let paths = InputEngine.shared.paths
+    private let current = AppVersion.current()
     private let coordinator: UpdateCoordinator
     private var started = false
     private var running = false
     private var installTimer: Timer?
-    /// "Install now" from Settings: waives the 30 s idle rule until that install is over.
+    /// "Install now" from Settings or the input menu: waives the 30 s idle rule until that
+    /// install is over.
     private var installRequest = UserInstallRequest()
     private var announcedInstall = false
+    /// "检查更新" from the input menu, until it is answered.
+    private var menuCheck: MenuCheck?
+    /// When the user started an update from the input menu: until it is installed, every
+    /// failure since is told, the ones automatic updates keep quiet about included.
+    private var menuRequest: Date?
     /// Whether this build updates itself by itself (a release build).
     private(set) var isEligible = false
     /// A development build in an Input Methods folder: only "check" and "install now"
-    /// from Settings do anything, and what they install is the latest release.
+    /// from Settings or the input menu do anything, and what they install is the latest release.
     private(set) var isManualOnly = false
     private var canUpdate: Bool { isEligible || isManualOnly }
+
+    private struct MenuCheck {
+        let asked: Date
+        var started = false
+    }
 
     private init() {
         coordinator = UpdateCoordinator(paths: paths, bundle: Bundle.main.bundleURL,
                                         bundleID: Bundle.main.bundleIdentifier ?? RimeLingoInstallations.bundleID,
-                                        current: .current())
+                                        current: current)
     }
 
     func start() {
@@ -66,26 +78,48 @@ final class UpdateService {
                 TISRegisterInputSource(Bundle.main.bundleURL as CFURL)
                 InputEngine.shared.logger.info("updated to \(relaunched, privacy: .public)")
             }
-            // However it got here: the updater, Settings or a disk image.
+            // However it got here: the updater, Settings, the input menu or a disk image.
             if let version = relaunched ?? upgraded { say("灵译输入法已更新到 \(version)") }
             await reportFailure()
             scheduleInstall()
         }
     }
 
-    /// Hourly and shortly after launch; the coordinator checks at most once a day.
+    /// Hourly and shortly after launch; the coordinator checks at most once a day. `force`
+    /// is the user's "check now", from Settings or the input menu.
     func pass(force: Bool = false) {
         guard started, isEligible || (isManualOnly && force), !running else { return }
         running = true
+        let menu = force ? menuCheck : nil
+        if menu != nil { menuCheck?.started = true }
         Task {
-            defer { running = false }
-            await Task.detached(priority: .utility) { [coordinator] in
+            defer {
+                running = false
+                afterPass()
+            }
+            let state = await Task.detached(priority: .utility) { [coordinator] in
                 await coordinator.check(force: force)
+            }.value
+            if let menu { await answer(menu, state) }
+            _ = await Task.detached(priority: .utility) { [coordinator] in
                 await coordinator.downloadIfNeeded(userRequested: force)
             }.value
             await reportFailure()
-            scheduleInstall()
         }
+    }
+
+    private func afterPass() {
+        scheduleInstall()
+        if resumeMenuCheck() { return }
+        // Someone is waiting for this update: install now, not at the next tick.
+        if installRequest.isActive { attemptInstall() }
+    }
+
+    /// A check asked for from the menu while this process was busy runs once it is free.
+    private func resumeMenuCheck() -> Bool {
+        guard let menuCheck, !menuCheck.started else { return false }
+        pass(force: true)
+        return true
     }
 
     private func installNow() {
@@ -123,13 +157,17 @@ final class UpdateService {
         guard idle.allowsInstall(userRequested: userRequested) else { return }
         running = true
         Task {
-            defer { running = false }
+            defer {
+                running = false
+                _ = resumeMenuCheck()
+            }
             let outcome = await Task.detached(priority: .utility) { [coordinator] in
                 await coordinator.installIfReady(idle: idle, userRequested: userRequested)
             }.value
             installRequest.settle(outcome)
             switch outcome {
             case let .installed(version):
+                menuRequest = nil
                 if !announcedInstall {
                     announcedInstall = true
                     DistributedNotificationCenter.default().postNotificationName(
@@ -150,6 +188,7 @@ final class UpdateService {
                 await reportFailure()
                 scheduleInstall()
             case .notReady:
+                menuRequest = nil
                 scheduleInstall()
             case .deferred:
                 break
@@ -157,7 +196,71 @@ final class UpdateService {
         }
     }
 
+    // MARK: - Input menu
+
+    /// The update entry of the input menu; nil when this build cannot update itself.
+    var menuEntry: UpdateMenuEntry? {
+        guard started, canUpdate else { return nil }
+        return UpdateMenuEntry(state: UpdateState.load(paths), checking: menuCheck != nil, working: running)
+    }
+
+    /// The entry was chosen. What it does is decided again now: the state may have moved
+    /// on while the menu was open.
+    func performMenuEntry() {
+        switch menuEntry?.action {
+        case .check?:
+            guard menuCheck == nil else { return }
+            menuCheck = MenuCheck(asked: Date())
+            // Returns at once while another pass runs; that pass starts this one when it ends.
+            pass(force: true)
+        case .install?:
+            menuRequest = Date()
+            installNow()
+        case nil:
+            break
+        }
+    }
+
+    /// Says what the check from the input menu found. A newer release is what the user
+    /// asked for: it installs as soon as it is here, without the 30 s idle rule (never
+    /// while something is being typed), and the restarted input method says it is updated.
+    private func answer(_ check: MenuCheck, _ state: UpdateState) async {
+        menuCheck = nil
+        guard let result = UpdateCheckResult(state, asked: check.asked) else {
+            return say("没有查到结果", body: "请稍后再试。", inline: "没有查到更新结果，请稍后再试")
+        }
+        switch result {
+        case let .available(version):
+            menuRequest = check.asked
+            installRequest.make()
+            say(isManualOnly ? "正在换成正式版 \(version)" : "正在更新到 \(version)",
+                body: "下载完成后自动安装并重新启动输入法，不会打断正在输入的内容。")
+        case .restartPending:
+            // The new version is on disk: the restart follows at once and announces it.
+            menuRequest = check.asked
+            installRequest.make()
+        case .upToDate:
+            say(result.title(current: current, developmentBuild: isManualOnly))
+        case let .failed(failure):
+            await coordinator.acknowledgeFailure()
+            let title = result.title(current: current, developmentBuild: isManualOnly)
+            let reason = failure.errorDescription ?? failure.code
+            say(title, body: reason, inline: "\(title)：\(reason)")
+        }
+    }
+
+    // MARK: - Notifications
+
     private func reportFailure() async {
+        // An update the user started from the input menu: whatever went wrong since is told.
+        if let since = menuRequest, let failure = UpdateCheckResult.failure(in: UpdateState.load(paths), since: since) {
+            menuRequest = nil
+            installRequest.settle(.failed(failure))
+            await coordinator.acknowledgeFailure()
+            InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
+            let reason = failure.errorDescription ?? failure.code
+            return say("灵译输入法更新失败", body: reason, inline: "更新失败：\(reason)")
+        }
         guard let failure = await coordinator.takeFailureNotice() else { return }
         InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
         Task { await notify(title: "灵译输入法更新失败", body: failure.errorDescription) }
@@ -189,19 +292,6 @@ final class UpdateService {
         }
         let settings = await center.notificationSettings()
         return settings.alertSetting == .enabled && settings.alertStyle != .none
-    }
-
-    /// The input menu entry, shown only when there is something to see in Settings.
-    var menuTitle: String? {
-        guard isEligible else { return nil }
-        let state = UpdateState.load(paths)
-        if state.phase == .ready, let release = state.release {
-            return String(localized: "更新 \(release.version) 已就绪，空闲时自动安装")
-        }
-        if state.phase == .failed, let failure = state.failure?.failure, failure.notificationThreshold > 0 {
-            return String(localized: "更新失败，查看详情…")
-        }
-        return nil
     }
 }
 

@@ -438,10 +438,16 @@ public actor UpdateCoordinator {
         guard let recorded = state.failure, let failure = recorded.failure else { return nil }
         let threshold = failure.notificationThreshold
         guard threshold > 0, threshold == 1 || state.consecutiveFailures >= threshold else { return nil }
-        let key = "\(recorded.code)@\(recorded.version ?? "-")"
-        guard state.notifiedFailure != key else { return nil }
-        mutate { $0.notifiedFailure = key }
+        guard state.notifiedFailure != recorded.noticeKey else { return nil }
+        mutate { $0.notifiedFailure = recorded.noticeKey }
         return failure
+    }
+
+    /// The user was told about the recorded failure already, as the answer to something
+    /// they asked for: `takeFailureNotice` does not tell them again.
+    public func acknowledgeFailure() {
+        guard let recorded = UpdateState.load(paths).failure else { return }
+        mutate { $0.notifiedFailure = recorded.noticeKey }
     }
 
     public func setAutomaticUpdates(_ enabled: Bool) -> UpdateState {
