@@ -88,6 +88,8 @@ final class InputEngine {
     private var observingInputSources = false
 
     private var statusHideTask: Task<Void, Never>?
+    /// See `showNotice`.
+    private var pendingNotice: String?
     /// Held from the start of a deploy until librime reports its outcome.
     private var deployLock: WorkspaceLock?
     /// Requests answered when the running deploy finishes.
@@ -715,7 +717,7 @@ final class InputEngine {
 
     // MARK: - Status bubble
 
-    func showStatus(_ text: String) {
+    func showStatus(_ text: String, for duration: Duration = .milliseconds(900), at anchor: NSRect? = nil) {
         // No bubble in a secure context, and no cursor lookup in its client. With no
         // active field the frontmost application is what Secure Event Input is judged by.
         // Whatever the panel still shows there (a busy action, an earlier status) goes.
@@ -726,15 +728,37 @@ final class InputEngine {
             return
         }
         statusHideTask?.cancel()
-        panel.show(PanelState(status: text), at: activeController?.cursorRect() ?? .zero)
+        panel.show(PanelState(status: text), at: anchor ?? activeController?.cursorRect() ?? .zero)
         statusHideTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled, let self else { return }
             if let controller = self.activeController { controller.restorePanelAfterStatus() } else { self.panel.hide() }
         }
     }
 
     func cancelStatus() { statusHideTask?.cancel() }
+
+    /// A notice about an update that the system would not put on screen as a notification
+    /// (notifications are off, or still delivered quietly): the panel says it for a few
+    /// seconds, at once in the field being typed in, otherwise at the next activation.
+    /// Only the latest one waits.
+    func showNotice(_ text: String) {
+        pendingNotice = text
+        showPendingNotice()
+    }
+
+    var hasPendingNotice: Bool { pendingNotice != nil }
+
+    /// Also called after an activation, once the client can be asked where its caret is.
+    func showPendingNotice() {
+        guard let text = pendingNotice, let controller = activeController,
+              !controller.blockedBySecureContext(), bubbleAllowed else { return }
+        pendingNotice = nil
+        let caret = controller.cursorRect()
+        // A field that cannot place its caret: next to the pointer, not a corner of the screen.
+        let anchor = caret != .zero ? caret : NSRect(origin: NSEvent.mouseLocation, size: NSSize(width: 1, height: 1))
+        showStatus(text, for: .seconds(4), at: anchor)
+    }
 
     // MARK: - Translation hint
 

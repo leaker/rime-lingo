@@ -11,6 +11,8 @@ import RimeLingoCore
 @MainActor
 final class UpdateService {
     static let shared = UpdateService()
+    /// One identifier for every update notification: each replaces the one before.
+    private static let notificationID = "com.leelib.rimelingo.update"
 
     private let paths = InputEngine.shared.paths
     private let coordinator: UpdateCoordinator
@@ -36,6 +38,8 @@ final class UpdateService {
     func start() {
         guard !started else { return }
         started = true
+        // From the start: a click on a notification posted before a restart lands here too.
+        UNUserNotificationCenter.current().delegate = UpdateNotificationDelegate.shared
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: .init(UpdateNotifications.check), object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { UpdateService.shared.pass(force: true) }
@@ -59,7 +63,7 @@ final class UpdateService {
                 // enables nor selects anything.
                 TISRegisterInputSource(Bundle.main.bundleURL as CFURL)
                 InputEngine.shared.logger.info("updated to \(version, privacy: .public)")
-                notify(title: String(localized: "灵译输入法已更新到 \(version)"), body: nil)
+                say("灵译输入法已更新到 \(version)")
             }
             await reportFailure()
             scheduleInstall()
@@ -153,20 +157,35 @@ final class UpdateService {
     private func reportFailure() async {
         guard let failure = await coordinator.takeFailureNotice() else { return }
         InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
-        notify(title: String(localized: "灵译输入法更新失败"), body: failure.errorDescription)
+        Task { await notify(title: "灵译输入法更新失败", body: failure.errorDescription) }
     }
 
-    /// One quiet (provisional) notification; never a dialog.
-    private func notify(title: String, body: String?) {
-        let center = UNUserNotificationCenter.current()
-        center.delegate = UpdateNotificationDelegate.shared
-        center.requestAuthorization(options: [.alert, .provisional]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            if let body { content.body = body }
-            center.add(UNNotificationRequest(identifier: "com.leelib.rimelingo.update", content: content, trigger: nil))
+    /// Tells the user what they asked about or are waiting for: a banner, or the panel at
+    /// the caret when the system will not put one on screen. `inline` is the panel's text.
+    private func say(_ title: String, body: String? = nil, inline: String? = nil) {
+        Task {
+            guard await !notify(title: title, body: body) else { return }
+            InputEngine.shared.showNotice(inline ?? title)
         }
+    }
+
+    /// Posts a notification and returns whether the system shows it on screen. Asks for
+    /// permission the first time: banners need an explicit grant. Builds before 0.2.11 had
+    /// only a provisional one, which files notifications quietly in Notification Center.
+    @discardableResult
+    private func notify(title: String, body: String?) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert])) == true else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        if let body { content.body = body }
+        do {
+            try await center.add(UNNotificationRequest(identifier: Self.notificationID, content: content, trigger: nil))
+        } catch {
+            return false
+        }
+        let settings = await center.notificationSettings()
+        return settings.alertSetting == .enabled && settings.alertStyle != .none
     }
 
     /// The input menu entry, shown only when there is something to see in Settings.
@@ -187,11 +206,17 @@ extension InputEngine {
     func checkForAppUpdate() { UpdateService.shared.pass() }
 }
 
-/// Opens the overview in Settings when the notification is clicked.
+/// Opens the overview in Settings when a notification is clicked, and shows them as
+/// banners in any case (the input method never is the active app, but should it be).
 final class UpdateNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
     static let shared = UpdateNotificationDelegate()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         await MainActor.run { RimeLingoInputController.openSettings(pane: "overview") }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
     }
 }

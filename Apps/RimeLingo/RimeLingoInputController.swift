@@ -274,6 +274,15 @@ final class RimeLingoInputController: IMKInputController {
         bundleID = client?.bundleIdentifier()
         snapshotModifiers()
         finishActivation()
+        // An update notice the system kept off the screen. Not from here: the client is
+        // blocked until activateServer returns, and showing it asks for the caret.
+        if engine.hasPendingNotice {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, self.engine.activeController === self else { return }
+                self.engine.showPendingNotice()
+            }
+        }
     }
 
     /// One snapshot for both views so a flag flip between reads can't desync them.
