@@ -223,9 +223,25 @@ public struct ConfigLayers: Sendable {
         let body = patch.isEmpty ? "patch: {}\n" : try ConfigValue.map([.init("patch", .map(patch))]).yamlString()
         let contents = header + body
         if (try? String(contentsOf: shim, encoding: .utf8)) != contents {
+            let previous = try? fm.attributesOfItem(atPath: shim.path)[.modificationDate] as? Date
             try contents.write(to: shim, atomically: true, encoding: .utf8)
+            try Self.moveModificationTime(of: shim, pastSecondOf: previous)
             invalidateBuild(target)
         }
+    }
+
+    /// librime keeps a built config while the modification time of each of its sources, in whole
+    /// seconds, matches the one it recorded. Dropping a dirty target's build (`invalidateBuild`)
+    /// covers the target but not the configs that include it (rime_ice includes
+    /// `default:/punctuator`), which would keep a stale build after a second edit within the
+    /// same second. Each rewrite therefore gets a later second than the one before.
+    static func moveModificationTime(of url: URL, pastSecondOf previous: Date?) throws {
+        guard let previous else { return }
+        let fm = FileManager.default
+        let second = previous.timeIntervalSince1970.rounded(.down)
+        guard let written = try fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date,
+              written.timeIntervalSince1970.rounded(.down) <= second else { return }
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: second + 1)], ofItemAtPath: url.path)
     }
 
     /// Sets (or removes, when `value` is nil) one keypath in the generated layer.

@@ -91,6 +91,51 @@ struct PatchLayeringTests {
         #expect(built.value(at: "menu/alternative_select_keys")?.stringValue == "123456789")
     }
 
+    /// A schema that includes part of default.yaml is rebuilt when default changes, even when the
+    /// change lands in the same second as the previous deploy (librime compares whole seconds).
+    @Test func schemasIncludingAnEditedFileAreRebuiltWithinTheSameSecond() throws {
+        try """
+        config_version: "test"
+        schema_list:
+          - schema: include_test
+        menu:
+          page_size: 5
+        """.write(to: shared.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
+        try """
+        schema:
+          schema_id: include_test
+          name: Include test
+        engine:
+          processors: [express_editor]
+          segmentors: [fallback_segmentor]
+          translators: [echo_translator]
+        menu:
+          __include: default:/menu
+        """.write(to: shared.appendingPathComponent("include_test.schema.yaml"), atomically: true, encoding: .utf8)
+        func pageSize() throws -> Int? {
+            try ConfigValue.load(contentsOf: paths.builtConfig("include_test.schema")).value(at: "menu/page_size")?.intValue
+        }
+        try layers.setGenerated(.default, keypath: "menu/page_size", value: 7)
+        _ = try deploy()
+        #expect(try pageSize() == 7)
+        try layers.setGenerated(.default, keypath: "menu/page_size", value: 8)
+        _ = try deploy()
+        #expect(try pageSize() == 8)
+    }
+
+    @Test func everyShimRewriteMovesToALaterSecond() throws {
+        try layers.setGenerated(.default, keypath: "menu/page_size", value: 7)
+        let shim = layers.shimURL(.default)
+        let ahead = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) + 5)
+        try FileManager.default.setAttributes([.modificationDate: ahead], ofItemAtPath: shim.path)
+        try layers.setGenerated(.default, keypath: "menu/page_size", value: 8)
+        let rewritten = try #require(FileManager.default.attributesOfItem(atPath: shim.path)[.modificationDate] as? Date)
+        #expect(rewritten.timeIntervalSince1970.rounded(.down) == ahead.timeIntervalSince1970 + 1)
+        // An unchanged shim is not rewritten, so its time stays put.
+        try layers.installShim(.default)
+        #expect(try FileManager.default.attributesOfItem(atPath: shim.path)[.modificationDate] as? Date == rewritten)
+    }
+
     @Test func composeRespectsLayerPrecedence() {
         let composed = ConfigLayers.compose([
             [.init("style/font_point", 14), .init("engine/translators/+", ["a"])],
