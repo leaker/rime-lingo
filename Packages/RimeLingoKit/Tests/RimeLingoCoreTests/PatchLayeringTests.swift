@@ -136,6 +136,59 @@ struct PatchLayeringTests {
         #expect(try FileManager.default.attributesOfItem(atPath: shim.path)[.modificationDate] as? Date == rewritten)
     }
 
+    /// rime-ice types · for ` (its default.yaml); the shipped defaults bring the backtick back
+    /// in every schema that takes its punctuation from default.yaml, and Settings still win.
+    @Test func shippedDefaultsTypeABacktick() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sharedDefaults = shared.appendingPathComponent("rimelingo/defaults")
+        try FileManager.default.createDirectory(at: sharedDefaults, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"),
+                                         to: sharedDefaults.appendingPathComponent("default.yaml"))
+        // rime-ice's punctuation, included the way rime_ice and its double-pinyin schemas do.
+        try """
+        config_version: "test"
+        schema_list:
+          - schema: punct_test
+        punctuator:
+          full_shape:
+            "`": "｀"
+          half_shape:
+            ",": "，"
+            "`": "·"
+        """.write(to: shared.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
+        try """
+        schema:
+          schema_id: punct_test
+          name: Punctuation test
+        engine:
+          processors: [punctuator, express_editor]
+          segmentors: [punct_segmentor, fallback_segmentor]
+          translators: [punct_translator]
+        punctuator:
+          full_shape:
+            __include: default:/punctuator/full_shape
+          half_shape:
+            __include: default:/punctuator/half_shape
+        """.write(to: shared.appendingPathComponent("punct_test.schema.yaml"), atomically: true, encoding: .utf8)
+        try layers.installShim(.default)
+        _ = try deploy()
+
+        let schema = try ConfigValue.load(contentsOf: paths.builtConfig("punct_test.schema"))
+        #expect(schema.value(at: "punctuator/half_shape/`")?.stringValue == "`")
+        #expect(schema.value(at: "punctuator/half_shape/,")?.stringValue == "，")
+        #expect(schema.value(at: "punctuator/full_shape/`")?.stringValue == "｀")
+        let session = try RimeEngine.shared.createSession()
+        #expect(session.selectSchema("punct_test"))
+        session.processKey(RimeKey.keysym(forCharacter: "`"))
+        #expect(session.consumeCommit() == "`")
+
+        try layers.setGenerated(.default, keypath: "punctuator/half_shape/`", value: "·")
+        _ = try deploy()
+        let restored = try ConfigValue.load(contentsOf: paths.builtConfig("punct_test.schema"))
+        #expect(restored.value(at: "punctuator/half_shape/`")?.stringValue == "·")
+    }
+
     @Test func composeRespectsLayerPrecedence() {
         let composed = ConfigLayers.compose([
             [.init("style/font_point", 14), .init("engine/translators/+", ["a"])],

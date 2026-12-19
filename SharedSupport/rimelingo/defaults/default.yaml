@@ -1,0 +1,11 @@
+# RimeLingo defaults for default.yaml. Applied before imported and generated layers, so
+# anything here can be overridden from RimeLingo Settings or a hand-written patch.
+#
+# rime_ice and the double-pinyin schemas rime-ice ships take their punctuation from
+# default.yaml (`__include: default:/punctuator/half_shape`), so a change here reaches
+# all of them.
+patch:
+  # rime-ice types the interpunct · for ` since 2026-01 (iDvel/rime-ice#1452). Keep the
+  # backtick, as rime-frost and rime-wanxiang do: Markdown and code need it. The
+  # interpunct is still at vdian / vjgh, and names that use it are in the dictionary.
+  "punctuator/half_shape/`": "`"
