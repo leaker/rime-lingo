@@ -40,7 +40,7 @@ More screenshots are in the [screenshots](screenshots/) folder. The app's interf
 
 - macOS 15 or later
 - A Mac with Apple silicon
-- On-device translation needs Apple Intelligence turned on. You can use your own online translation service instead (see "Configuration").
+- Translation uses the Apple on-device model by default, which needs Apple Intelligence turned on. You can download a Hy-MT3 translation model instead (see "Translation models"), or use your own online translation service (see "Configuration").
 
 ## Installation
 
@@ -102,6 +102,20 @@ Translations keep the tone of the source: casual chat between friends stays casu
 
 By default the translation is also polished: it reads more naturally, and typos and punctuation slips in the source are fixed along the way. Polishing happens in the same request as the translation, so it does not add any waiting. For a plain, literal translation, turn off 翻译时同时润色 (Polish while translating) on the 翻译 (Translation) page. The switch applies both to translation as you type and to translating selected text.
 
+### Translation models
+
+The 翻译 (Translation) page in Settings offers Hy-MT3, Tencent's open translation model, as a download. It runs on your Mac, does not need Apple Intelligence, and the text you translate does not leave the Mac.
+
+| Model | Download | Recommended memory | Notes |
+| --- | --- | --- | --- |
+| Hy-MT3 30B | 19.5 GB | 48 GB or more | Most accurate, faster than 7B |
+| Hy-MT3 7B | 5.15 GB | 16 GB or more | A balance of accuracy and size |
+| Hy-MT3 1.8B | 1.91 GB | 8 GB or more | Smallest and fastest, clearly less accurate |
+
+Settings marks the one that suits your Mac. A download can be stopped and continued later, and the model is put to use as soon as it is complete. It is loaded into memory when it is needed and released after 10 minutes without a translation. Once chosen, it translates as you type, translates selected text and serves 翻译 (Translate) in the quick menu; to go back, choose 与 AI 助手相同 (Same as the AI assistant) in the same place. Models you no longer use can be deleted there.
+
+Hy-MT3 only translates the text as written: 翻译时同时润色 (Polish while translating) has no effect on it.
+
 ### Translate selected text
 
 Select text where you can type (a chat field, a document, an editor) and press **⌃⌥⌘E** or **⌃⌥⌘J** (or the shortcut you gave another language). When the translation appears, press **⌥↩** to replace the selection with it, **⌥↩** again to retry after a failure, or **Esc** to close it.
@@ -118,7 +132,7 @@ Click the input method icon in the menu bar and choose "灵译输入法设置…
 
 | Section | What it does |
 | --- | --- |
-| 翻译 (Translation) | Turn live translation on or off; turn 翻译时同时润色 (Polish while translating) on or off (on by default; off gives a literal translation); add, remove and reorder target languages; give each language a shortcut; change the "insert translation" shortcut; choose the translation service |
+| 翻译 (Translation) | Turn live translation on or off; turn 翻译时同时润色 (Polish while translating) on or off (on by default; off gives a literal translation); add, remove and reorder target languages; give each language a shortcut; change the "insert translation" shortcut; download and choose the translation model |
 | AI 助手 (AI assistant) | Configure the translation service: the on-device model, or any online service with an OpenAI-compatible API (enter its address and key, then allow text to be sent to it) |
 | 输入方案 (Schemas) | Full pinyin, double pinyin and other schemas |
 | 输入习惯, 中英切换, 模糊音与拼写 | Number of candidates, switching keys, fuzzy pinyin |
@@ -133,11 +147,13 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 ### Where data is kept
 
 - Configuration and dictionaries: `~/Library/RimeLingo/Rime`
+- Downloaded translation models: `~/Library/RimeLingo/Models`, left out of Time Machine backups
 - Logs: `~/Library/Logs/RimeLingo`, the last 7 days
 
 ## Privacy
 
-- With the on-device model, text does not leave your Mac.
+- With a model on your Mac (Apple's on-device model or Hy-MT3), text does not leave your Mac.
+- A translation model is downloaded only after you click 下载 (Download), from Hugging Face or, when that cannot be reached, from ModelScope.
 - Text is sent out only if you configure an online service under "AI 助手", and only to the address you entered.
 - Input statistics are off by default and stay on your Mac when turned on.
 - A log for troubleshooting stays on your Mac for 7 days. It records the applications RimeLingo was used in, the times of key presses and text lengths, never what you type. The developer gets it only when you click "发送诊断信息…" (Send diagnostics) on the "概览" (Overview) page, and the server deletes it after 30 days; the description you enter is also forwarded to the developer through Telegram. To turn the log off, run `defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO` in Terminal and log in again; the existing log is then removed.
@@ -145,7 +161,7 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 ## Updates and removal
 
 - **Updates**: RimeLingo checks for a new version once a day, verifies its signature and installs it while the Mac is idle. You can turn this off on the "概览" (Overview) page.
-- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app`. To remove your data as well, delete `~/Library/RimeLingo`.
+- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app`. To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too).
 
 ## Troubleshooting
 
@@ -173,4 +189,4 @@ See [LICENSE](LICENSE).
 
 ## Acknowledgements
 
-RimeLingo is based on [AIME](https://github.com/zoolapp/aime) (© 2026 ZOOL LLC, MIT License); the settings app and most of the input method's basic features come from that project. The input engine is [RIME](https://rime.im). Thanks to the authors and contributors of both.
+RimeLingo is based on [AIME](https://github.com/zoolapp/aime) (© 2026 ZOOL LLC, MIT License); the settings app and most of the input method's basic features come from that project. The input engine is [RIME](https://rime.im). The translation model you can download is Tencent's [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-7B), run by [llama.cpp](https://github.com/ggml-org/llama.cpp). Thanks to the authors and contributors of all of them.
