@@ -1,6 +1,6 @@
 # 灵译输入法
 
-[English](README.en.md) · [产品网站](https://rimelingo.keworks.dev)
+[English](README.en.md) · [产品网站](https://rimelingo.top)
 
 灵译输入法（RimeLingo）是一款 macOS 中文输入法，基于开源输入法 [AIME](https://github.com/zoolapp/aime) 开发，输入引擎为 [RIME](https://rime.im)。除了日常的拼音输入，它还能在你打字的同时把中文译成英语、日语等多种语言，确认后再上屏；也能翻译输入框里选中的文字。
 
