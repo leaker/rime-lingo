@@ -46,6 +46,9 @@ public struct RimeLingoPaths: Sendable, Equatable {
     public var generatedDir: URL { rimelingoDir.appendingPathComponent("generated", isDirectory: true) }
     public var packagesDir: URL { rimelingoDir.appendingPathComponent("packages", isDirectory: true) }
     public var cacheDir: URL { rimelingoDir.appendingPathComponent("cache", isDirectory: true) }
+    /// Downloaded translation models, several gigabytes each: beside the Rime directory, so
+    /// that backups and synchronisation of the latter leave them out.
+    public var modelsDir: URL { userDataDir.deletingLastPathComponent().appendingPathComponent("Models", isDirectory: true) }
     public var customPhraseFile: URL { userDataDir.appendingPathComponent("custom_phrase.txt") }
 
     public func builtConfig(_ configID: String) -> URL {
