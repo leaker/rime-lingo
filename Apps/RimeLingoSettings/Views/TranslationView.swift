@@ -1,7 +1,5 @@
-import RimeLingoAI
 import RimeLingoCore
 import SwiftUI
-import Translation
 
 /// Live and selected-text translation: the switch, the target languages with a shortcut
 /// each, the submit shortcut and the model. Saved through the features channel, so the
@@ -41,18 +39,6 @@ struct TranslationView: View {
                         Text("翻译时同时润色")
                         Text("译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if bindings.languages.contains(.japanese), features.aiProvider != "openai" {
-                    Toggle(isOn: Binding(get: { features.faithfulJapanese }, set: { on in model.updateFeatures { $0.faithfulJapanese = on } })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("中文译日文时优先保证原意")
-                            Text("先把口语、俗语和“后天”这类词换成标准说法，再交给系统翻译，更准也更快。译文一律用敬体，“翻译时同时润色”对它不起作用。关闭后恢复原来的方式。")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    if features.faithfulJapanese, #available(macOS 26.4, *) {
-                        JapaneseDownloadRow()
                     }
                 }
             } header: {
@@ -244,46 +230,5 @@ struct TranslationView: View {
         }
         refusals[action] = nil
         model.updateFeatures { $0[shortcut: action] = shortcut }
-    }
-}
-
-/// Offers the languages the system translator needs, for as long as they are missing.
-/// Without them the language model does Chinese into Japanese.
-@available(macOS 26.4, *)
-private struct JapaneseDownloadRow: View {
-    @State private var missing = false
-    @State private var download: TranslationSession.Configuration?
-
-    var body: some View {
-        Group {
-            if missing {
-                LabeledContent {
-                    Button("下载…") {
-                        download = .init(source: .init(identifier: "zh-Hans"), target: .init(identifier: "ja"), preferredStrategy: .highFidelity)
-                    }
-                    .disabled(download != nil)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("系统翻译的日文还没有下载")
-                        Text("下载前改用端侧模型翻译，准确率低一些。").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } else {
-                EmptyView()
-            }
-        }
-        .task { await check() }
-        // Asks the user, downloads, and returns when it is done or was turned down.
-        .translationTask(download) { session in
-            // The session is this closure's own; the framework just does not say so.
-            nonisolated(unsafe) let session = session
-            try? await session.prepareTranslation()
-            await check()
-            download = nil
-        }
-    }
-
-    private func check() async {
-        missing = await !AppleSentenceTranslator().isReady(from: "zh-Hans", to: "ja")
     }
 }

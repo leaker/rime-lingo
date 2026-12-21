@@ -33,17 +33,6 @@ struct UsageStatsTests {
         #expect(try decoder.decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)).polishTranslation == false)
     }
 
-    @Test func faithfulJapaneseDefaultsOnAndRoundTrips() throws {
-        let decoder = JSONDecoder()
-        #expect(RimeLingoFeatures().faithfulJapanese)
-        // A file written before the setting existed gets it on.
-        #expect(try decoder.decode(RimeLingoFeatures.self, from: Data(#"{"liveTranslation":true}"#.utf8)).faithfulJapanese)
-        #expect(try decoder.decode(RimeLingoFeatures.self, from: Data(#"{"faithfulJapanese":false}"#.utf8)).faithfulJapanese == false)
-        var features = RimeLingoFeatures()
-        features.faithfulJapanese = false
-        #expect(try decoder.decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)).faithfulJapanese == false)
-    }
-
     @Test func liveTranslationDefaultsOnAndRoundTrips() throws {
         let decoder = JSONDecoder()
         #expect(RimeLingoFeatures().liveTranslation)

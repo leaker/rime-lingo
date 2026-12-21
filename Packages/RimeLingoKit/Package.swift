@@ -32,7 +32,7 @@ let package = Package(
         .target(
             name: "RimeLingoCore",
             dependencies: [.product(name: "Yams", package: "Yams")],
-            resources: [.copy("Resources/catalog.json"), .copy("Resources/registry.json"), .copy("Resources/plain-chinese.tsv")],
+            resources: [.copy("Resources/catalog.json"), .copy("Resources/registry.json")],
             swiftSettings: strictSwift
         ),
 

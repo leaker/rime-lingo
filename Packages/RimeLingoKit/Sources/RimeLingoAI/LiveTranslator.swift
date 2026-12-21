@@ -10,29 +10,17 @@ public struct LiveTranslator: Sendable {
     /// Ask for a polished, natural translation instead of a plain one. Same single request:
     /// only the instructions differ, so the latency stays that of one translation.
     public let polish: Bool
-    /// Set when Chinese into Japanese takes the way that keeps the meaning.
-    let faithful: FaithfulTranslator?
 
     public init(backend: any TranslationBackend, polish: Bool = false) {
-        self.init(backend: backend, polish: polish, faithful: nil)
-    }
-
-    init(backend: any TranslationBackend, polish: Bool, faithful: FaithfulTranslator?) {
         self.backend = backend
         self.polish = polish
-        self.faithful = faithful
     }
 
     /// Picks the provider from the features. There is no fallback and no silent switch:
     /// the remote provider needs the consent flag and a usable address, anything else is on-device.
     public static func resolve(features: RimeLingoFeatures) -> Result<LiveTranslator, TranslationFailure> {
         let polish = features.polishTranslation
-        guard features.aiProvider == "openai" else {
-            let backend = OnDeviceTranslationBackend()
-            // Large remote models do not need it.
-            let faithful = features.faithfulJapanese ? FaithfulTranslator(model: backend, sentences: AppleSentenceTranslator()) : nil
-            return .success(LiveTranslator(backend: backend, polish: polish, faithful: faithful))
-        }
+        guard features.aiProvider == "openai" else { return .success(LiveTranslator(backend: OnDeviceTranslationBackend(), polish: polish)) }
         guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host(), !host.isEmpty
@@ -48,19 +36,13 @@ public struct LiveTranslator: Sendable {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return .failure(.invalidResponse) }
         if Task.isCancelled { return .failure(.cancelled) }
-        let faithful = FaithfulTranslator.handles(input, into: target) ? faithful : nil
-        if await faithful?.isReady != true, await !backend.availability().isAvailable {
+        guard await backend.availability().isAvailable else {
             return .failure(Task.isCancelled ? .cancelled : .providerUnavailable)
         }
         if Task.isCancelled { return .failure(.cancelled) }
         let reply: String
         do {
-            if let faithful {
-                reply = try await faithful.translate(input)
-            } else {
-                reply = try await backend.respond(
-                    instructions: Self.instructions(for: target, polish: polish), prompt: Self.prompt(for: target, text: input))
-            }
+            reply = try await backend.respond(instructions: Self.instructions(for: target, polish: polish), prompt: Self.prompt(for: target, text: input))
         } catch {
             // Cancellation first: the remote provider reports a cancelled request as "unavailable".
             if Task.isCancelled { return .failure(.cancelled) }
