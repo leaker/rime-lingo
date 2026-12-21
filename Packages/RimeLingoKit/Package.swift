@@ -15,7 +15,8 @@ let package = Package(
         .library(name: "RimeLingoCore", targets: ["RimeLingoCore"]),
         .library(name: "RimeLingoPanel", targets: ["RimeLingoPanel"]),
         .library(name: "RimeLingoAI", targets: ["RimeLingoAI"]),
-        .executable(name: "rimelingo", targets: ["rimelingo"])
+        .executable(name: "rimelingo", targets: ["rimelingo"]),
+        .executable(name: "rimelingo-translate", targets: ["rimelingo-translate"])
     ],
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", from: "6.0.0"),
@@ -24,6 +25,9 @@ let package = Package(
     targets: [
         // librime 1.17 prebuilt, assembled by scripts/fetch-librime.sh.
         .binaryTarget(name: "CRime", path: "Frameworks/CRime.xcframework"),
+
+        // llama.cpp prebuilt, assembled by scripts/fetch-llama.sh. Only the helper process links it.
+        .binaryTarget(name: "llama", path: "Frameworks/llama.xcframework"),
 
         // Thin, typed Swift wrapper over the librime C API.
         .target(name: "RimeKit", dependencies: ["CRime"], swiftSettings: strictSwift),
@@ -50,6 +54,9 @@ let package = Package(
             ],
             swiftSettings: strictSwift
         ),
+
+        // The process that holds a local translation model (Contents/Helpers in the app).
+        .executableTarget(name: "rimelingo-translate", dependencies: ["RimeLingoCore", "llama"], swiftSettings: strictSwift),
 
         .testTarget(name: "RimeKitTests", dependencies: ["RimeKit"]),
         .testTarget(name: "RimeLingoCoreTests", dependencies: ["RimeLingoCore", "RimeKit"], exclude: ["Fixtures"]),

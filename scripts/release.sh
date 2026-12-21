@@ -212,7 +212,8 @@ check_dmg_tools
 # signed the way the updater will insist on.
 verify_app() {  # <RimeLingo.app>
   local app="$1" code details
-  for code in "$app" "$app/Contents/Applications/RimeLingo Settings.app" "$app/Contents/Helpers/rimelingo"; do
+  for code in "$app" "$app/Contents/Applications/RimeLingo Settings.app" "$app/Contents/Helpers/rimelingo" \
+              "$app/Contents/Helpers/rimelingo-translate" "$app/Contents/Frameworks/llama.framework"; do
     [[ -e "$code" ]] || die "missing from the bundle: ${code#"$app"/}"
     codesign --verify --deep --strict --test-requirement="=$REQUIREMENT" "$code" \
       || die "not signed with a Developer ID Application certificate of team $TEAM: $code"

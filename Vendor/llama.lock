@@ -1,0 +1,3 @@
+# llama.cpp prebuilt pin: the engine of the local translation models (Hy-MT3).
+LLAMA_BUILD=b13581
+7f83708eeac1fb783980cf12a1c2e8eb07bacd2adfed4b4c0dafc0f8e51fda14  llama-b13581-xcframework.zip
