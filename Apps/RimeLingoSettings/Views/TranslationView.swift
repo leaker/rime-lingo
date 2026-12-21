@@ -37,10 +37,14 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.polishTranslation }, set: { on in model.updateFeatures { $0.polishTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("翻译时同时润色")
-                        Text("译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。")
+                        // Hy-MT3 takes no instructions about style.
+                        Text(features.translationModel.isEmpty
+                            ? "译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。"
+                            : "Hy-MT3 只按原文翻译，这个开关对它不起作用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .disabled(!features.translationModel.isEmpty)
             } header: {
                 Text("实时翻译")
             }
@@ -84,32 +88,55 @@ struct TranslationView: View {
                 Text("关闭翻译时，还没上屏的原文会先写进应用，不会丢失。")
             }
 
-            Section {
-                // Shows what the input method reads, which is the features file.
-                Picker("提供方", selection: Binding(get: { features.aiProvider }, set: { id in
-                    storedProvider = id
-                    model.updateFeatures { $0.aiProvider = id }
-                })) {
-                    Text(onDeviceModelSupported ? "Apple 端侧模型（本机，推荐）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
-                    Text("OpenAI 兼容接口（自备 Key）").tag("openai")
-                }
-                if features.aiProvider == "openai" {
-                    Toggle(isOn: Binding(get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("允许把要翻译的文字发送到自备接口")
-                            Text("翻译时会把那段文字发送到 \(URL(string: features.aiBaseURL)?.host() ?? features.aiBaseURL)。未允许时无法用自备接口翻译。")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                Button("在「AI 助手」中配置接口与模型…") { selection = .ai }
-            } header: {
-                Text("翻译模型")
-            } footer: {
-                Text("实时翻译与 AI 动作共用同一个模型设置。")
-            }
+            modelSection(features)
+            if features.translationModel.isEmpty { providerSection(features) }
         }
         .formStyle(.cards)
+        .onAppear { TranslationModelLibrary.shared.refresh() }
+        .onChange(of: model.activationRevision) { TranslationModelLibrary.shared.refresh() }
+    }
+
+    // MARK: - Model
+
+    private func modelSection(_ features: RimeLingoFeatures) -> some View {
+        Section {
+            ModelChoiceRow(
+                title: "与 AI 助手相同", detail: "用「AI 助手」里的模型翻译：Apple 端侧模型，或你自备的接口。",
+                isSelected: features.translationModel.isEmpty
+            ) { model.updateFeatures { $0.translationModel = "" } } trailing: { EmptyView() }
+            ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
+        } header: {
+            Text("翻译模型")
+        } footer: {
+            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。下载完成后自动选用；关闭这个窗口会继续下载。用到时才载入内存，10 分钟没有翻译就释放。快捷菜单里的「翻译」也用这里选的模型。")
+        }
+    }
+
+    private func providerSection(_ features: RimeLingoFeatures) -> some View {
+        Section {
+            // Shows what the input method reads, which is the features file.
+            Picker("提供方", selection: Binding(get: { features.aiProvider }, set: { id in
+                storedProvider = id
+                model.updateFeatures { $0.aiProvider = id }
+            })) {
+                Text(onDeviceModelSupported ? "Apple 端侧模型（本机）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
+                Text("OpenAI 兼容接口（自备 Key）").tag("openai")
+            }
+            if features.aiProvider == "openai" {
+                Toggle(isOn: Binding(get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("允许把要翻译的文字发送到自备接口")
+                        Text("翻译时会把那段文字发送到 \(URL(string: features.aiBaseURL)?.host() ?? features.aiBaseURL)。未允许时无法用自备接口翻译。")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Button("在「AI 助手」中配置接口与模型…") { selection = .ai }
+        } header: {
+            Text("AI 助手的模型")
+        } footer: {
+            Text("翻译与 AI 动作共用这个设置。")
+        }
     }
 
     // MARK: - Rows
@@ -230,5 +257,142 @@ struct TranslationView: View {
         }
         refusals[action] = nil
         model.updateFeatures { $0[shortcut: action] = shortcut }
+    }
+}
+
+// MARK: - Model rows
+
+/// One way to translate, picked like a radio button.
+private struct ModelChoiceRow<Trailing: View>: View {
+    let title: String
+    var badge: String?
+    let detail: String
+    let isSelected: Bool
+    var isEnabled = true
+    let select: () -> Void
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button(action: select) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                        .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accentText) : AnyShapeStyle(.secondary))
+                        .opacity(isEnabled ? 1 : 0.4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(title)
+                            if let badge {
+                                Text(badge).font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Theme.success.opacity(0.15), in: Capsule()).foregroundStyle(Theme.success)
+                            }
+                        }
+                        Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ModelChoiceButtonStyle())
+            .disabled(!isEnabled)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            trailing
+        }
+    }
+}
+
+/// Keeps the text readable while a row cannot be picked yet: a model is read about before it is downloaded.
+private struct ModelChoiceButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+private struct LocalModelRow: View {
+    @Environment(SettingsModel.self) private var model
+    let translationModel: LocalTranslationModel
+    @State private var confirmsDeletion = false
+
+    private var library: TranslationModelLibrary { .shared }
+    private var isSelected: Bool { model.features.translationModel == translationModel.id }
+
+    var body: some View {
+        let state = library.state(of: translationModel)
+        VStack(alignment: .leading, spacing: 8) {
+            ModelChoiceRow(
+                title: translationModel.name,
+                badge: translationModel == .recommended() ? "推荐用于这台 Mac" : nil,
+                detail: detail, isSelected: isSelected, isEnabled: state == .ready, select: select
+            ) { action(state) }
+            if let download = library.downloads[translationModel.id] {
+                HStack(spacing: 12) {
+                    ProgressView(value: download.fraction).progressViewStyle(.linear).tint(Theme.accent)
+                    Text(status(of: download)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                }
+                .padding(.leading, 26)
+            } else if let failure = library.failures[translationModel.id] {
+                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            } else if isSelected, state != .ready {
+                // The file was removed: nothing else translates in its place.
+                Label("模型文件不在这台 Mac 上，现在无法翻译。请重新下载，或改选其他模型。", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            }
+        }
+        .confirmationDialog("删除 \(translationModel.name)？", isPresented: $confirmsDeletion) {
+            Button("删除", role: .destructive, action: delete)
+        } message: {
+            Text(isSelected ? "会腾出 \(size(translationModel.byteCount))，翻译改用「AI 助手」里的模型。" : "会腾出 \(size(translationModel.byteCount))，需要时可以重新下载。")
+        }
+    }
+
+    private var detail: String {
+        var parts = [translationModel.summary, size(translationModel.byteCount)]
+        parts.append(translationModel.fits() ? "建议内存 \(translationModel.recommendedMemory) GB 以上" : "至少需要 \(translationModel.minimumMemory) GB 内存，这台 Mac 不够")
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func action(_ state: LocalTranslationModelStore.State) -> some View {
+        Group {
+            if library.downloads[translationModel.id] != nil {
+                Button("停止") { library.stop(translationModel) }
+            } else {
+                switch state {
+                case .ready:
+                    Button("删除…") { confirmsDeletion = true }
+                case let .partial(bytes):
+                    HStack(spacing: 8) {
+                        Button("继续下载", action: download).help("已下载 \(size(bytes))")
+                        Button { library.delete(translationModel) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).help("删除已下载的部分").accessibilityLabel("删除已下载的部分")
+                    }
+                case .absent:
+                    Button("下载", action: download).disabled(!translationModel.fits())
+                }
+            }
+        }
+        .controlSize(.small).fixedSize()
+    }
+
+    private func status(of download: TranslationModelLibrary.Download) -> String {
+        if download.progress.phase == .checking { return "正在检查已下载的部分…" }
+        var text = "\(size(download.progress.completed)) / \(size(download.progress.total))"
+        if let seconds = download.secondsLeft {
+            text += seconds < 60 ? " · 剩余不到 1 分钟" : " · 剩余约 \(Int((seconds / 60).rounded(.up))) 分钟"
+        }
+        return text
+    }
+
+    private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    private func select() { model.updateFeatures { $0.translationModel = translationModel.id } }
+
+    private func download() { library.download(translationModel, ready: select) }
+
+    private func delete() {
+        // Another model translates only when this one is really gone.
+        if library.delete(translationModel), isSelected { model.updateFeatures { $0.translationModel = "" } }
     }
 }

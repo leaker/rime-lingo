@@ -1,0 +1,207 @@
+import Foundation
+@testable import RimeLingoAI
+@testable import RimeLingoCore
+import Testing
+
+struct HyMT3PromptTests {
+    /// The published requests, word for word.
+    @Test func usesTheChineseRequestFromAndIntoChinese() throws {
+        #expect(HyMT3Prompt.text(for: "明天见", into: .japanese, model: .medium)
+            == "将以下文本翻译为日语，注意只需要输出翻译后的结果，不要额外解释：\n\n明天见")
+        let traditional = try #require(TranslationTarget(code: "zh-Hant")), simplified = try #require(TranslationTarget(code: "zh-Hans"))
+        #expect(HyMT3Prompt.text(for: "See you", into: traditional, model: .medium).hasPrefix("将以下文本翻译为繁体中文，"))
+        // The official name of the language is 中文, not 简体中文.
+        #expect(HyMT3Prompt.text(for: "また明日", into: simplified, model: .medium).hasPrefix("将以下文本翻译为中文，"))
+    }
+
+    /// The published request with background information, where it was found to help.
+    @Test func explainsTypedChineseToTheLargestModelForJapanese() {
+        let request = HyMT3Prompt.text(for: "明天见", into: .japanese, model: .large)
+        #expect(request.hasPrefix("【背景信息】\n"))
+        #expect(request.hasSuffix("\n\n请结合背景信息将以下文本翻译为日语。\n\n【待翻译文本】\n明天见"))
+        #expect(HyMT3Prompt.text(for: "明天见", into: .english, model: .large) == HyMT3Prompt.text(for: "明天见", into: .english, model: .medium))
+        #expect(HyMT3Prompt.text(for: "See you", into: .japanese, model: .large) == HyMT3Prompt.text(for: "See you", into: .japanese, model: .medium))
+    }
+
+    @Test func usesTheEnglishRequestOtherwise() {
+        #expect(HyMT3Prompt.text(for: "また明日ね", into: .english, model: .medium)
+            == "Translate the following text into English. Note that you should only output the translated result without any additional explanation:\n\nまた明日ね")
+    }
+
+    @Test(arguments: [("把 PR 合进 main", true), ("PR 已经合了", true), ("用 SwiftUI 写 macOS app", true),
+        ("看 https://example.com/a/b/c", true), ("Please ship the 北京 package tomorrow", false), ("Ask 王伟 about it", false),
+        ("明日の会議", false), ("회의 會議", false), ("Hello", false), ("123", false)])
+    func recognisesChinese(text: String, expected: Bool) {
+        #expect(HyMT3Prompt.isChinese(text) == expected)
+    }
+}
+
+/// Talks to a script that keeps to the helper's protocol and does what the prompt says.
+final class LocalTranslationHelperTests: Sendable {
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("helper-\(UUID().uuidString)", isDirectory: true)
+    private var log: URL { directory.appendingPathComponent("log") }
+    private var script: URL { directory.appendingPathComponent("helper") }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try #"""
+        #!/bin/sh
+        echo "start $$" >> "$1"
+        echo '{"id":0,"text":""}'
+        while IFS= read -r line; do
+            id=${line#*\"id\":}; id=${id%%[,\}]*}
+            case "$line" in
+                *prompt*wait*|*wait*prompt*) ;;
+                *prompt*deaf*|*deaf*prompt*) kill -STOP $$ ;;
+                *prompt*die*|*die*prompt*) exit 1 ;;
+                *prompt*long*|*long*prompt*) echo "{\"id\":$id,\"failure\":\"promptTooLong\"}" ;;
+                *prompt*) echo "{\"id\":$id,\"text\":\"$$\"}" ;;
+                *) echo "cancel $id" >> "$1" ;;
+            esac
+        done
+        """#.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
+
+    private func reply(_ helper: LocalTranslationHelper, _ prompt: String, model: LocalTranslationModel = .small) async throws -> String {
+        try await helper.reply(to: prompt, model: model, file: log)
+    }
+
+    /// Waits, with a bound, until the script wrote the line.
+    private func logged(_ line: String, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0..<1000 {
+            if let text = try? String(contentsOf: log, encoding: .utf8), text.contains(line) { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        Issue.record("never logged: \(line)", sourceLocation: sourceLocation)
+    }
+
+    /// Waits, with a bound, until the process with this identifier is gone.
+    private func ended(_ process: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let identifier = try #require(pid_t(process))
+        for _ in 0..<1000 {
+            if kill(identifier, 0) != 0 { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        Issue.record("still running", sourceLocation: sourceLocation)
+    }
+
+    @Test func oneProcessAnswersEverything() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        await helper.warmUp(.small, file: log)
+        let warm = await helper.processIdentifier
+        async let first = reply(helper, "a"), second = reply(helper, "b")
+        #expect(try await [first, second] == [String(#require(warm)), String(#require(warm))])
+        await helper.stop()
+    }
+
+    @Test func aFailureIsNamed() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        await #expect(throws: TranslationFailure.sourceTooLong) { try await reply(helper, "long") }
+        await helper.stop()
+    }
+
+    @Test func aProcessThatDiesFailsItsRequestsAndIsReplaced() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        let before = try await reply(helper, "a")
+        await #expect(throws: TranslationFailure.requestFailed) { try await reply(helper, "die") }
+        #expect(try await reply(helper, "a") != before)
+        await helper.stop()
+    }
+
+    @Test func cancellationReturnsAtOnceAndIsPassedOn() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        let request = Task { try await reply(helper, "wait") }
+        await logged("start")
+        try await Task.sleep(for: .milliseconds(50))
+        request.cancel()
+        await #expect(throws: CancellationError.self) { try await request.value }
+        await logged("cancel 1")
+        #expect(try await !reply(helper, "a").isEmpty)
+        await helper.stop()
+    }
+
+    @Test func endsWhenIdleStoppedOrReplaced() async throws {
+        let helper = LocalTranslationHelper(executable: script, idleLimit: .milliseconds(50))
+        let first = try await reply(helper, "a")
+        try await ended(first)
+        #expect(await helper.processIdentifier == nil)
+
+        let patient = LocalTranslationHelper(executable: script)
+        let small = try await reply(patient, "a")
+        let medium = try await reply(patient, "a", model: .medium)
+        try await ended(small)
+        await patient.keepOnly(LocalTranslationModel.medium.id)
+        #expect(try await reply(patient, "a", model: .medium) == medium)
+        await patient.keepOnly("")
+        try await ended(medium)
+    }
+
+    /// A process that is stuck is ended, also when it does not read what it is told.
+    @Test func aStuckProcessIsGivenUp() async throws {
+        let helper = LocalTranslationHelper(executable: script, replyLimit: .milliseconds(300))
+        let silent = try await reply(helper, "a")
+        await #expect(throws: TranslationFailure.requestFailed) { try await reply(helper, "wait") }
+        try await ended(silent)
+
+        let deaf = try await reply(helper, "a")
+        #expect(deaf != silent)
+        let requests = Task { [self] in
+            await withTaskGroup(of: Bool.self) { group in
+                for _ in 0..<40 {
+                    group.addTask { (try? await self.reply(helper, "deaf" + String(repeating: "x", count: 8000))) == nil }
+                }
+                return await group.allSatisfy { $0 }
+            }
+        }
+        #expect(await requests.value)
+        try await ended(deaf)
+        #expect(try await !reply(helper, "a").isEmpty)
+        await helper.stop()
+    }
+
+    @Test func aMissingExecutableIsUnavailable() async {
+        let helper = LocalTranslationHelper(executable: directory.appendingPathComponent("nothing"))
+        await #expect(throws: TranslationFailure.providerUnavailable) { try await reply(helper, "a") }
+    }
+}
+
+struct LocalModelSelectionTests {
+    @Test func aSelectedModelHasToBeDownloaded() throws {
+        let store = LocalTranslationModelStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent("selection-\(UUID().uuidString)", isDirectory: true))
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        var features = RimeLingoFeatures()
+        for id in [LocalTranslationModel.small.id, "a-model-of-a-later-version"] {
+            features.translationModel = id
+            guard case .failure(.modelNotDownloaded) = LiveTranslator.resolve(features: features, models: store) else {
+                Issue.record("\(id) must not be replaced silently")
+                continue
+            }
+        }
+
+        // A sparse file of the right size stands for a downloaded one.
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        let file = store.file(of: .small)
+        #expect(FileManager.default.createFile(atPath: file.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(LocalTranslationModel.small.byteCount))
+        try handle.close()
+        features.translationModel = LocalTranslationModel.small.id
+        // Whatever the AI assistant uses.
+        features.aiProvider = "openai"
+        let backend = try LiveTranslator.resolve(features: features, models: store).get().backend as? LocalTranslationBackend
+        #expect(backend?.model == .small)
+        #expect(backend?.file == file)
+    }
+
+    @Test func theSelectionIsStored() throws {
+        var features = RimeLingoFeatures()
+        #expect(features.translationModel.isEmpty)
+        features.translationModel = LocalTranslationModel.medium.id
+        #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)) == features)
+        #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: Data(#"{"translationModel":3}"#.utf8)).translationModel.isEmpty)
+    }
+}

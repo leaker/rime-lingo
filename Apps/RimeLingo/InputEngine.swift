@@ -41,6 +41,7 @@ final class InputEngine {
     /// field that gets the keyboard starts its own session for it, and a restart of the
     /// input method turns it off.
     var liveTarget: TranslationTarget?
+    private var translationModelUpdate: Task<Void, Never>?
     /// The notice of a mode change on screen now (see "Translation hint").
     private(set) var translationHint: TranslationHint?
     private var translationHintTask: Task<Void, Never>?
@@ -212,6 +213,7 @@ final class InputEngine {
 
     private func reloadFeatures() {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
+        let translationModel = features.translationModel
         features = RimeLingoFeatures.load(paths)
         translationBindings = TranslationShortcutBindings(features: features)
         if features.traditional != wasTraditional { eligibleController?.applyScriptOption() }
@@ -229,6 +231,21 @@ final class InputEngine {
         if !sustained {
             activeController?.exitLive(client: nil, announce: false)
             liveTarget = nil
+        }
+        // The model that was given up leaves the memory; the new one is loaded when it is
+        // about to be used.
+        if features.translationModel != translationModel {
+            updateTranslationModel(isNeeded: liveTarget != nil)
+        }
+    }
+
+    /// Ends the process of a model that is not selected any more, and loads the selected one
+    /// when it is about to be used. One after the other: a late call for the previous model
+    /// would end the new one.
+    func updateTranslationModel(isNeeded: Bool) {
+        translationModelUpdate = Task { [features, previous = translationModelUpdate] in
+            await previous?.value
+            await isNeeded ? LiveTranslator.prepare(features: features) : LiveTranslator.release(features: features)
         }
     }
 

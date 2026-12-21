@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// A backend that never touches a model or the network.
-private final class FakeBackend: TranslationBackend, @unchecked Sendable {
+private final class FakeBackend: InstructedTranslationBackend, @unchecked Sendable {
     enum Behavior {
         case reply(String)
         case fail(any Error)
@@ -358,7 +358,7 @@ struct LiveTranslatorTests {
 }
 
 /// Cancels the calling task right before the inner backend throws.
-private struct CancellingBackend: TranslationBackend {
+private struct CancellingBackend: InstructedTranslationBackend {
     let inner: FakeBackend
     func availability() async -> AIAvailability { .available }
     func respond(instructions: String, prompt: String) async throws -> String {

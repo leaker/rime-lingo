@@ -114,8 +114,11 @@ extension RimeLingoInputController {
             return engine.showStatus("文字太长（上限 \(TextPolisher.maxLength) 字）")
         }
 
-        let provider: any AIProvider
-        if features.aiProvider == "openai" {
+        // Nil: the translation model on this Mac translates.
+        let provider: (any AIProvider)?
+        if action == .translate, !features.translationModel.isEmpty {
+            provider = nil
+        } else if features.aiProvider == "openai" {
             guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL) else {
                 return engine.showStatus("未允许把文字发送到自备接口：设置 › AI 助手")
             }
@@ -131,12 +134,16 @@ extension RimeLingoInputController {
         engine.panel.show(working, at: cursorRect(client: client), transition: .push)
         var request = PolishSession(target: target, title: action.title)
         request.task = Task { @MainActor [weak self] in
-            if case let .unavailable(reason) = await provider.availability() {
+            if case let .unavailable(reason) = await provider?.availability() {
                 self?.cancelPolish(message: reason)
                 return
             }
             do {
-                let variants = try await TextActionRunner(provider: provider).run(action, on: text)
+                let variants = if let provider {
+                    try await TextActionRunner(provider: provider).run(action, on: text)
+                } else {
+                    try await LiveTranslator.menuTranslation(of: text, features: features)
+                }
                 guard !Task.isCancelled, let self, self.polish?.target == target else { return }
                 // The context is judged again now: a result that arrives in a secure
                 // context is dropped with its request.
@@ -146,7 +153,7 @@ extension RimeLingoInputController {
                 self.showPolish(client: client, transition: .push)
             } catch {
                 guard !Task.isCancelled else { return }
-                let message = (error as? AIError)?.description ?? "\(action.title)失败"
+                let message = (error as? AIError)?.description ?? (error as? TranslationFailure)?.message ?? "\(action.title)失败"
                 self?.cancelPolish(message: message.count > 60 ? String(message.prefix(60)) + "…" : message)
             }
         }

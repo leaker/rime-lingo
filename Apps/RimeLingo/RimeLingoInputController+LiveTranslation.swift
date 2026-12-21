@@ -77,6 +77,8 @@ extension RimeLingoInputController {
         })
         coordinator.onChange = { [weak self] _ in self?.refreshLivePreview() }
         live = coordinator
+        // A local model is loaded while the first words are typed.
+        liveEngine.updateTranslationModel(isNeeded: true)
         DebugLog.write("live start target=\(target.code)")
         coordinator.start(target: target)
         // A draft already pending is the first source.

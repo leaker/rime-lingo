@@ -73,12 +73,15 @@ extension RimeLingoSettingsApp {
 }
 
 /// Reopens the settings window when the Dock icon is clicked with no window open,
-/// and quits when the last window closes (it is a single-window utility).
+/// and quits when the last window closes (it is a single-window utility), or when the
+/// downloads of translation models going on then are done.
 final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { sender.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil) }
         return true
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !TranslationModelLibrary.shared.isDownloading
+    }
 }

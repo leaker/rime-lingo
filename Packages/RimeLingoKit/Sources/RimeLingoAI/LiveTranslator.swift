@@ -16,10 +16,18 @@ public struct LiveTranslator: Sendable {
         self.polish = polish
     }
 
-    /// Picks the provider from the features. There is no fallback and no silent switch:
-    /// the remote provider needs the consent flag and a usable address, anything else is on-device.
-    public static func resolve(features: RimeLingoFeatures) -> Result<LiveTranslator, TranslationFailure> {
+    /// Picks the model from the features. There is no fallback and no silent switch: a local
+    /// translation model has to be downloaded, the remote provider needs the consent flag and
+    /// a usable address, anything else is on-device.
+    public static func resolve(
+        features: RimeLingoFeatures, models: LocalTranslationModelStore = .init()
+    ) -> Result<LiveTranslator, TranslationFailure> {
         let polish = features.polishTranslation
+        if !features.translationModel.isEmpty {
+            guard let model = LocalTranslationModel.model(id: features.translationModel), models.state(of: model) == .ready
+            else { return .failure(.modelNotDownloaded) }
+            return .success(LiveTranslator(backend: LocalTranslationBackend(model: model, file: models.file(of: model)), polish: polish))
+        }
         guard features.aiProvider == "openai" else { return .success(LiveTranslator(backend: OnDeviceTranslationBackend(), polish: polish)) }
         guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
@@ -42,7 +50,7 @@ public struct LiveTranslator: Sendable {
         if Task.isCancelled { return .failure(.cancelled) }
         let reply: String
         do {
-            reply = try await backend.respond(instructions: Self.instructions(for: target, polish: polish), prompt: Self.prompt(for: target, text: input))
+            reply = try await backend.translate(input, into: target, polish: polish)
         } catch {
             // Cancellation first: the remote provider reports a cancelled request as "unavailable".
             if Task.isCancelled { return .failure(.cancelled) }
@@ -62,6 +70,29 @@ public struct LiveTranslator: Sendable {
         case let .success(translator): await translator.translate(request.source, into: request.tag.target)
         case let .failure(failure): .failure(failure)
         }
+    }
+
+    /// 翻译 in the quick menu, which names no language: Chinese becomes English, anything
+    /// else Simplified Chinese.
+    public static func menuTranslation(of text: String, features: RimeLingoFeatures) async throws -> [TextPolisher.Variant] {
+        let code = HyMT3Prompt.isChinese(text) ? "en" : "zh-Hans"
+        guard let target = TranslationTarget(code: code) else { return [] }
+        let translation = try await resolve(features: features).get().translate(text, into: target).get()
+        return [.init(label: "译文", text: translation)]
+    }
+
+    /// Loads the local model the features ask for, so that the first translation does not
+    /// wait for it, and ends the process that holds another one.
+    public static func prepare(features: RimeLingoFeatures) async {
+        await LocalTranslationHelper.shared.keepOnly(features.translationModel)
+        guard case let .success(translator) = resolve(features: features), let local = translator.backend as? LocalTranslationBackend
+        else { return }
+        await local.helper.warmUp(local.model, file: local.file)
+    }
+
+    /// Ends the process of a local model the features no longer ask for.
+    public static func release(features: RimeLingoFeatures) async {
+        await LocalTranslationHelper.shared.keepOnly(features.translationModel)
     }
 
     /// The system instructions for one request. Both modes keep the register of the source
@@ -190,6 +221,7 @@ public struct LiveTranslator: Sendable {
 
     static func failure(for error: any Error) -> TranslationFailure {
         if error is CancellationError { return .cancelled }
+        if let failure = error as? TranslationFailure { return failure }
         if let error = error as? URLError, error.code == .cancelled { return .cancelled }
         switch error as? AIError {
         case .missingAPIKey: return .providerUnavailable

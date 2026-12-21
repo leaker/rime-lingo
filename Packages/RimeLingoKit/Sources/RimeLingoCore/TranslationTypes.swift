@@ -100,6 +100,8 @@ public struct TranslationTarget: Sendable, Hashable, Codable, CaseIterable {
 public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     /// The model or the API key is not available.
     case providerUnavailable
+    /// The selected local model is not on this Mac.
+    case modelNotDownloaded
     /// The remote provider is selected but sending text to it was not allowed, or its address is invalid.
     case remoteNotAuthorised
     /// The network, the server or the model failed while handling the request.
@@ -114,6 +116,7 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     public var message: String {
         switch self {
         case .providerUnavailable: "模型不可用"
+        case .modelNotDownloaded: "翻译模型还没有下载"
         case .remoteNotAuthorised: "未允许发送到自备接口"
         case .requestFailed: "请求失败"
         case .invalidResponse: "译文无效"
