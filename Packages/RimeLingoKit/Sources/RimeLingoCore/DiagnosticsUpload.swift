@@ -3,7 +3,7 @@ public import Foundation
 /// Sends a diagnostic zip (`Diagnostics.export`) to the developer, only when the user asks
 /// for it, and returns the code under which it is found there.
 public struct DiagnosticsUpload: Sendable {
-    public static let endpoint = URL(string: "https://rimelingo.keworks.dev/api/diagnostics")!
+    public static let endpoint = URL(string: "https://rimelingo.top/api/diagnostics")!
     /// The server refuses more than this.
     public static let maximumBytes = 10 * 1024 * 1024
 
