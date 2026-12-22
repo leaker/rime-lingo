@@ -279,6 +279,8 @@ final class InputEngine {
                 DebugLog.write("translation model \(status.phase.rawValue)")
                 translationModelStatus = status
                 postTranslationModelStatus()
+                // Loaded: the hint names the keys now, for its full time.
+                if let translationHint, liveTarget != nil { showTranslationHint(translationHint) }
                 if let snapshot = selection.session?.snapshot { renderSelectionPreview(snapshot) }
                 activeController?.translationModelStatusChanged()
             }
@@ -308,7 +310,25 @@ final class InputEngine {
 
     /// What a preview says while it waits: loading takes several seconds, so it is named.
     func waitingMessage(_ message: String, for snapshot: LiveTranslationSnapshot) -> String {
-        snapshot.status == .updating && translationModelStatus.phase == .loading ? "正在载入翻译模型…" : message
+        waitsForTranslationModel(snapshot) ? TranslationModelNotice.loading : message
+    }
+
+    /// What a preview says below that: how to be spared the wait. Nil when it does not wait
+    /// for the model, or nothing can be changed about it.
+    func loadingTip(for snapshot: LiveTranslationSnapshot) -> String? {
+        waitsForTranslationModel(snapshot) ? TranslationModelNotice.tip(for: features) : nil
+    }
+
+    private func waitsForTranslationModel(_ snapshot: LiveTranslationSnapshot) -> Bool {
+        snapshot.status == .updating && translationModelStatus.phase == .loading
+    }
+
+    /// The mode was turned on, and nothing can be translated before the model is loaded.
+    private var isHintForLoading: Bool { liveTarget != nil && translationModelStatus.phase == .loading }
+
+    /// The hint as it is shown right now.
+    var visibleTranslationHint: TranslationHint? {
+        isHintForLoading ? translationHint?.whileLoading(tip: TranslationModelNotice.tip(for: features)) : translationHint
     }
 
     // MARK: - Subscribed vocabularies
@@ -858,8 +878,9 @@ final class InputEngine {
         translationHint = hint
         translationHintTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: hint.duration)
-            guard !Task.isCancelled else { return }
-            self?.dismissTranslationHint()
+            // Loading takes longer: the hint is shown again when it is over.
+            guard !Task.isCancelled, let self, !isHintForLoading else { return }
+            dismissTranslationHint()
         }
         controller.refreshLivePreview()
     }

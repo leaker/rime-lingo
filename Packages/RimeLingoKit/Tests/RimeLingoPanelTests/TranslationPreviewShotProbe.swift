@@ -62,6 +62,7 @@ import Testing
         let english = ready("英语", "I'll send the meeting notes tonight. Let's go over the launch plan tomorrow morning.")
         let japanese = ready("日语", "今夜、会議メモを送ります。明日の朝、リリース計画を一緒に確認しましょう。")
         let started = bindings.liveStartedHint(for: TranslationTarget(code: "en")!)
+        let loading = started.whileLoading(tip: TranslationModelNotice.tip(for: RimeLingoFeatures()))
         let selection = ready("英语", "Thanks for the quick reply. The new version is ready, please take a look when you have time.")
 
         let shots: [(String, TranslationPreviewState)] = [
@@ -73,6 +74,11 @@ import Testing
                 message: bindings.liveMessage(japanese), trailing: bindings.liveTrailingHint(japanese))),
             ("translation-started", TranslationPreviewState(
                 targetLabel: started.targetLabel, status: .notice, message: started.title, footnote: started.keys)),
+            ("translation-loading", TranslationPreviewState(
+                targetLabel: loading.targetLabel, status: .notice, message: loading.title, footnote: loading.keys)),
+            ("translation-loading-selection", TranslationPreviewState(
+                targetLabel: selection.targetLabel, status: .updating, message: loading.title, footnote: loading.keys,
+                trailing: bindings.selectionFootnote(canReplace: false, canRetry: false), kind: .selection)),
             ("translation-selection", TranslationPreviewState(
                 targetLabel: selection.targetLabel, status: .ready, text: selection.text,
                 footnote: bindings.selectionFootnote(canReplace: true, canRetry: false), kind: .selection))

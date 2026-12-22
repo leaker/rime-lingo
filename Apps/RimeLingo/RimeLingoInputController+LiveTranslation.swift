@@ -183,15 +183,16 @@ extension RimeLingoInputController {
         let snapshot = live?.session?.snapshot
         let state: TranslationPreviewState
         switch TranslationPreviewContent.decide(
-            sessionShowsPanel: snapshot?.showsPanel == true, hint: engine.translationHint) {
+            sessionShowsPanel: snapshot?.showsPanel == true, hint: engine.visibleTranslationHint) {
         case .hidden:
             return panel.hide()
         case let .hint(hint):
             state = TranslationPreviewState(
                 targetLabel: hint.targetLabel, status: .notice, text: "", isStale: false,
                 message: hint.title, footnote: hint.keys)
-        case let .translation(footnote):
+        case let .translation(keys):
             guard let snapshot else { return panel.hide() }
+            let tip = engine.loadingTip(for: snapshot)
             let status: TranslationPreviewState.Status = switch snapshot.status {
             case .waiting: .waiting
             case .updating: .updating
@@ -202,9 +203,9 @@ extension RimeLingoInputController {
             DebugLog.write("live render status=\(status) length=\(snapshot.text.count) stale=\(snapshot.isStale)")
             state = TranslationPreviewState(
                 targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
-                message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot), for: snapshot), footnote: footnote,
+                message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot), for: snapshot), footnote: tip ?? keys,
                 // The one-time footnote already names the keys.
-                trailing: footnote.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "")
+                trailing: tip != nil || keys.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "")
         }
         // While visible the panel stays where the last key put it (see `repositionLivePreview`);
         // the client is asked for the cursor only when the panel appears.

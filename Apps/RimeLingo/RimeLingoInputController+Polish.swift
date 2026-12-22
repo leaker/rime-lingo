@@ -162,9 +162,10 @@ extension RimeLingoInputController {
     private func showPolishProgress(_ request: PolishSession, client: (any IMKTextInput)?, transition: CandidatePanel.Transition) {
         let engine = InputEngine.shared
         let isLoading = request.usesTranslationModel && engine.translationModelStatus.phase == .loading
-        var working = PanelState(status: isLoading ? "正在载入翻译模型" : "正在\(request.title)")
+        var working = PanelState(status: isLoading ? TranslationModelNotice.loading : "正在\(request.title)")
         working.busy = true
-        working.statusHint = "Esc 取消"
+        let tip = isLoading ? TranslationModelNotice.tip(for: engine.features) : nil
+        working.statusHint = ["Esc 取消", tip].compactMap(\.self).joined(separator: "   ")
         engine.panel.show(working, at: cursorRect(client: client), transition: transition)
     }
 
