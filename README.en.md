@@ -40,7 +40,7 @@ More screenshots are in the [screenshots](screenshots/) folder. The app's interf
 
 - macOS 15 or later
 - A Mac with Apple silicon
-- Translation uses the Apple on-device model by default, which needs Apple Intelligence turned on. You can download a Hy-MT3 translation model instead (see "Translation models"), or use your own online translation service (see "Configuration").
+- We suggest downloading a Hy-MT3 translation model (see "Translation models"). Without one, translation uses what macOS has built in, the Apple on-device model, which needs Apple Intelligence turned on. You can also use your own online translation service (see "Configuration").
 
 ## Installation
 
@@ -108,11 +108,11 @@ The 翻译 (Translation) page in Settings offers Hy-MT3, Tencent's open translat
 
 | Model | Download | Recommended memory | Notes |
 | --- | --- | --- | --- |
-| Hy-MT3 30B | 19.5 GB | 48 GB or more | Most accurate, faster than 7B |
-| Hy-MT3 7B | 5.15 GB | 16 GB or more | A balance of accuracy and size |
+| Hy-MT3 30B | 17.8 GB | 36 GB or more, at least 32 GB | Most accurate, faster than 7B |
+| Hy-MT3 7B | 4.36 GB | 16 GB or more | A balance of accuracy and size |
 | Hy-MT3 1.8B | 1.91 GB | 8 GB or more | Smallest and fastest, clearly less accurate |
 
-Settings marks the one that suits your Mac. A download can be stopped and continued later, and the model is put to use as soon as it is complete. It is loaded into memory when it is needed and released after 10 minutes without a translation. Once chosen, it translates as you type, translates selected text and serves 翻译 (Translate) in the quick menu; to go back, choose 与 AI 助手相同 (Same as the AI assistant) in the same place. Models you no longer use can be deleted there.
+Settings recommends the most accurate one that your Mac has the memory for; the choice is yours. A download can be stopped and continued later, and the model is put to use as soon as it is complete. It is loaded into memory when it is needed and released after 10 minutes without a translation. Once chosen, it translates as you type, translates selected text and serves 翻译 (Translate) in the quick menu; to go back, choose macOS 内置翻译 (macOS built-in translation) in the same place, or 自备接口 (your own endpoint). Models you no longer use can be deleted there.
 
 Hy-MT3 only translates the text as written: 翻译时同时润色 (Polish while translating) has no effect on it.
 
@@ -132,7 +132,7 @@ Click the input method icon in the menu bar and choose "灵译输入法设置…
 
 | Section | What it does |
 | --- | --- |
-| 翻译 (Translation) | Turn live translation on or off; turn 翻译时同时润色 (Polish while translating) on or off (on by default; off gives a literal translation); add, remove and reorder target languages; give each language a shortcut; change the "insert translation" shortcut; download and choose the translation model |
+| 翻译 (Translation) | Turn live translation on or off; turn 翻译时同时润色 (Polish while translating) on or off (on by default; off gives a literal translation); add, remove and reorder target languages; give each language a shortcut; change the "insert translation" shortcut; download a translation model; choose between Hy-MT3, macOS built-in translation and your own endpoint |
 | AI 助手 (AI assistant) | Configure the translation service: the on-device model, or any online service with an OpenAI-compatible API (enter its address and key, then allow text to be sent to it) |
 | 输入方案 (Schemas) | Full pinyin, double pinyin and other schemas |
 | 输入习惯, 中英切换, 模糊音与拼写 | Number of candidates, switching keys, fuzzy pinyin |
@@ -189,4 +189,4 @@ See [LICENSE](LICENSE).
 
 ## Acknowledgements
 
-RimeLingo is based on [AIME](https://github.com/zoolapp/aime) (© 2026 ZOOL LLC, MIT License); the settings app and most of the input method's basic features come from that project. The input engine is [RIME](https://rime.im). The translation model you can download is Tencent's [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-7B), run by [llama.cpp](https://github.com/ggml-org/llama.cpp). Thanks to the authors and contributors of all of them.
+RimeLingo is based on [AIME](https://github.com/zoolapp/aime) (© 2026 ZOOL LLC, MIT License); the settings app and most of the input method's basic features come from that project. The input engine is [RIME](https://rime.im). The translation model you can download is Tencent's [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-7B), run by [MLX](https://github.com/ml-explore/mlx-swift) from files converted by [Xylolabs](https://huggingface.co/Xylolabs). Thanks to the authors and contributors of all of them.
