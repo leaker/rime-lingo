@@ -15,6 +15,8 @@ final class RimeLingoInputController: IMKInputController {
     private var lastModifiers: NSEvent.ModifierFlags = []
     /// Unmasked flags of the last modifier event: device bits tell ⌥ left from right.
     private var lastDeviceFlags: UInt = 0
+    /// Which side of ⌃ / ⌥ / ⌘ is down, for applications whose events do not say.
+    private(set) var modifierSides = ModifierSides()
     private var appOptions = InputEngine.AppOptions()
     private var bundleID: String?
     private var hasMarkedText = false
@@ -296,6 +298,7 @@ final class RimeLingoInputController: IMKInputController {
     /// activation, or at the first eligible key when the activation was in a secure context.
     private func finishActivation() {
         engine.refreshTheme()
+        modifierSides = ModifierSides()
         appOptions = engine.appOptions(for: bundleID)
         // Nothing here may call back into the client: it is blocked until activateServer
         // returns. A reused session may be stale if another window of the same app
@@ -356,6 +359,7 @@ final class RimeLingoInputController: IMKInputController {
             this.detachSelectionPreview()
             if this.ownsPanel { this.engine.panel.hide() }
             this.engine.usage.flush()
+            this.modifierSides = ModifierSides()
             if this.engine.activeController === this { this.engine.activeController = nil }
         }
         super.deactivateServer(sender)
@@ -441,7 +445,7 @@ final class RimeLingoInputController: IMKInputController {
             // against stale flags once the context is eligible again.
             if event.type == .flagsChanged {
                 lastModifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                lastDeviceFlags = event.modifierFlags.rawValue
+                lastDeviceFlags = modifierSides.modifiersChanged(event.modifierFlags.rawValue, keyCode: event.keyCode)
             }
             if event.type == .keyDown { engine.notePausedKey(context, client: client?.bundleIdentifier()) }
             if event.type == .keyDown, secureHint.shouldShow(for: context) { engine.showSecureInputHint(for: context) }
@@ -673,12 +677,13 @@ final class RimeLingoInputController: IMKInputController {
             // Two views of the same event: the raw value keeps device-dependent bits
             // (left vs right ⌥/⌃/⌘) for the menu-hold state machine; librime only
             // understands the device-independent mask, which merges the sides.
-            let deviceFlags = event.modifierFlags.rawValue
+            // An event without them (Zed) gets the side from its key code.
+            let deviceFlags = modifierSides.modifiersChanged(event.modifierFlags.rawValue, keyCode: event.keyCode)
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             // Modifier transitions only (never character keys): safe to log for diagnosis.
             engine.logger.debug("flagsChanged keyCode=\(event.keyCode, privacy: .public) flags=\(flags.rawValue, privacy: .public) last=\(self.lastModifiers.rawValue, privacy: .public)")
             defer { lastModifiers = flags; lastDeviceFlags = deviceFlags }
-            DebugLog.write("flagsChanged keyCode=\(event.keyCode) flags=\(flags.rawValue) last=\(lastModifiers.rawValue) ascii=\(session.option("ascii_mode"))")
+            DebugLog.write("flagsChanged keyCode=\(event.keyCode) flags=\(flags.rawValue) last=\(lastModifiers.rawValue) sided=\(deviceFlags == event.modifierFlags.rawValue) ascii=\(session.option("ascii_mode"))")
             // Mac Catalyst apps (Messages) deliver every modifier event twice. A repeat
             // has the same flags as the last one and would read as "released", toggling
             // Chinese/English the moment Shift goes down.

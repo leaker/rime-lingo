@@ -166,12 +166,52 @@ public struct ModifierHold: Sendable, Equatable {
     public func withoutHoldKey(_ flags: UInt) -> UInt {
         guard isFired, let target else { return flags }
         var cleared = flags & ~target
-        // A sided key's generic bit may still be earned by the opposite side staying
-        // down: keep it, or ⌥+digit on that side would read as a plain menu key.
-        if key.sideMask != nil, let flag = key.cocoaFlag,
-           flags & flag != 0, cleared & flag == 0 {
-            cleared |= flag
+        // The generic bit of a sided key may still be earned by the opposite side being
+        // down: keep it then, or ⌥+digit on that side would read as a plain menu key.
+        if let side = key.sideMask, let flag = key.cocoaFlag, flags & key.deviceMask & ~side != 0 {
+            cleared |= flags & flag
         }
         return cleared
+    }
+}
+
+/// Fills in which side of ⌃, ⌥ or ⌘ is down when the modifier events do not say.
+///
+/// Some events reach the input method with the device-independent flag only, without the
+/// left/right bits a sided hold needs. The key code of a modifier event names the side,
+/// so the sides are kept from one event to the next. Bits an event does carry win.
+public struct ModifierSides: Sendable, Equatable {
+    private static let groups: [(flag: UInt, sides: [UInt16: UInt])] = [
+        (1 << 18, [59: 1 << 0, 62: 1 << 13]),
+        (1 << 19, [58: 1 << 5, 61: 1 << 6]),
+        (1 << 20, [55: 1 << 3, 54: 1 << 4])
+    ]
+    private var known: UInt = 0
+
+    public init() {}
+
+    /// The flags of a modifier event with the side bits added where they are missing.
+    /// Releasing one of two held sides cannot be told from a repeated event there; both
+    /// then count as down until the last one is up, which never reads as a plain hold.
+    public mutating func modifiersChanged(_ flags: UInt, keyCode: UInt16) -> UInt {
+        for group in Self.groups {
+            let mask = group.sides.values.reduce(0, |)
+            if flags & group.flag == 0 {
+                known &= ~mask
+            } else if flags & mask != 0 {
+                known = known & ~mask | flags & mask
+            } else if let side = group.sides[keyCode] {
+                known |= side
+            }
+        }
+        return completing(flags)
+    }
+
+    /// The flags of a key press, completed from the modifier events before it.
+    public func completing(_ flags: UInt) -> UInt {
+        Self.groups.reduce(flags) { result, group in
+            let mask = group.sides.values.reduce(0, |)
+            return flags & group.flag != 0 && flags & mask == 0 ? result | known & mask : result
+        }
     }
 }

@@ -171,7 +171,7 @@ extension RimeLingoInputController {
         guard quickMenu != nil else { return false }
         // The key that opened the menu may still be held: digits then count as plain digits,
         // so "hold, press 2" works without letting go.
-        let flags = NSEvent.ModifierFlags(rawValue: menuHold.withoutHoldKey(event.modifierFlags.rawValue))
+        let flags = NSEvent.ModifierFlags(rawValue: menuHold.withoutHoldKey(modifierSides.completing(event.modifierFlags.rawValue)))
         let plain = flags.isDisjoint(with: [.command, .option, .control])
         let key: QuickMenu.Key
         switch event.keyCode {

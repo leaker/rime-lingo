@@ -203,6 +203,50 @@ struct ModifierHoldTests {
         #expect(hold.withoutHoldKey(rOption) & option == option)
         // Nothing held: everything stripped.
         #expect(hold.withoutHoldKey(0) == 0)
+        // Only the held side is down: "hold, press 2" is a plain 2 for the menu.
+        #expect(hold.withoutHoldKey(lOption) == 0)
+        #expect(hold.withoutHoldKey(option) == 0)
+    }
+
+    @Test func sidesComeFromTheKeyCodeWhenTheFlagsLackThem() {
+        var sides = ModifierSides()
+        var hold = ModifierHold(key: .optionRight)
+        // Zed: right ⌥ (key code 61) with the device-independent flag only.
+        var flags = sides.modifiersChanged(option, keyCode: 61)
+        #expect(flags == rOption)
+        let token = hold.modifiersChanged(flags)
+        #expect(token != nil)
+        let fired = hold.fire(token: token ?? -1)
+        #expect(fired)
+        // A digit pressed meanwhile is completed the same way.
+        #expect(hold.withoutHoldKey(sides.completing(option)) == 0)
+        let released = hold.consumeRelease(sides.modifiersChanged(0, keyCode: 61))
+        #expect(released)
+
+        flags = sides.modifiersChanged(option, keyCode: 58)
+        #expect(flags == lOption)                               // and the left one does not arm
+        let other = hold.modifiersChanged(flags)
+        #expect(other == nil)
+    }
+
+    @Test func sidesKeepWhatTheEventSaysAndSurviveRepeats() {
+        var sides = ModifierSides()
+        // Bits the event carries win over the key code and over what was known.
+        #expect(sides.modifiersChanged(rOption, keyCode: 58) == rOption)
+        #expect(sides.modifiersChanged(lOption, keyCode: 61) == lOption)
+        #expect(sides.modifiersChanged(0, keyCode: 58) == 0)
+        // A repeated event (Catalyst) is not a release.
+        #expect(sides.modifiersChanged(option, keyCode: 61) == rOption)
+        #expect(sides.modifiersChanged(option, keyCode: 61) == rOption)
+        // The other side joins: two keys. Other modifiers leave the sides alone.
+        #expect(sides.modifiersChanged(option, keyCode: 58) == lOption | rOption)
+        #expect(sides.modifiersChanged(option | shift, keyCode: 56) == lOption | rOption | shift)
+        #expect(sides.modifiersChanged(shift, keyCode: 58) == shift)
+        #expect(sides.modifiersChanged(option | shift, keyCode: 56) == option | shift)
+        // ⌃ and ⌘ too, each on its own.
+        #expect(sides.modifiersChanged(1 << 18, keyCode: 62) == rControl)
+        #expect(sides.modifiersChanged(1 << 18 | command, keyCode: 55) == rControl | command | 1 << 3)
+        #expect(sides.modifiersChanged(command, keyCode: 62) == command | 1 << 3)
     }
 
     @Test func sidedKeysKeepDistinctRawValues() {
