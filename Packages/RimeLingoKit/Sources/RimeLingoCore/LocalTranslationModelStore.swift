@@ -223,7 +223,12 @@ private struct ModelLock {
         }
     }
 
-    func release() { close(descriptor) }
+    /// Unlocked before closing: a process being started at this moment holds a copy of the
+    /// descriptor until it runs, and the lock would last as long as that copy.
+    func release() {
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
+    }
 }
 
 /// The file a download is written to, with the hash of its content so far.
