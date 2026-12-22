@@ -624,7 +624,10 @@ final class UpdateStubProtocol: URLProtocol, @unchecked Sendable {
         if let location = Self.redirects[url.absoluteString], let target = URL(string: location) {
             let redirect = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": location])!
             // The session asks its delegate; when that refuses, the 302 itself is the answer.
+            // When it follows, nothing more may come from here: the delegate answers later,
+            // and the 302 could overtake the new request.
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+            guard !RedirectPolicy.allows(redirectTo: target) else { return }
             client?.urlProtocol(self, didReceive: redirect, cacheStoragePolicy: .notAllowed)
             client?.urlProtocolDidFinishLoading(self)
             return
