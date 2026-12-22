@@ -17,6 +17,11 @@ enum HyMT3Prompt {
         return "将以下文本翻译为\(language)，注意只需要输出翻译后的结果，不要额外解释：\n\n\(source)"
     }
 
+    /// A request like the ones to come, to be answered ahead of them.
+    static func warmUp(for target: TranslationTarget, model: LocalTranslationModel) -> String {
+        text(for: isChinese(target) ? "The meeting has moved to three this afternoon." : "会议改到今天下午三点了。", into: target, model: model)
+    }
+
     /// Background information for the published request that takes some. In blind comparisons on
     /// two corpora it made the largest model's Japanese clearly better (who does what is often
     /// left out in Chinese, and Japanese shows it); it did nothing for English and Korean, and

@@ -28,6 +28,14 @@ struct HyMT3PromptTests {
             == "Translate the following text into English. Note that you should only output the translated result without any additional explanation:\n\nまた明日ね")
     }
 
+    /// It has to begin like the requests that follow it, or it prepares nothing for them.
+    @Test(arguments: LocalTranslationModel.all, [TranslationTarget.english, .japanese])
+    func warmsUpWithTheSameRequest(model: LocalTranslationModel, target: TranslationTarget) {
+        let warmUp = HyMT3Prompt.warmUp(for: target, model: model), request = HyMT3Prompt.text(for: "明天见", into: target, model: model)
+        #expect(warmUp.commonPrefix(with: request).count >= request.count - "明天见".count)
+        #expect(HyMT3Prompt.warmUp(for: TranslationTarget(code: "zh-Hans")!, model: model).contains("meeting"))
+    }
+
     @Test(arguments: [("把 PR 合进 main", true), ("PR 已经合了", true), ("用 SwiftUI 写 macOS app", true),
         ("看 https://example.com/a/b/c", true), ("Please ship the 北京 package tomorrow", false), ("Ask 王伟 about it", false),
         ("明日の会議", false), ("회의 會議", false), ("Hello", false), ("123", false)])
@@ -90,10 +98,42 @@ final class LocalTranslationHelperTests: Sendable {
 
     @Test func oneProcessAnswersEverything() async throws {
         let helper = LocalTranslationHelper(executable: script)
-        await helper.warmUp(.small, directory: log)
+        await helper.warmUp(.small, directory: log, prompt: "a")
         let warm = await helper.processIdentifier
         async let first = reply(helper, "a"), second = reply(helper, "b")
         #expect(try await [first, second] == [String(#require(warm)), String(#require(warm))])
+        await helper.stop()
+    }
+
+    /// The status is what Settings shows. Loading includes the first translation, and a
+    /// request does not wait for that one.
+    @Test func reportsLoadingReadyAndStopped() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        var changes = helper.statusChanges.makeAsyncIterator()
+        await helper.warmUp(.small, directory: log, prompt: "wait")
+        #expect(await changes.next() == .init(phase: .loading, model: LocalTranslationModel.small.id))
+        await logged("start")
+        #expect(try await !reply(helper, "a").isEmpty)
+        await logged("cancel 1")
+        #expect(await changes.next() == .init(phase: .ready, model: LocalTranslationModel.small.id))
+        await helper.keepOnly(RimeLingoFeatures.builtInTranslation)
+        #expect(await changes.next() == .stopped)
+
+        await helper.warmUp(.medium, directory: log, prompt: "a")
+        #expect(await changes.next() == .init(phase: .loading, model: LocalTranslationModel.medium.id))
+        #expect(await changes.next() == .init(phase: .ready, model: LocalTranslationModel.medium.id))
+        await helper.stop()
+        #expect(await changes.next() == .stopped)
+    }
+
+    @Test func warmsUpOncePerRequestText() async throws {
+        let helper = LocalTranslationHelper(executable: script)
+        for prompt in ["wait 1", "wait 1", "wait 2"] { await helper.warmUp(.small, directory: log, prompt: prompt) }
+        // The second warm-up has id 2 and replaces the first one: there was none for the repeated text.
+        #expect(try await !reply(helper, "a").isEmpty)
+        await logged("cancel 1")
+        await logged("cancel 2")
+        #expect(try !String(contentsOf: log, encoding: .utf8).contains("cancel 3"))
         await helper.stop()
     }
 

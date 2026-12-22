@@ -42,6 +42,8 @@ final class InputEngine {
     /// input method turns it off.
     var liveTarget: TranslationTarget?
     private var translationModelUpdate: Task<Void, Never>?
+    /// What the local translation model is doing.
+    private(set) var translationModelStatus = LocalTranslationStatus.stopped
     /// The notice of a mode change on screen now (see "Translation hint").
     private(set) var translationHint: TranslationHint?
     private var translationHintTask: Task<Void, Never>?
@@ -142,6 +144,7 @@ final class InputEngine {
 
     func start() {
         setUpSelectionTranslation()
+        observeTranslationModel()
         let fm = FileManager.default
         try? fm.createDirectory(at: paths.userDataDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: paths.logDir, withIntermediateDirectories: true)
@@ -196,7 +199,7 @@ final class InputEngine {
 
     private func startUsageStats() {
         guard usageTimer == nil else { return }
-        reloadFeatures()
+        reloadFeatures(isStartup: true)
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: RimeLingoFeatures.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { InputEngine.shared.reloadFeatures() }
@@ -216,7 +219,7 @@ final class InputEngine {
         Task.detached(priority: .background) { UsageStatsStore().prune() }
     }
 
-    private func reloadFeatures() {
+    private func reloadFeatures(isStartup: Bool = false) {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
         let translationModel = features.translationModel
         features = RimeLingoFeatures.load(paths)
@@ -238,21 +241,68 @@ final class InputEngine {
             activeController?.exitLive(client: nil, announce: false)
             liveTarget = nil
         }
-        // The model that was given up leaves the memory; the new one is loaded when it is
-        // about to be used.
-        if features.translationModel != translationModel {
-            updateTranslationModel(isNeeded: liveTarget != nil)
+        // The model that was given up leaves the memory, and the one the user just picked is
+        // made ready. After a login it waits until it is about to be used.
+        if features.translationModel != translationModel, !isStartup { prepareTranslationModel() }
+    }
+
+    // MARK: - Translation model
+
+    /// Ends the process of a model that is not selected any more, loads the selected one and
+    /// has it make a first translation into the language it is about to be used for. One after
+    /// the other: a late call for the previous model would end the new one.
+    func prepareTranslationModel() {
+        let target = liveTarget ?? shortcutBindings.languages.first ?? .english
+        translationModelUpdate = Task { [features, previous = translationModelUpdate] in
+            await previous?.value
+            await LiveTranslator.prepare(features: features, target: target)
         }
     }
 
-    /// Ends the process of a model that is not selected any more, and loads the selected one
-    /// when it is about to be used. One after the other: a late call for the previous model
-    /// would end the new one.
-    func updateTranslationModel(isNeeded: Bool) {
-        translationModelUpdate = Task { [features, previous = translationModelUpdate] in
+    private func stopTranslationModel() {
+        translationModelUpdate = Task { [previous = translationModelUpdate] in
             await previous?.value
-            await isNeeded ? LiveTranslator.prepare(features: features) : LiveTranslator.release(features: features)
+            await LocalTranslationHelper.shared.stop()
         }
+    }
+
+    /// Settings shows what the model is doing and can ask for it to be loaded or stopped.
+    private func observeTranslationModel() {
+        Task {
+            for await status in LocalTranslationHelper.shared.statusChanges {
+                DebugLog.write("translation model \(status.phase.rawValue)")
+                translationModelStatus = status
+                postTranslationModelStatus()
+                if let snapshot = selection.session?.snapshot { renderSelectionPreview(snapshot) }
+                activeController?.translationModelStatusChanged()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: LocalTranslationStatus.requestNotification, object: nil, queue: .main
+        ) { note in
+            let request = LocalTranslationStatus.Request(userInfo: note.userInfo)
+            MainActor.assumeIsolated {
+                let engine = InputEngine.shared
+                switch request {
+                case .load: engine.prepareTranslationModel()
+                case .stop: engine.stopTranslationModel()
+                case .report, nil: break
+                }
+                engine.postTranslationModelStatus()
+            }
+        }
+        // A Settings window that was open while the input method restarted.
+        postTranslationModelStatus()
+    }
+
+    private func postTranslationModelStatus() {
+        DistributedNotificationCenter.default().postNotificationName(
+            LocalTranslationStatus.changedNotification, object: nil, userInfo: translationModelStatus.userInfo, deliverImmediately: true)
+    }
+
+    /// What a preview says while it waits: loading takes several seconds, so it is named.
+    func waitingMessage(_ message: String, for snapshot: LiveTranslationSnapshot) -> String {
+        snapshot.status == .updating && translationModelStatus.phase == .loading ? "正在载入翻译模型…" : message
     }
 
     // MARK: - Subscribed vocabularies

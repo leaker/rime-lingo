@@ -52,6 +52,7 @@ extension RimeLingoInputController {
         case let .switchTarget(target):
             DebugLog.write("live switch target=\(target.code)")
             liveEngine.liveTarget = target
+            liveEngine.prepareTranslationModel()
             live?.targetPressed(target)
             // With text to translate the preview shows the new target itself.
             if live?.session?.snapshot.showsPanel != true {
@@ -77,8 +78,8 @@ extension RimeLingoInputController {
         })
         coordinator.onChange = { [weak self] _ in self?.refreshLivePreview() }
         live = coordinator
-        // A local model is loaded while the first words are typed.
-        liveEngine.updateTranslationModel(isNeeded: true)
+        // A local model is made ready while the first words are typed.
+        liveEngine.prepareTranslationModel()
         DebugLog.write("live start target=\(target.code)")
         coordinator.start(target: target)
         // A draft already pending is the first source.
@@ -201,7 +202,7 @@ extension RimeLingoInputController {
             DebugLog.write("live render status=\(status) length=\(snapshot.text.count) stale=\(snapshot.isStale)")
             state = TranslationPreviewState(
                 targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
-                message: engine.shortcutBindings.liveMessage(snapshot), footnote: footnote,
+                message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot), for: snapshot), footnote: footnote,
                 // The one-time footnote already names the keys.
                 trailing: footnote.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "")
         }

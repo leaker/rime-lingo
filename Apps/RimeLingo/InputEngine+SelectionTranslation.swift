@@ -144,7 +144,7 @@ extension InputEngine {
         return secure
     }
 
-    private func renderSelectionPreview(_ snapshot: LiveTranslationSnapshot?) {
+    func renderSelectionPreview(_ snapshot: LiveTranslationSnapshot?) {
         guard let snapshot else { return previewPanel.hide() }
         guard !selectionBlockedBySecureContext(), selection.isActive else { return }
         // The lock screen or an authentication surface is in front: like a secure context,
@@ -162,7 +162,7 @@ extension InputEngine {
         DebugLog.write("selection render status=\(status) length=\(snapshot.text.count) replace=\(snapshot.canSubmit)")
         let state = TranslationPreviewState(
             targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
-            message: snapshot.message,
+            message: waitingMessage(snapshot.message, for: snapshot),
             footnote: shortcutBindings.selectionFootnote(canReplace: snapshot.canSubmit, canRetry: snapshot.canRetry),
             kind: .selection)
         previewPanel.show(state, caret: selectionAnchor, avoiding: panel.occupiedFrame)

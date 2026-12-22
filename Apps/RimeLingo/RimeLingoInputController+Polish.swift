@@ -23,6 +23,8 @@ struct PolishSession {
     let title: String
     var variants: [TextPolisher.Variant] = []
     var highlighted = 0
+    /// The translation model on this Mac works on it.
+    var usesTranslationModel = false
     var task: Task<Void, Never>?
 }
 
@@ -128,11 +130,8 @@ extension RimeLingoInputController {
         }
 
         engine.cancelStatus()
-        var working = PanelState(status: "正在\(action.title)")
-        working.busy = true
-        working.statusHint = "Esc 取消"
-        engine.panel.show(working, at: cursorRect(client: client), transition: .push)
-        var request = PolishSession(target: target, title: action.title)
+        var request = PolishSession(target: target, title: action.title, usesTranslationModel: provider == nil)
+        showPolishProgress(request, client: client, transition: .push)
         request.task = Task { @MainActor [weak self] in
             if case let .unavailable(reason) = await provider?.availability() {
                 self?.cancelPolish(message: reason)
@@ -158,6 +157,24 @@ extension RimeLingoInputController {
             }
         }
         polish = request
+    }
+
+    private func showPolishProgress(_ request: PolishSession, client: (any IMKTextInput)?, transition: CandidatePanel.Transition) {
+        let engine = InputEngine.shared
+        let isLoading = request.usesTranslationModel && engine.translationModelStatus.phase == .loading
+        var working = PanelState(status: isLoading ? "正在载入翻译模型" : "正在\(request.title)")
+        working.busy = true
+        working.statusHint = "Esc 取消"
+        engine.panel.show(working, at: cursorRect(client: client), transition: transition)
+    }
+
+    /// What is on screen names the loading, and stops naming it when the model is ready.
+    func translationModelStatusChanged() {
+        if live != nil { refreshLivePreview() }
+        guard let polish, polish.usesTranslationModel, polish.variants.isEmpty else { return }
+        let client = client()
+        guard !blockedBySecureContext(client: client) else { return }
+        showPolishProgress(polish, client: client, transition: .none)
     }
 
     /// Keys while a request is open. The request owns the keyboard until it is applied or

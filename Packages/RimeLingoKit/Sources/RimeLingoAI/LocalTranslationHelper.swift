@@ -24,6 +24,16 @@ public actor LocalTranslationHelper {
     private var requests: [UInt64: CheckedContinuation<String, any Error>] = [:]
     private var lastRequest: UInt64 = 0
     private var idle: Task<Void, Never>?
+    /// The warm-up that has no answer yet.
+    private var warming: UInt64?
+    /// The text of the last one.
+    private var warmed: String?
+    private var status = LocalTranslationStatus.stopped {
+        didSet { if status != oldValue { statusChanged.yield(status) } }
+    }
+    private let statusChanged: AsyncStream<LocalTranslationStatus>.Continuation
+    /// Every change of the status, for one reader. One that falls behind gets the latest only.
+    public nonisolated let statusChanges: AsyncStream<LocalTranslationStatus>
 
     /// `replyLimit` is beyond the longest selection on the slowest Mac: a process that says
     /// nothing for so long is stuck.
@@ -31,12 +41,26 @@ public actor LocalTranslationHelper {
         self.executable = executable
         self.idleLimit = idleLimit
         self.replyLimit = replyLimit
+        (statusChanges, statusChanged) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Loads the model ahead of the first request.
-    public func warmUp(_ model: LocalTranslationModel, directory: URL) {
-        _ = try? run(model, directory: directory)
+    /// Loads the model and has it answer `prompt` ahead of the first request: the first answer
+    /// after loading takes two to three times as long as the next ones, and a request is
+    /// answered sooner after one that begins with the same words. A real request goes first.
+    public func warmUp(_ model: LocalTranslationModel, directory: URL, prompt: String) {
+        guard let helper = try? run(model, directory: directory) else { return }
         startIdleTimer()
+        guard requests.isEmpty, warmed != prompt else { return }
+        endWarmUp()
+        lastRequest += 1
+        (warming, warmed) = (lastRequest, prompt)
+        send(TranslationHelperCommand(id: lastRequest, prompt: prompt), to: helper)
+    }
+
+    private func endWarmUp() {
+        guard let id = warming else { return }
+        warming = nil
+        if let running { send(TranslationHelperCommand(id: id), to: running) }
     }
 
     /// The model's reply to `prompt`. Throws `CancellationError` at once when the calling
@@ -45,6 +69,7 @@ public actor LocalTranslationHelper {
         try Task.checkCancellation()
         let helper = try run(model, directory: directory)
         idle?.cancel()
+        endWarmUp()
         lastRequest += 1
         let id = lastRequest
         let deadline = Task { [replyLimit] in
@@ -103,6 +128,7 @@ public actor LocalTranslationHelper {
         started += 1
         let running = Running(number: started, process: process, input: input.fileHandleForWriting, model: model)
         self.running = running
+        status = LocalTranslationStatus(phase: .loading, model: model.id)
         let (chunks, chunk) = AsyncStream.makeStream(of: Data.self)
         output.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
@@ -124,9 +150,11 @@ public actor LocalTranslationHelper {
         guard running?.number == number else { return }
         // Loaded, or not: then the process ends by itself and takes every request with it.
         if reply.id == 0 {
-            if reply.failure != nil { ended(number, failure: .providerUnavailable) }
+            if reply.failure != nil { ended(number, failure: .providerUnavailable) } else if warming == nil { status.phase = .ready }
             return
         }
+        if reply.id == warming { warming = nil }
+        if warming == nil { status.phase = .ready }
         guard let request = requests.removeValue(forKey: reply.id) else { return }
         switch reply.failure {
         case nil: request.resume(returning: reply.text ?? "")
@@ -155,6 +183,8 @@ public actor LocalTranslationHelper {
     private func ended(_ number: Int, failure: TranslationFailure = .requestFailed) {
         guard let running, running.number == number else { return }
         self.running = nil
+        (warming, warmed) = (nil, nil)
+        status = .stopped
         try? running.input.close()
         if running.process.isRunning { kill(running.process.processIdentifier, SIGKILL) }
         let abandoned = requests.values
