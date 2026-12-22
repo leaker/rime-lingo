@@ -2,7 +2,8 @@ public import Foundation
 public import RimeLingoCore
 
 /// The process that holds the local translation model (`rimelingo-translate`): started when
-/// it is needed first, ended when it was not needed for a while, started again when it died.
+/// it is needed first, kept until another model is chosen (or, if the user wants that, until it
+/// was not needed for a while), started again when it died.
 /// It works on one request at a time, in the order they were made.
 public actor LocalTranslationHelper {
     /// The one that is part of this application.
@@ -24,6 +25,7 @@ public actor LocalTranslationHelper {
     private var requests: [UInt64: CheckedContinuation<String, any Error>] = [:]
     private var lastRequest: UInt64 = 0
     private var idle: Task<Void, Never>?
+    private var endsWhenIdle = false
     /// The warm-up that has no answer yet.
     private var warming: UInt64?
     /// The text of the last one.
@@ -95,6 +97,15 @@ public actor LocalTranslationHelper {
         idle?.cancel()
         guard let running else { return }
         ended(running.number)
+    }
+
+    /// Whether a process that was not needed for a while gives its memory back. The next
+    /// translation waits then until the model is loaded again.
+    public func setEndsWhenIdle(_ isOn: Bool) {
+        guard isOn != endsWhenIdle else { return }
+        endsWhenIdle = isOn
+        idle?.cancel()
+        if requests.isEmpty { startIdleTimer() }
     }
 
     /// Ends the process unless it holds this model.
@@ -200,6 +211,7 @@ public actor LocalTranslationHelper {
 
     private func startIdleTimer() {
         idle?.cancel()
+        guard endsWhenIdle else { return }
         idle = Task { [idleLimit] in
             try? await Task.sleep(for: idleLimit)
             if !Task.isCancelled, requests.isEmpty { stop() }

@@ -221,7 +221,7 @@ final class InputEngine {
 
     private func reloadFeatures(isStartup: Bool = false) {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
-        let translationModel = features.translationModel
+        let previous = features
         features = RimeLingoFeatures.load(paths)
         shortcutBindings = ShortcutBindings(features: features)
         WithheldKeyWatch.shared.refresh()
@@ -242,8 +242,12 @@ final class InputEngine {
             liveTarget = nil
         }
         // The model that was given up leaves the memory, and the one the user just picked is
-        // made ready. After a login it waits until it is about to be used.
-        if features.translationModel != translationModel, !isStartup { prepareTranslationModel() }
+        // made ready. One that stays in memory is loaded right after a login as well; one that
+        // may leave it waits until it is about to be used.
+        let isPicked = features.translationModel != previous.translationModel && !isStartup
+        if isStartup || isPicked || features.unloadsIdleTranslationModel != previous.unloadsIdleTranslationModel {
+            prepareTranslationModel(loads: isPicked || !features.unloadsIdleTranslationModel)
+        }
     }
 
     // MARK: - Translation model
@@ -251,8 +255,8 @@ final class InputEngine {
     /// Ends the process of a model that is not selected any more, loads the selected one and
     /// has it make a first translation into the language it is about to be used for. One after
     /// the other: a late call for the previous model would end the new one.
-    func prepareTranslationModel() {
-        let target = liveTarget ?? shortcutBindings.languages.first ?? .english
+    func prepareTranslationModel(loads: Bool = true) {
+        let target = loads ? liveTarget ?? shortcutBindings.languages.first ?? .english : nil
         translationModelUpdate = Task { [features, previous = translationModelUpdate] in
             await previous?.value
             await LiveTranslator.prepare(features: features, target: target)

@@ -64,8 +64,9 @@ model.stayResident(true)
 model.warmUp()
 answer(.ready)
 
-// The input method ends this process when nothing was translated for a while. Until then the
-// model stays at hand, unless other applications need the memory.
+// The model stays at hand for as long as this process lives, unless other applications need
+// the memory: then it comes back with the next request, so that the two do not take it from
+// each other in turns.
 let shortage = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global())
 shortage.setEventHandler { arrived.signal() }
 shortage.activate()

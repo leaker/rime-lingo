@@ -87,10 +87,11 @@ public struct LiveTranslator: Sendable {
 
     /// Loads the local model the features ask for and has it make a translation into `target`,
     /// so that the first one the user asks for is as fast as the others. Ends the process of a
-    /// model the features do not ask for.
-    public static func prepare(features: RimeLingoFeatures, target: TranslationTarget) async {
+    /// model the features do not ask for. Without a target nothing is loaded.
+    public static func prepare(features: RimeLingoFeatures, target: TranslationTarget?) async {
+        await LocalTranslationHelper.shared.setEndsWhenIdle(features.unloadsIdleTranslationModel)
         await LocalTranslationHelper.shared.keepOnly(features.translationModel)
-        guard case let .success(translator) = resolve(features: features), let local = translator.backend as? LocalTranslationBackend
+        guard let target, case let .success(translator) = resolve(features: features), let local = translator.backend as? LocalTranslationBackend
         else { return }
         await local.helper.warmUp(local.model, directory: local.directory, prompt: HyMT3Prompt.warmUp(for: target, model: local.model))
     }

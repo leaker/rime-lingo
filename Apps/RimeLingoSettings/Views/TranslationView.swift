@@ -102,6 +102,7 @@ struct TranslationView: View {
         return Section {
             ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
             ModelServiceRow()
+            unloadToggle(features)
             ModelChoiceRow(
                 title: "macOS 内置翻译",
                 detail: onDeviceModelSupported
@@ -136,7 +137,24 @@ struct TranslationView: View {
         } header: {
             Text("翻译模型")
         } footer: {
-            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。选用后就载入内存并试译一句，之后第一次翻译不用等；10 分钟没有翻译就停止并释放内存。快捷菜单里的「翻译」也用这里选的模型。")
+            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。选用后就载入内存并试译一句，之后翻译不用等。快捷菜单里的「翻译」也用这里选的模型。")
+        }
+    }
+
+    /// For those who need the memory more than a translation without a wait. Shown with the
+    /// first model on this Mac.
+    @ViewBuilder
+    private func unloadToggle(_ features: RimeLingoFeatures) -> some View {
+        if LocalTranslationModel.all.contains(where: { TranslationModelLibrary.shared.state(of: $0) == .ready }) {
+            Toggle(isOn: Binding(
+                get: { features.unloadsIdleTranslationModel },
+                set: { on in model.updateFeatures { $0.unloadsIdleTranslationModel = on } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("长时间不用时释放内存")
+                    Text("关闭时，选中的 Hy-MT3 在登录后就载入，并一直留在内存里，随时可以马上翻译。打开后，10 分钟没有翻译就释放内存，下次翻译要先等它重新载入。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 
@@ -317,7 +335,7 @@ private struct ModelServiceRow: View {
         case .loading: return "载入内存后会先试译一句，通常要几秒到十几秒。"
         case .ready:
             let memory = running.map { "占用约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file)) 内存。" } ?? ""
-            return memory + "10 分钟没有翻译会自动停止。"
+            return memory + (model.features.unloadsIdleTranslationModel ? "10 分钟没有翻译会自动停止。" : "一直留在内存里，随时可以翻译。")
         case .stopped:
             if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到十几秒；也可以现在就载入。" }
             let current = switch model.features.translationSource {
@@ -423,7 +441,8 @@ private struct LocalModelRow: View {
 
     private func select() { model.updateFeatures { $0.translationModel = translationModel.id } }
 
-    private func download() { library.download(translationModel, ready: select) }
+    /// Files that were missing under the current choice: choosing it again would change nothing.
+    private func download() { library.download(translationModel) { isSelected ? library.loadService() : select() } }
 
     private func delete() {
         // Another model translates only when this one is really gone.
