@@ -60,17 +60,24 @@ do {
     answer(.init(id: 0, failure: .modelNotLoaded))
     end(1)
 }
+model.stayResident(true)
 model.warmUp()
 answer(.ready)
 
+// The input method ends this process when nothing was translated for a while. Until then the
+// model stays at hand, unless other applications need the memory.
+let shortage = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global())
+shortage.setEventHandler { arrived.signal() }
+shortage.activate()
+
 while true {
-    // People pause between sentences; after a longer time the memory is more use to others.
-    if arrived.wait(timeout: .now() + 60) == .timedOut {
+    arrived.wait()
+    // Woken without a request: memory is short.
+    guard let (id, prompt) = requests.withLock({ $0.waiting.isEmpty ? nil : $0.waiting.removeFirst() }) else {
         model.stayResident(false)
-        arrived.wait()
+        continue
     }
     model.stayResident(true)
-    let (id, prompt) = requests.withLock { $0.waiting.removeFirst() }
     let result = autoreleasepool { model.reply(to: prompt) { requests.withLock { $0.cancelled.contains(id) } } }
     switch result {
     case let .success(text): answer(.init(id: id, text: text))
