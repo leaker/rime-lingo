@@ -4,7 +4,7 @@ import Testing
 struct TranslationModelNoticeTests {
     @Test func theTipNamesTheSwitchThatCausesTheWait() throws {
         var features = RimeLingoFeatures()
-        #expect(try #require(TranslationModelNotice.tip(for: features)).contains("不用翻译时不启动翻译服务"))
+        #expect(try #require(TranslationModelNotice.tip(for: features)).contains("开启翻译功能时才启动翻译服务"))
         features.startsTranslationModelOnDemand = false
         #expect(TranslationModelNotice.tip(for: features) == nil)
     }

@@ -5,7 +5,7 @@ public enum TranslationModelNotice {
     /// How to be spared the wait: the switch in Settings that keeps the model from being loaded
     /// ahead. Nil when it is off already.
     public static func tip(for features: RimeLingoFeatures) -> String? {
-        features.startsTranslationModelOnDemand ? "不想每次等？设置 › 翻译：关闭「不用翻译时不启动翻译服务」" : nil
+        features.startsTranslationModelOnDemand ? "不想每次等？设置 › 翻译：关闭「开启翻译功能时才启动翻译服务」" : nil
     }
 }
 

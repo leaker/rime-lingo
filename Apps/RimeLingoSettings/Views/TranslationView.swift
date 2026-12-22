@@ -28,7 +28,7 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.liveTranslation }, set: { on in model.updateFeatures { $0.liveTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("实时翻译")
-                        Text("按语言快捷键开启，再按一次关闭。开启后打出的字先停在光标处，译文显示在光标旁；没有在打字时不显示任何界面。选中了文字时，同一个快捷键翻译选中的部分。")
+                        Text("按语言快捷键开启，再按一次关闭。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了文字时，同一个快捷键翻译选中的部分。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -149,8 +149,8 @@ struct TranslationView: View {
                 get: { features.startsTranslationModelOnDemand },
                 set: { on in model.updateFeatures { $0.startsTranslationModelOnDemand = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("不用翻译时不启动翻译服务")
-                    Text("打开时，登录后只有中文输入，不载入 Hy-MT3。按下语言快捷键、翻译选中的文字或用快捷菜单翻译时才载入，第一次要等几秒到十几秒，之后一直留在内存里。经常翻译可以关闭这个开关：登录后就自动载入，第一次也不用等。不管怎么选，关闭「实时翻译」都会停止它并释放内存。")
+                    Text("开启翻译功能时才启动翻译服务")
+                    Text("打开时，平时只是一个中文输入法，用到翻译才载入 Hy-MT3，第一次要等几秒到十几秒。经常翻译可以关闭它：开机登录后就载入，第一次也能马上翻译。载入后一直留在内存里，关闭「实时翻译」就停止并释放内存。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
