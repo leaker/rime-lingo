@@ -316,10 +316,10 @@ struct AIAssistantView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("AI 处理：翻译、润色、自定义")
-                            Text("⌃⌥P").font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
+                            Text(model.keys(.aiActions)).font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                         }
-                        Text("按 ⌃⌥P，或长按呼出键打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
+                        Text("按 \(model.keys(.aiActions))，或长按呼出键打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -333,7 +333,7 @@ struct AIAssistantView: View {
                     }
                 }
                 if features.aiPolish, providerID == "apple", availability?.isAvailable == false {
-                    Label("Apple 端侧模型当前不可用，按 ⌃⌥P 会提示原因；可改用自备接口。", systemImage: "exclamationmark.triangle")
+                    Label("Apple 端侧模型当前不可用，按 \(model.keys(.aiActions)) 会提示原因；可改用自备接口。", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(Theme.warning)
                 }
             } header: {
@@ -349,7 +349,7 @@ struct AIAssistantView: View {
                 Toggle(isOn: Binding(get: { features.draftLayer }, set: { on in model.updateFeatures { $0.draftLayer = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("输入图层")
-                        Text("打出的字先停在光标处（带下划线），不立刻进入应用：回车上屏，⌫ 修改，按 ⌃⌥P 选择翻译、润色等动作后再上屏。终端、代码编辑器、启动器和密码管理器中不启用。")
+                        Text("打出的字先停在光标处（带下划线），不立刻进入应用：回车上屏，⌫ 修改，按 \(model.keys(.aiActions)) 选择翻译、润色等动作后再上屏。终端、代码编辑器、启动器和密码管理器中不启用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

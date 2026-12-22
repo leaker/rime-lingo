@@ -31,11 +31,6 @@ struct PolishSession {
 /// composing), the selection, or the text just typed into this field. That text is held in memory for the request and never logged; nothing else —
 /// not the composition, not learned frequencies — is involved.
 extension RimeLingoInputController {
-    func isPolishHotkey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        return event.keyCode == 35 && flags == [.control, .option] // ⌃⌥P
-    }
-
     /// Maps a quick-menu choice to the action (custom ones come from features.json).
     func textAction(for kind: QuickMenu.TextActionKind) -> TextAction? {
         switch kind {

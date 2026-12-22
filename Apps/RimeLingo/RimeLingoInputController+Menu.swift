@@ -4,14 +4,9 @@ import RimeLingoCore
 import RimeLingoPanel
 
 /// Quick menu in the candidate window: 常用语 / 符号 / 高频词 / 表情 / AI 处理 / 设置.
-/// Opened by holding a modifier (⌥ by default), with the panel's RimeLingo button or ⌃⌥M;
+/// Opened by holding a modifier (⌥ by default), with the panel's RimeLingo button or its shortcut;
 /// digits, arrows, Return and Esc walk it — no mouse needed.
 extension RimeLingoInputController {
-    func isMenuHotkey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        return event.keyCode == 46 && flags == [.control, .option] // ⌃⌥M
-    }
-
     /// Starts the hold timer; when the modifier is still held on its own afterwards, the
     /// menu opens (or closes, if it is already open).
     func scheduleMenuHold(token: Int, client: (any IMKTextInput)?) {
@@ -51,7 +46,7 @@ extension RimeLingoInputController {
     }
 
     /// Whether a hold may open the menu here: only where a text field has focus, and not
-    /// while the same modifier is about to submit a translation (⌃⌥M still opens it).
+    /// while the same modifier is about to submit a translation (its shortcut still opens it).
     /// Asks the client where its selection and caret are; never for any text.
     func holdMayOpenMenu(client: (any IMKTextInput)?) -> Bool {
         let engine = InputEngine.shared

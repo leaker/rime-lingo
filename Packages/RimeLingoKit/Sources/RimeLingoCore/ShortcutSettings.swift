@@ -1,15 +1,33 @@
-/// The translation actions that have a configurable shortcut: one per target language,
-/// and submitting the translation.
+/// The actions with a configurable shortcut that RimeLingo handles itself: translating into
+/// each target language, submitting the translation, and opening the quick menu or its AI
+/// page. (Hotkeys that librime handles are catalog settings.)
 public enum ShortcutAction: Sendable, Hashable {
     case language(TranslationTarget)
     case submit
+    /// Opens the quick menu.
+    case quickMenu
+    /// Opens the quick menu at 「AI 处理」, for the selected or just typed text.
+    case aiActions
 
     /// In the key recorder's notation (see `HotkeyFormatter`); empty for a language
-    /// without a default.
+    /// without a default. ⌃⌥⌘ with a letter is almost unused by applications; ⌃⌥ alone is
+    /// VoiceOver's modifier, and JetBrains IDEs use ⌃⌥M.
     public var defaultShortcut: String {
         switch self {
         case let .language(target): target.defaultShortcut
         case .submit: "Alt+Return"
+        case .quickMenu: "Control+Alt+Super+m"
+        case .aiActions: "Control+Alt+Super+a"
+        }
+    }
+
+    /// Taken when a language already holds the default, so that the menu always has a key:
+    /// the one it had before its default moved.
+    var alternativeShortcut: String {
+        switch self {
+        case .language, .submit: ""
+        case .quickMenu: "Control+Alt+m"
+        case .aiActions: "Control+Alt+p"
         }
     }
 
@@ -17,19 +35,21 @@ public enum ShortcutAction: Sendable, Hashable {
         switch self {
         case let .language(target): "翻译为\(target.displayName)"
         case .submit: "提交译文"
+        case .quickMenu: "快捷菜单"
+        case .aiActions: "AI 处理"
         }
     }
 
     public var target: TranslationTarget? {
         switch self {
         case let .language(target): target
-        case .submit: nil
+        case .submit, .quickMenu, .aiActions: nil
         }
     }
 }
 
 extension RimeLingoFeatures {
-    /// The stored value of a translation shortcut, as written by the settings application.
+    /// The stored value of a shortcut, as written by the settings application.
     /// A language that is not in `translationLanguages` reads as empty, and setting its
     /// shortcut changes nothing: the language has to be added to the list first.
     public subscript(shortcut action: ShortcutAction) -> String {
@@ -37,6 +57,8 @@ extension RimeLingoFeatures {
             switch action {
             case let .language(target): translationLanguages.first { $0.code == target.code }?.shortcut ?? ""
             case .submit: submitTranslationShortcut
+            case .quickMenu: quickMenuShortcut
+            case .aiActions: aiActionsShortcut
             }
         }
         set {
@@ -45,6 +67,8 @@ extension RimeLingoFeatures {
                 guard let index = translationLanguages.firstIndex(where: { $0.code == target.code }) else { return }
                 translationLanguages[index].shortcut = newValue
             case .submit: submitTranslationShortcut = newValue
+            case .quickMenu: quickMenuShortcut = newValue
+            case .aiActions: aiActionsShortcut = newValue
             }
         }
     }
@@ -91,35 +115,15 @@ extension HotkeyFormatter.Modifiers {
     }
 }
 
-/// Why a recorded combination is not taken as a translation shortcut.
+/// Why a recorded combination is not taken as a shortcut.
 public enum ShortcutIssue: Sendable, Equatable {
-    /// Shortcuts of the input method that cannot be changed.
-    public enum Reserved: Sendable, Equatable, CaseIterable {
-        case aiActions, quickMenu
-
-        var shortcut: String {
-            switch self {
-            case .aiActions: "Control+Alt+p"
-            case .quickMenu: "Control+Alt+m"
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .aiActions: "AI 处理"
-            case .quickMenu: "快捷菜单"
-            }
-        }
-    }
-
     /// Not a combination the recorder's notation can express.
     case unsupported
     /// No Control, Option or Command: the key would be taken away from typing.
     case needsModifier
-    /// Option with a key that types a character on its own (language shortcuts only).
+    /// Option with a key that types a character on its own (every shortcut but submit).
     case producesCharacter
     case duplicate(ShortcutAction)
-    case reserved(Reserved)
     /// Held by another hotkey setting of the input method, named by its title.
     case taken(by: String)
 
@@ -130,7 +134,6 @@ public enum ShortcutIssue: Sendable, Equatable {
         case .producesCharacter: "⌥ 加字母、数字或符号会直接打出字符，请再加上 ⌃ 或 ⌘"
         case let .duplicate(action): "与「\(action.title)」的快捷键重复"
         case let .taken(title): "与「\(title)」重复"
-        case let .reserved(fixed): "与固定快捷键 \(HotkeyFormatter.display(fixed.shortcut))（\(fixed.title)）重复"
         }
     }
 }
@@ -173,25 +176,29 @@ public enum TranslationPreviewContent: Sendable, Equatable {
     }
 }
 
-/// What a key press means to the translation shortcuts.
+/// What a key press means to RimeLingo's own shortcuts.
 public enum ShortcutMatch: Sendable, Equatable {
     case language(TranslationTarget)
     /// A language shortcut held down. It never acts a second time; it is reported so the
     /// host can swallow the repeat where it took the first press.
     case languageRepeat(TranslationTarget)
     case submit
+    case quickMenu
+    case aiActions
 }
 
-/// The translation shortcuts in effect, resolved from the features file.
+/// RimeLingo's own shortcuts in effect, resolved from the features file.
 ///
-/// Actions are resolved in the order submit, then the languages as the user listed them:
-/// - Submit is always in effect. A stored value that is empty, cannot be parsed or is
-///   unsafe counts as the default.
+/// Actions are resolved in the order submit, the languages as the user listed them, the
+/// quick menu, AI actions:
+/// - Submit, the quick menu and AI actions cannot be cleared. A stored value that is empty,
+///   cannot be parsed or is unsafe counts as the default.
 /// - A language with an empty stored value has no shortcut. A value that cannot be parsed
 ///   or is unsafe counts as the language's default, which is empty for most languages.
 /// - No two actions share a shortcut. Of stored duplicates the earlier action keeps the
 ///   key; the later one goes back to its default, or to nothing when it has no default or
-///   an earlier action already holds it.
+///   an earlier action already holds it. The menu and AI actions come last, so a language
+///   keeps the key it had before their defaults moved there, and they have an alternative.
 public struct ShortcutBindings: Sendable, Equatable {
     /// The enabled target languages in the user's order.
     public let languages: [TranslationTarget]
@@ -205,7 +212,7 @@ public struct ShortcutBindings: Sendable, Equatable {
         for action in actions {
             let stored = features[shortcut: action]
             var resolved: String
-            if stored.isEmpty, action != .submit {
+            if stored.isEmpty, action.target != nil {
                 resolved = ""
             } else if let parsed = Self.parse(stored), Self.intrinsicIssue(parsed, for: action) == nil {
                 resolved = parsed.notation
@@ -213,7 +220,7 @@ public struct ShortcutBindings: Sendable, Equatable {
                 resolved = action.defaultShortcut
             }
             if !resolved.isEmpty, taken.contains(resolved) {
-                resolved = taken.contains(action.defaultShortcut) ? "" : action.defaultShortcut
+                resolved = [action.defaultShortcut, action.alternativeShortcut].first { !taken.contains($0) } ?? ""
             }
             values[action] = resolved
             if !resolved.isEmpty { taken.insert(resolved) }
@@ -221,7 +228,7 @@ public struct ShortcutBindings: Sendable, Equatable {
     }
 
     /// Every action that can hold a shortcut, in the order they are resolved.
-    private var actions: [ShortcutAction] { [.submit] + languages.map(ShortcutAction.language) }
+    private var actions: [ShortcutAction] { [.submit] + languages.map(ShortcutAction.language) + [.quickMenu, .aiActions] }
 
     /// The shortcut in effect in normalised notation; empty when the action has none, as
     /// for a language that is not in the list.
@@ -239,8 +246,12 @@ public struct ShortcutBindings: Sendable, Equatable {
             keyCode: keyCode == 0x4c ? 0x24 : keyCode, character: characters,
             modifiers: HotkeyFormatter.Modifiers(eventFlags: eventFlags)) else { return nil }
         for action in actions where self[action] == pressed {
-            guard let target = action.target else { return .submit }
-            return isRepeat ? .languageRepeat(target) : .language(target)
+            switch action {
+            case let .language(target): return isRepeat ? .languageRepeat(target) : .language(target)
+            case .submit: return .submit
+            case .quickMenu: return .quickMenu
+            case .aiActions: return .aiActions
+            }
         }
         return nil
     }
@@ -269,7 +280,7 @@ public struct ShortcutBindings: Sendable, Equatable {
         return nil
     }
 
-    /// The translation action whose shortcut is `hotkey` (any modifier order), for refusing
+    /// The action whose shortcut is `hotkey` (any modifier order), for refusing
     /// that hotkey in another setting.
     public func action(holding hotkey: String) -> ShortcutAction? {
         guard let notation = Self.parse(hotkey)?.notation else { return nil }
@@ -397,12 +408,9 @@ public struct ShortcutBindings: Sendable, Equatable {
     /// Problems of a combination on its own, whatever the other shortcuts are.
     private static func intrinsicIssue(_ parsed: Parsed, for action: ShortcutAction) -> ShortcutIssue? {
         if parsed.modifiers.isDisjoint(with: [.control, .alt, .command]) { return .needsModifier }
-        if action.target != nil, parsed.modifiers.isDisjoint(with: [.control, .command]),
+        if action != .submit, parsed.modifiers.isDisjoint(with: [.control, .command]),
            parsed.key.count == 1 || characterKeys.contains(parsed.key) {
             return .producesCharacter
-        }
-        if let fixed = ShortcutIssue.Reserved.allCases.first(where: { $0.shortcut == parsed.notation }) {
-            return .reserved(fixed)
         }
         return nil
     }

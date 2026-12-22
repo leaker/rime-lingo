@@ -27,7 +27,7 @@ final class RimeLingoInputController: IMKInputController {
     /// A composition or a draft is pending here, whether or not the client shows it.
     var hasPendingInput: Bool { hasMarkedText || isComposing || !draft.isEmpty }
     private(set) var isComposing = false
-    /// Active ⌃⌥P rewrite of the selected text (see RimeLingoInputController+Polish.swift).
+    /// Active AI rewrite of the selected text (see RimeLingoInputController+Polish.swift).
     var polish: PolishSession? {
         didSet { if (polish != nil) != (oldValue != nil) { WithheldKeyWatch.shared.refresh() } }
     }
@@ -530,7 +530,7 @@ final class RimeLingoInputController: IMKInputController {
             if engine.sessionKeyRepeat.swallows(keyCode: event.keyCode, isRepeat: event.isARepeat) { return true }
             // Live translation is on and this field has no session yet.
             resumeLiveIfNeeded(client: client)
-            // Translation shortcuts as configured in Settings (⌃⌥⌘E / ⌃⌥⌘J / ⌥↩ by default),
+            // RimeLingo's own shortcuts as configured in Settings (⌃⌥⌘E, J, M, A and ⌥↩ by default),
             // resolved when the features file is loaded and reached only past the secure-context gate.
             let shortcut = engine.shortcutBindings.match(
                 keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
@@ -540,18 +540,20 @@ final class RimeLingoInputController: IMKInputController {
                 if let consumed = handleTranslationShortcut(target, isRepeat: false, client: client) { return consumed }
             case let .languageRepeat(target):
                 if let consumed = handleTranslationShortcut(target, isRepeat: true, client: client) { return consumed }
-            case .submit, nil:
+            case .submit, .quickMenu, .aiActions, nil:
                 break
             }
             let submitMatched = shortcut == .submit
+            // Held down, the key that opened the menu must not close and reopen it.
+            if event.isARepeat, shortcut == .quickMenu || shortcut == .aiActions { return true }
             if quickMenu != nil, handleMenuKey(event, client: client) { return true }
-            if isMenuHotkey(event) {
+            if shortcut == .quickMenu {
                 openMenu(client: client)
                 return true
             }
             // Keys the polish flow does not consume go on to librime as usual.
             if polish != nil, handlePolishKey(event, client: client) { return true }
-            if isPolishHotkey(event) { // AI actions, and 简繁转换 which needs no AI
+            if shortcut == .aiActions { // AI actions, and 简繁转换 which needs no AI
                 // Choose: translate, polish or one of the user's own. With nothing to work on, say so.
                 if hasActionTarget(client: client) { openMenu(client: client, page: .ai) } else { engine.showStatus("没有可处理的文字：先打一段字，或选中一段文字") }
                 return true
@@ -792,7 +794,7 @@ final class RimeLingoInputController: IMKInputController {
         case .command: "长按 ⌘ 动作"
         case .commandLeft: "长按左⌘ 动作"
         case .commandRight: "长按右⌘ 动作"
-        case .off: "⌃⌥M 动作"
+        case .off: "\(HotkeyFormatter.display(engine.shortcutBindings[.quickMenu])) 动作"
         }
         var state = PanelState(status: "↩ 上屏   \(hold)")
         state.statusBadge = liveSession?.option("ascii_mode") == true ? "英" : "中"
@@ -1019,7 +1021,7 @@ final class RimeLingoInputController: IMKInputController {
         }
         scheduleDraftAutoCommit()
         // The quick menu or an action's result list owns the panel until it closes. A
-        // modifier release (⌃⌥P lets go of ⌃ and ⌥) also lands here, and must not hide
+        // modifier release (after the shortcut that opened it) also lands here, and must not hide
         // or redraw over it (#31).
         guard quickMenu == nil, polish == nil else { return }
         guard isComposing else {

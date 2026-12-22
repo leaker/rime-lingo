@@ -5,7 +5,7 @@ public import Foundation
 public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// Count committed words locally for the 高频词 dashboard. Off by default.
     public var usageStats = false
-    /// ⌃⌥P rewrites the selected text with AI. Off by default.
+    /// AI actions rewrite the selected or just typed text on request. Off by default.
     public var aiPolish = false
     /// "apple" (on-device) or "openai" (OpenAI-compatible endpoint, user key).
     public var aiProvider = "apple"
@@ -20,6 +20,10 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     public var panelMenuButton = true
     /// Holding this modifier on its own opens the quick menu from the keyboard.
     public var menuHoldKey = ModifierHold.Key.option
+    /// The combinations that open the quick menu and its AI page, in the key recorder's
+    /// notation. Always in effect, like `submitTranslationShortcut`.
+    public var quickMenuShortcut = ShortcutAction.quickMenu.defaultShortcut
+    public var aiActionsShortcut = ShortcutAction.aiActions.defaultShortcut
     /// The user's own AI actions (name + prompt), listed in the quick menu after
     /// 润色 and 翻译.
     public var aiActions: [AIAction] = []
@@ -129,6 +133,8 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
         translationModel = (try? container.decodeIfPresent(String.self, forKey: .translationModel)) ?? defaults.translationModel
         // A value of the wrong type costs that shortcut only, not the whole file.
         submitTranslationShortcut = (try? container.decodeIfPresent(String.self, forKey: .submitTranslationShortcut)) ?? defaults.submitTranslationShortcut
+        quickMenuShortcut = (try? container.decodeIfPresent(String.self, forKey: .quickMenuShortcut)) ?? defaults.quickMenuShortcut
+        aiActionsShortcut = (try? container.decodeIfPresent(String.self, forKey: .aiActionsShortcut)) ?? defaults.aiActionsShortcut
         let stored = (try? container.decodeIfPresent([Lossy<TranslationLanguage>].self, forKey: .translationLanguages)) ?? nil
         translationLanguages = stored.flatMap(Self.usableLanguages) ?? Self.legacyLanguages(decoder)
     }

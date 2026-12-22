@@ -259,7 +259,7 @@ struct ShortcutSettingsTests {
         #expect(match(defaults, 36, "\r", Self.option) == .submit)
         // The keypad Enter submits like Return.
         #expect(match(defaults, 76, "\u{3}", Self.option) == .submit)
-        #expect(match(defaults, 0, "a", Self.hyper) == nil)
+        #expect(match(defaults, 40, "k", Self.hyper) == nil)
     }
 
     /// Letters and digits are matched by character like the recorder stores them, so the
@@ -389,12 +389,46 @@ struct ShortcutSettingsTests {
         #expect(defaults.action(holding: "Alt+Control+f") == nil)
     }
 
-    @Test func rejectsTheFixedShortcuts() {
+    // MARK: - The quick menu and AI actions
+
+    @Test func theMenuShortcutsMatchAndCanBeChanged() {
         let defaults = bindings()
+        #expect(match(defaults, 46, "m", Self.hyper) == .quickMenu)
+        #expect(match(defaults, 0, "a", Self.hyper) == .aiActions)
+        // The keys they had before belong to the application now, until the user takes them back.
+        #expect(match(defaults, 46, "m", Self.control | Self.option) == nil)
+        #expect(match(defaults, 35, "p", Self.control | Self.option) == nil)
         for action in Self.sampleActions {
-            #expect(defaults.issue(recording: "Control+Alt+p", for: action) == .reserved(.aiActions))
-            #expect(defaults.issue(recording: "Control+Alt+m", for: action) == .reserved(.quickMenu))
+            #expect(defaults.issue(recording: "Control+Alt+Super+m", for: action) == .duplicate(.quickMenu))
+            #expect(defaults.issue(recording: "Control+Alt+Super+a", for: action) == .duplicate(.aiActions))
         }
+        #expect(defaults.issue(recording: "Control+Alt+m", for: .quickMenu) == nil)
+        #expect(defaults.issue(recording: "Alt+m", for: .quickMenu) == .producesCharacter)
+        #expect(defaults.issue(recording: "Control+Alt+Super+e", for: .aiActions) == .duplicate(.english))
+        #expect(defaults.action(holding: "Super+Alt+Control+M") == .quickMenu)
+        let old = bindings { $0[shortcut: .quickMenu] = "Control+Alt+m"; $0[shortcut: .aiActions] = "Control+Alt+p" }
+        #expect(match(old, 46, "m", Self.control | Self.option) == .quickMenu)
+        #expect(match(old, 35, "p", Self.control | Self.option) == .aiActions)
+        #expect(match(old, 46, "m", Self.hyper) == nil)
+    }
+
+    /// Both always have a key: an empty or unusable value is the default.
+    @Test func theMenuShortcutsCannotBeCleared() throws {
+        let damaged = ShortcutBindings(features: try features(#"{"quickMenuShortcut":"","aiActionsShortcut":7}"#))
+        #expect(damaged[.quickMenu] == "Control+Alt+Super+m")
+        #expect(damaged[.aiActions] == "Control+Alt+Super+a")
+        #expect(bindings { $0[shortcut: .aiActions] = "m" }[.aiActions] == "Control+Alt+Super+a")
+    }
+
+    /// A features file from before they were configurable: a language that uses the new
+    /// default keeps it, and the menu stays at its old key.
+    @Test func aLanguageKeepsTheKeyTheMenuMovedTo() throws {
+        let stored = ShortcutBindings(features: try features(
+            #"{"translationLanguages":[{"code":"fr","shortcut":"Control+Alt+Super+m"},{"code":"de","shortcut":"Control+Alt+Super+a"}]}"#))
+        #expect(stored[.language(Self.french)] == "Control+Alt+Super+m")
+        #expect(stored[.language(Self.german)] == "Control+Alt+Super+a")
+        #expect(stored[.quickMenu] == "Control+Alt+m")
+        #expect(stored[.aiActions] == "Control+Alt+p")
     }
 
     @Test func rejectsBareKeys() {
@@ -426,8 +460,8 @@ struct ShortcutSettingsTests {
     @Test func everyIssueNamesItsCauseInChinese() {
         #expect(ShortcutIssue.duplicate(.japanese).message.contains(ShortcutAction.japanese.title))
         #expect(ShortcutIssue.duplicate(.submit).message.contains(ShortcutAction.submit.title))
-        #expect(ShortcutIssue.reserved(.aiActions).message.contains("AI"))
-        #expect(ShortcutIssue.reserved(.quickMenu).message.contains("快捷菜单"))
+        #expect(ShortcutIssue.duplicate(.aiActions).message.contains("AI"))
+        #expect(ShortcutIssue.duplicate(.quickMenu).message.contains("快捷菜单"))
         for issue: ShortcutIssue in [.unsupported, .needsModifier, .producesCharacter] {
             #expect(!issue.message.isEmpty)
         }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Rewrites text the user explicitly selected and asked to polish (⌃⌥P in the input
+/// Rewrites text the user explicitly selected and asked to polish (AI actions in the input
 /// method). Only that selection is sent — never what is being composed, never learned
 /// frequencies. Returns up to three variants for the candidate window.
 public struct TextPolisher: Sendable {

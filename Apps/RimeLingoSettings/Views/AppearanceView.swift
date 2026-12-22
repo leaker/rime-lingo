@@ -59,7 +59,7 @@ struct AppearanceView: View {
                 Toggle(isOn: Binding(get: { model.features.panelMenuButton }, set: { on in model.updateFeatures { $0.panelMenuButton = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("在候选窗末尾显示 RimeLingo 菜单按钮")
-                        Text("点按钮或按 ⌃⌥M 打开。长按触发键在「快捷键 → 快捷菜单」中设置。")
+                        Text("点按钮或按 \(model.keys(.quickMenu)) 打开。长按触发键和这个组合键在「快捷键 → 快捷菜单」中设置。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

@@ -58,7 +58,7 @@ struct TranslationView: View {
                 Menu {
                     ForEach(available, id: \.code) { target in
                         Button(target.displayName) {
-                            model.updateFeatures { $0.addTranslationLanguage(target, others: catalogHotkeys) }
+                            model.updateFeatures { $0.addTranslationLanguage(target, others: model.catalogHotkeys) }
                         }
                     }
                 } label: {
@@ -74,7 +74,9 @@ struct TranslationView: View {
             .disabled(!features.liveTranslation)
 
             Section {
-                submitRow(bindings: bindings)
+                // Not clearable: it is the way to insert a translation.
+                ActionShortcutRow(action: .submit, title: ShortcutAction.submit.title,
+                                  detail: "把译文写进应用；翻译失败时再按一次重试。选中文字翻译时用它替换选区。")
                 keyNote("上屏原文", "↩")
                 keyNote("关闭翻译", "再按一次语言快捷键")
                 keyNote("切换语言", "按另一种语言的快捷键")
@@ -150,7 +152,7 @@ struct TranslationView: View {
         let index = bindings.languages.firstIndex(of: target) ?? 0
         return LabeledContent {
             HStack(spacing: 4) {
-                KeyRecorder(value: current, placeholder: "未设置") { assign($0, to: action) }
+                KeyRecorder(value: current, placeholder: "未设置") { refusals[action] = model.assign($0, to: action) }
                     .accessibilityLabel("\(action.title)快捷键")
                 // Fixed slot so recorders line up whether or not the key is set.
                 ZStack {
@@ -195,36 +197,6 @@ struct TranslationView: View {
         }
     }
 
-    /// The submit shortcut cannot be cleared: it is the way to insert a translation.
-    private func submitRow(bindings: ShortcutBindings) -> some View {
-        let action = ShortcutAction.submit
-        let current = bindings[action]
-        return LabeledContent {
-            HStack(spacing: 4) {
-                KeyRecorder(value: current) { assign($0, to: action) }
-                    .accessibilityLabel("\(action.title)快捷键")
-                // The slot of a language row's clear button, so the recorders line up.
-                Color.clear.frame(width: 18, height: 1)
-                Button {
-                    assign(action.defaultShortcut, to: action)
-                } label: {
-                    Image(systemName: "arrow.uturn.backward.circle")
-                }
-                .buttonStyle(.borderless)
-                .disabled(current == action.defaultShortcut)
-                .help("恢复默认：\(HotkeyFormatter.display(action.defaultShortcut))")
-                .accessibilityLabel("恢复\(action.title)的默认快捷键")
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(action.title)
-                Text("把译文写进应用；翻译失败时再按一次重试。选中文字翻译时用它替换选区。")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                refusal(for: action)
-            }
-        }
-    }
-
     @ViewBuilder
     private func refusal(for action: ShortcutAction) -> some View {
         if let refusal = refusals[action] {
@@ -237,29 +209,6 @@ struct TranslationView: View {
         LabeledContent(title) {
             Text(keys).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    // MARK: - Writing
-
-    /// The catalog's hotkey settings as stored, for duplicate detection.
-    private var catalogHotkeys: [(shortcut: String, title: String)] {
-        model.catalog.settings.flatMap { setting -> [(shortcut: String, title: String)] in
-            switch setting.type {
-            case .hotkey: [(model.value(setting)?.stringValue ?? "", setting.title)]
-            case .hotkeyList: (model.value(setting)?.listValue ?? []).compactMap(\.stringValue).map { ($0, setting.title) }
-            default: []
-            }
-        }
-    }
-
-    /// Recording and restoring take the same checks; a refused value is not saved.
-    private func assign(_ shortcut: String, to action: ShortcutAction) {
-        if let issue = ShortcutBindings(features: model.features).issue(recording: shortcut, for: action, others: catalogHotkeys) {
-            refusals[action] = "未采用 \(HotkeyFormatter.display(shortcut))：\(issue.message)"
-            return
-        }
-        refusals[action] = nil
-        model.updateFeatures { $0[shortcut: action] = shortcut }
     }
 }
 

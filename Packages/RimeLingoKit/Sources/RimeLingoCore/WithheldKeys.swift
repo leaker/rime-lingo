@@ -39,12 +39,8 @@ public enum WithheldKeys {
         bindings: ShortcutBindings, translationEnabled: Bool, schemeMenu: [String],
         menuOrActionOpen: Bool, selectionPreviewOpen: Bool, keyCode: (Character) -> UInt16?
     ) -> Set<Key> {
-        // ⌃⌥M (quick menu) and ⌃⌥P (AI actions) are matched by key position.
-        var keys: Set<Key> = [
-            Key(keyCode: 46, modifiers: [.control, .alt], character: "m"),
-            Key(keyCode: 35, modifiers: [.control, .alt], character: "p")
-        ]
-        for shortcut in schemeMenu { keys.formUnion(held(for: shortcut, keyCode: keyCode)) }
+        var keys: Set<Key> = []
+        for shortcut in [bindings[.quickMenu], bindings[.aiActions]] + schemeMenu { keys.formUnion(held(for: shortcut, keyCode: keyCode)) }
         if menuOrActionOpen {
             keys.insert(Key(keyCode: returnKey, modifiers: [], character: "\r"))
             keys.insert(Key(keyCode: enterKey, modifiers: [], character: "\u{3}"))

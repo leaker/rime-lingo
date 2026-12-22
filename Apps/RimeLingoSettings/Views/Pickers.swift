@@ -113,6 +113,45 @@ struct KeyRecorder: NSViewRepresentable {
     }
 }
 
+/// An action that always has a shortcut: record another one or go back to the default.
+struct ActionShortcutRow: View {
+    @Environment(SettingsModel.self) private var model
+    let action: ShortcutAction
+    let title: String
+    let detail: String
+    /// Why the last recording or restore was refused.
+    @State private var refusal: String?
+
+    var body: some View {
+        let current = ShortcutBindings(features: model.features)[action]
+        LabeledContent {
+            HStack(spacing: 4) {
+                KeyRecorder(value: current) { refusal = model.assign($0, to: action) }
+                    .accessibilityLabel("\(action.title)快捷键")
+                // The slot of a language row's clear button, so the recorders line up.
+                Color.clear.frame(width: 18, height: 1)
+                Button {
+                    refusal = model.assign(action.defaultShortcut, to: action)
+                } label: {
+                    Image(systemName: "arrow.uturn.backward.circle")
+                }
+                .buttonStyle(.borderless)
+                .disabled(current == action.defaultShortcut)
+                .help("恢复默认：\(HotkeyFormatter.display(action.defaultShortcut))")
+                .accessibilityLabel("恢复\(action.title)的默认快捷键")
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let refusal {
+                    Text(refusal).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
 /// Several hotkeys shown as removable chips, with a recorder to add one.
 struct HotkeyListControl: View {
     let values: [String]

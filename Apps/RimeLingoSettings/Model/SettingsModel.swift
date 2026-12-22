@@ -146,6 +146,34 @@ final class SettingsModel {
         perform { try store.reset(setting) }
     }
 
+    // MARK: - RimeLingo's own shortcuts
+
+    /// The key of `action` as it is in effect, for texts that name it.
+    func keys(_ action: ShortcutAction) -> String {
+        HotkeyFormatter.display(ShortcutBindings(features: features)[action])
+    }
+
+    /// The catalog's hotkey settings as stored, for duplicate detection.
+    var catalogHotkeys: [(shortcut: String, title: String)] {
+        catalog.settings.flatMap { setting -> [(shortcut: String, title: String)] in
+            switch setting.type {
+            case .hotkey: [(value(setting)?.stringValue ?? "", setting.title)]
+            case .hotkeyList: (value(setting)?.listValue ?? []).compactMap(\.stringValue).map { ($0, setting.title) }
+            default: []
+            }
+        }
+    }
+
+    /// Recording and restoring take the same checks. A refused shortcut is not saved, and
+    /// the reason is returned.
+    func assign(_ shortcut: String, to action: ShortcutAction) -> String? {
+        if let issue = ShortcutBindings(features: features).issue(recording: shortcut, for: action, others: catalogHotkeys) {
+            return "未采用 \(HotkeyFormatter.display(shortcut))：\(issue.message)"
+        }
+        updateFeatures { $0[shortcut: action] = shortcut }
+        return nil
+    }
+
     func setting(_ id: String) -> SettingCatalog.Setting? { catalog.setting(id) }
 
     /// The primary schema's name when it sets `setting` itself, out of reach of the

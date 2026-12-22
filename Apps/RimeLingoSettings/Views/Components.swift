@@ -111,11 +111,13 @@ private struct QuickMenuShortcutsSection: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            LabeledContent("组合键打开", value: "⌃⌥M（固定）")
+            ActionShortcutRow(action: .quickMenu, title: "组合键打开", detail: "不用长按，按一下就打开快捷菜单。")
+            ActionShortcutRow(action: .aiActions, title: "AI 处理",
+                              detail: "直接打开菜单里的「AI 处理」，对选中或刚打的文字翻译、润色、简繁转换。")
         } header: {
             Text("快捷菜单")
         } footer: {
-            Text("有译文等待提交时，如果长按键与「提交译文」用的是同一个修饰键，长按不会打开菜单，以免误触；单独指定左侧或右侧的键不受影响。此时以及关闭长按后，仍可用 ⌃⌥M 打开。方案选单是切换输入方案和开关的菜单，触发键在下方单独设置。")
+            Text("有译文等待提交时，如果长按键与「提交译文」用的是同一个修饰键，长按不会打开菜单，以免误触；单独指定左侧或右侧的键不受影响。此时以及关闭长按后，仍可用组合键打开。方案选单是切换输入方案和开关的菜单，触发键在下方单独设置。")
         }
     }
 }
@@ -173,7 +175,7 @@ private struct ScriptSection: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("默认输出")
-                    Text("打字时按 ⌃⇧4 临时切换。已经打出的文字：选中或刚打完后按 ⌃⌥P，选「简繁转换」，在本机转换，不经过 AI。")
+                    Text("打字时按 ⌃⇧4 临时切换。已经打出的文字：选中或刚打完后按 \(model.keys(.aiActions))，选「简繁转换」，在本机转换，不经过 AI。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -231,7 +233,7 @@ struct SettingRow: View {
         .padding(.vertical, 2)
     }
 
-    /// A translation shortcut is matched before the key reaches the engine, so a hotkey
+    /// One of RimeLingo's own shortcuts is matched before the key reaches the engine, so a hotkey
     /// equal to one would never fire: it is refused with the reason shown in the row.
     private func accepts(_ hotkey: String) -> Bool {
         if let action = ShortcutBindings(features: model.features).action(holding: hotkey) {
