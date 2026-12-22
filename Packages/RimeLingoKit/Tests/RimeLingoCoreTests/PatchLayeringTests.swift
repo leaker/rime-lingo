@@ -136,6 +136,58 @@ struct PatchLayeringTests {
         #expect(try FileManager.default.attributesOfItem(atPath: shim.path)[.modificationDate] as? Date == rewritten)
     }
 
+    /// ⌃⌥⌘S opens the scheme menu and Rime's usual keys no longer do; a user's own list,
+    /// hand-written or recorded in Settings, wins over the shipped one.
+    @Test func shippedDefaultsOpenTheSchemeMenuWithAFreeKey() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sharedDefaults = shared.appendingPathComponent("rimelingo/defaults")
+        try FileManager.default.createDirectory(at: sharedDefaults, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"),
+                                         to: sharedDefaults.appendingPathComponent("default.yaml"))
+        try """
+        config_version: "test"
+        schema_list:
+          - schema: menu_test
+        switcher:
+          caption: 〔方案选单〕
+          hotkeys: [Control+grave, Control+Shift+grave, F4]
+        """.write(to: shared.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
+        try """
+        schema:
+          schema_id: menu_test
+          name: Menu test
+        engine:
+          processors: [express_editor]
+          segmentors: [fallback_segmentor]
+          translators: [echo_translator]
+        """.write(to: shared.appendingPathComponent("menu_test.schema.yaml"), atomically: true, encoding: .utf8)
+        try layers.installShim(.default)
+
+        // Key events as macOS delivers them: ⌃⌥⌘S, ⌃` and F4.
+        let control: UInt = 1 << 18, option: UInt = 1 << 19, command: UInt = 1 << 20
+        func opensMenu(_ keyCode: UInt16, _ characters: String, _ flags: UInt) throws -> Bool {
+            let session = try RimeEngine.shared.createSession()
+            #expect(session.selectSchema("menu_test"))
+            let (keysym, mask) = try #require(RimeKey.translate(
+                keyCode: keyCode, charactersIgnoringModifiers: characters, characters: characters, flags: flags))
+            return session.processKey(keysym, modifiers: mask) && !session.context().candidates.isEmpty
+        }
+
+        #expect(try deploy().value(at: "switcher/hotkeys")?.listValue == ["Control+Alt+Super+s"])
+        #expect(try opensMenu(1, "s", control | option | command))
+        #expect(try !opensMenu(50, "`", control))
+        #expect(try !opensMenu(1, "s", control | option))
+
+        try "patch:\n  switcher/hotkeys: [F4]\n".write(to: layers.importedURL(.default), atomically: true, encoding: .utf8)
+        #expect(try deploy().value(at: "switcher/hotkeys")?.listValue == ["F4"])
+        let store = SettingsStore(paths: paths)
+        try store.set(.list(["Control+grave"]), for: #require(store.catalog.setting("switcher.hotkeys")))
+        #expect(try deploy().value(at: "switcher/hotkeys")?.listValue == ["Control+grave"])
+        #expect(try opensMenu(50, "`", control))
+        #expect(try !opensMenu(1, "s", control | option | command))
+    }
+
     /// rime-ice types · for ` (its default.yaml); the shipped defaults bring the backtick back
     /// in every schema that takes its punctuation from default.yaml, and a switch in Settings
     /// restores the interpunct.

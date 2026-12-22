@@ -68,14 +68,12 @@
       "id": "switcher.hotkeys",
       "group": "keys",
       "title": "方案选单快捷键",
-      "description": "唤出「方案选单」的热键列表。出厂默认 Control+grave / Control+Shift+grave / F4。",
+      "description": "打开「方案选单」的快捷键，可以设置多个。默认 ⌃⌥⌘S，常用应用很少占用。习惯 Rime 原来的 ⌃` 或 F4，可以在这里添加回来，但它们在 VS Code 等编辑器里另有用途。",
       "file": "default",
       "keypath": "switcher/hotkeys",
       "type": "hotkeyList",
       "default": [
-        "Control+grave",
-        "Control+Shift+grave",
-        "F4"
+        "Control+Alt+Super+s"
       ],
       "doc": "#switcher"
     },

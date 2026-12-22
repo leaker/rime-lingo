@@ -10,3 +10,10 @@ patch:
   # switches it back (catalog setting punctuator.grave); the interpunct is also at
   # vdian / vjgh, and names that use it are in the dictionary.
   "punctuator/half_shape/`": "`"
+
+  # Rime's usual keys for the scheme menu are taken: VS Code, Zed and JetBrains IDEs toggle
+  # the terminal or switch tools with ⌃`, VS Code opens a new terminal with ⌃⇧`, and F4 is
+  # bound in all three. ⌃⌥⌘ with a letter is almost unused, and the translation shortcuts
+  # are there too. Any other key can be recorded in Settings (switcher.hotkeys).
+  "switcher/hotkeys":
+    - Control+Alt+Super+s

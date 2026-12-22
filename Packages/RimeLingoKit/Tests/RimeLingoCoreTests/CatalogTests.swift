@@ -50,6 +50,19 @@ extension CatalogTests {
         #expect(grave.options?.map(\.value) == ["`", "·"])
     }
 
+    /// The scheme menu key shown in Settings is the shipped one, and no translation shortcut
+    /// or fixed key of RimeLingo uses it.
+    @Test func schemeMenuDefaultIsTheShippedOneAndFree() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let shipped = try ConfigLayers.patchEntries(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"))
+        let hotkeys = try #require(catalog.setting("switcher.hotkeys"))
+        #expect(shipped.first { $0.key == hotkeys.keypath }?.value == hotkeys.default)
+        for key in try #require(hotkeys.default?.listValue).compactMap(\.stringValue) {
+            #expect(TranslationShortcutBindings(features: RimeLingoFeatures()).action(holding: key) == nil)
+        }
+    }
+
     /// Frontend options the RimeLingo candidate panel does not implement must not be offered
     /// (behavior must match the label).
     @Test func catalogOffersOnlyImplementedFrontendOptions() {

@@ -4,12 +4,19 @@ import SwiftUI
 struct SchemasView: View {
     @Environment(SettingsModel.self) private var model
 
+    /// Names the key that opens the scheme menu as it is set now.
+    private var subtitle: LocalizedStringKey {
+        let hotkey = model.catalog.setting("switcher.hotkeys").flatMap { model.value($0)?.listValue?.first?.stringValue }
+        let key = hotkey.map { "（\(HotkeyFormatter.display($0))）" } ?? ""
+        return "启用与排序输入方案。第一个是默认方案，其余可在方案选单\(key)中切换。"
+    }
+
     var body: some View {
         let enabled = model.enabledSchemas
         let available = model.availableSchemas
         let byID = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
         Form {
-            Section { PaneHeader(title: "输入方案", subtitle: "启用与排序输入方案。第一个是默认方案，其余可在方案选单（⌃⇧`）中切换。", symbol: "character.book.closed") }
+            Section { PaneHeader(title: "输入方案", subtitle: subtitle, symbol: "character.book.closed") }
 
             Section("已启用") {
                 if enabled.isEmpty {
