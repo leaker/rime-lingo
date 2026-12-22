@@ -241,12 +241,14 @@ final class InputEngine {
             activeController?.exitLive(client: nil, announce: false)
             liveTarget = nil
         }
-        // The model that was given up leaves the memory, and the one the user just picked is
-        // made ready. One that stays in memory is loaded right after a login as well; one that
-        // may leave it waits until it is about to be used.
-        let isPicked = features.translationModel != previous.translationModel && !isStartup
-        if isStartup || isPicked || features.unloadsIdleTranslationModel != previous.unloadsIdleTranslationModel {
-            prepareTranslationModel(loads: isPicked || !features.unloadsIdleTranslationModel)
+        let isTranslating = liveTarget != nil || selection.isActive || activeController?.polish?.usesTranslationModel == true
+        switch TranslationModelUpkeep.decide(
+            previous: isStartup ? nil : previous, current: features,
+            isRunning: translationModelStatus.phase != .stopped, isTranslating: isTranslating) {
+        case .load: prepareTranslationModel()
+        case .stop: stopTranslationModel()
+        // A model that was given up leaves the memory all the same.
+        case .leave: prepareTranslationModel(loads: false)
         }
     }
 

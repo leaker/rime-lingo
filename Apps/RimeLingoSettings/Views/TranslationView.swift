@@ -102,7 +102,7 @@ struct TranslationView: View {
         return Section {
             ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
             ModelServiceRow()
-            unloadToggle(features)
+            memoryToggles(features)
             ModelChoiceRow(
                 title: "macOS 内置翻译",
                 detail: onDeviceModelSupported
@@ -137,21 +137,29 @@ struct TranslationView: View {
         } header: {
             Text("翻译模型")
         } footer: {
-            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。选用后就载入内存并试译一句，之后翻译不用等。快捷菜单里的「翻译」也用这里选的模型。")
+            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。快捷菜单里的「翻译」也用这里选的模型。")
         }
     }
 
-    /// For those who need the memory more than a translation without a wait. Shown with the
-    /// first model on this Mac.
+    /// When the model is started and when it ends. Shown with the first model on this Mac.
     @ViewBuilder
-    private func unloadToggle(_ features: RimeLingoFeatures) -> some View {
+    private func memoryToggles(_ features: RimeLingoFeatures) -> some View {
         if LocalTranslationModel.all.contains(where: { TranslationModelLibrary.shared.state(of: $0) == .ready }) {
+            Toggle(isOn: Binding(
+                get: { features.startsTranslationModelOnDemand },
+                set: { on in model.updateFeatures { $0.startsTranslationModelOnDemand = on } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("不用翻译时不启动翻译服务")
+                    Text("打开时，登录后只有中文输入，不载入 Hy-MT3。按下语言快捷键、翻译选中的文字或用快捷菜单翻译时才载入，第一次要等几秒到十几秒；关闭「实时翻译」时会停止它。关闭这个开关后，登录后就自动载入，第一次翻译也不用等。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Toggle(isOn: Binding(
                 get: { features.unloadsIdleTranslationModel },
                 set: { on in model.updateFeatures { $0.unloadsIdleTranslationModel = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("长时间不用时释放内存")
-                    Text("关闭时，选中的 Hy-MT3 在登录后就载入，并一直留在内存里，随时可以马上翻译。打开后，10 分钟没有翻译就释放内存，下次翻译要先等它重新载入。")
+                    Text("关闭时，Hy-MT3 载入后一直留在内存里，随时可以马上翻译。打开后，10 分钟没有翻译就释放内存，下次翻译要先等它重新载入。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -343,7 +351,7 @@ private struct ModelServiceRow: View {
             case .endpoint: "现在用自备接口翻译。"
             case .model: ""
             }
-            return "不占用内存。\(current)想再用 Hy-MT3，选中它就会重新载入。"
+            return "不占用内存。\(current)想再用 Hy-MT3，选中它就行。"
         }
     }
 }
@@ -442,7 +450,11 @@ private struct LocalModelRow: View {
     private func select() { model.updateFeatures { $0.translationModel = translationModel.id } }
 
     /// Files that were missing under the current choice: choosing it again would change nothing.
-    private func download() { library.download(translationModel) { isSelected ? library.loadService() : select() } }
+    private func download() {
+        library.download(translationModel) {
+            if !isSelected { select() } else if !model.features.startsTranslationModelOnDemand { library.loadService() }
+        }
+    }
 
     private func delete() {
         // Another model translates only when this one is really gone.

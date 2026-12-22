@@ -48,8 +48,12 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// `endpointTranslation`. Empty until the user chose: the model of the AI assistant
     /// (`aiProvider`) translates as well then. Read through `translationSource`.
     public var translationModel = ""
+    /// Start a local translation model only when translation is used, so that whoever does not
+    /// translate has a Chinese input method and nothing else in memory. Off: it is loaded when
+    /// the input method starts. Applied by `TranslationModelUpkeep`.
+    public var startsTranslationModelOnDemand = true
     /// Give the memory of a local translation model back after a while without a translation.
-    /// Off: it is loaded when the input method starts and stays, so no translation waits for it.
+    /// Off: once loaded it stays, so no later translation waits for it.
     public var unloadsIdleTranslationModel = false
     public static let builtInTranslation = "apple"
     public static let endpointTranslation = "openai"
@@ -132,6 +136,8 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
         traditional = try container.decodeIfPresent(Bool.self, forKey: .traditional) ?? defaults.traditional
         asciiPunct = try container.decodeIfPresent(Bool.self, forKey: .asciiPunct) ?? defaults.asciiPunct
         liveTranslation = try container.decodeIfPresent(Bool.self, forKey: .liveTranslation) ?? defaults.liveTranslation
+        startsTranslationModelOnDemand = (try? container.decodeIfPresent(Bool.self, forKey: .startsTranslationModelOnDemand))
+            ?? defaults.startsTranslationModelOnDemand
         unloadsIdleTranslationModel = (try? container.decodeIfPresent(Bool.self, forKey: .unloadsIdleTranslationModel))
             ?? defaults.unloadsIdleTranslationModel
         polishTranslation = (try? container.decodeIfPresent(Bool.self, forKey: .polishTranslation)) ?? defaults.polishTranslation

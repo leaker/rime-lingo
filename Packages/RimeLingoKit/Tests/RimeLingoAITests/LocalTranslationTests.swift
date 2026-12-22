@@ -270,6 +270,7 @@ struct LocalModelSelectionTests {
         #expect(!features.unloadsIdleTranslationModel)
         features.translationModel = LocalTranslationModel.medium.id
         features.unloadsIdleTranslationModel = true
+        features.startsTranslationModelOnDemand = false
         #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)) == features)
         #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: Data(#"{"translationModel":3}"#.utf8)).translationModel.isEmpty)
     }
