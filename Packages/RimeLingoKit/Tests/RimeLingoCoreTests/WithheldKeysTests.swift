@@ -2,14 +2,15 @@
 import Testing
 
 struct WithheldKeysTests {
-    private let layout: [Character: UInt16] = ["e": 14, "j": 38, "k": 40]
+    private let layout: [Character: UInt16] = ["e": 14, "j": 38, "k": 40, "s": 1]
 
     private func needed(
-        _ features: RimeLingoFeatures = RimeLingoFeatures(), translation: Bool = true, menu: Bool = false, preview: Bool = false
+        _ features: RimeLingoFeatures = RimeLingoFeatures(), translation: Bool = true, schemeMenu: [String] = [],
+        menu: Bool = false, preview: Bool = false
     ) -> Set<WithheldKeys.Key> {
         WithheldKeys.needed(
             bindings: TranslationShortcutBindings(features: features), translationEnabled: translation,
-            menuOrActionOpen: menu, selectionPreviewOpen: preview) { layout[$0] }
+            schemeMenu: schemeMenu, menuOrActionOpen: menu, selectionPreviewOpen: preview) { layout[$0] }
     }
 
     private let always: Set<WithheldKeys.Key> = [
@@ -36,6 +37,14 @@ struct WithheldKeysTests {
             .init(keyCode: 36, modifiers: .alt, character: "\r"),
             .init(keyCode: 76, modifiers: .alt, character: "\u{3}")
         ]))
+    }
+
+    @Test func holdsTheSchemeMenuKeys() {
+        #expect(needed(translation: false, schemeMenu: ["Control+Alt+Super+s"])
+            == always.union([.init(keyCode: 1, modifiers: [.control, .alt, .command], character: "s")]))
+        // A key the user went back to is held too; keys without ⌃ or ⌘ arrive by themselves.
+        #expect(needed(translation: false, schemeMenu: ["Control+grave", "F4", "Alt+Shift+F4"])
+            == always.union([.init(keyCode: 50, modifiers: .control, character: "`")]))
     }
 
     @Test func returnAndTabAreHeldOnlyWhileAMenuOrActionIsOpen() {

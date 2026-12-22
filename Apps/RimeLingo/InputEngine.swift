@@ -52,6 +52,8 @@ final class InputEngine {
     let logger = Logger(subsystem: "com.leelib.rimelingo", category: "engine")
     private(set) var paths: RimeLingoPaths
     private(set) var frontend: ConfigValue = .map([])
+    /// librime's hotkeys for the scheme menu, as deployed (`switcher/hotkeys`).
+    private(set) var schemeMenuHotkeys: [String] = []
     private(set) var isDark = false
     /// Incremented on every (re)initialization so controllers can drop stale sessions.
     private(set) var generation = 0
@@ -165,6 +167,7 @@ final class InputEngine {
         // The frontend config is not part of librime's workspace update; build it here.
         guard deployLock != nil else {
             followPrimarySchema()
+            reloadSchemeMenuHotkeys()
             reloadFrontend()
             observeReloadRequests()
             startUsageStats()
@@ -599,7 +602,7 @@ final class InputEngine {
     /// The primary schema is the first of the schema list (输入方案 › 已启用). librime
     /// starts new sessions with the schema used last instead, so when the user changes
     /// the primary in Settings, switch to it and make it the remembered one. Later
-    /// switches with ⌃` are the user's and stay remembered as usual.
+    /// switches in the scheme menu are the user's and stay remembered as usual.
     func followPrimarySchema() {
         guard let primary = RimeEngine.shared.schemaList().first?.id else { return }
         let key = "appliedPrimarySchema"
@@ -618,6 +621,7 @@ final class InputEngine {
         if ok, awaitingDeployAck { ConfigLayers(paths: paths).markDeployed() }
         awaitingDeployAck = false
         if ok { followPrimarySchema() }
+        reloadSchemeMenuHotkeys()
         let failure = syncInProgress ? "同步失败，详见日志" : "部署失败，详见日志"
         syncInProgress = false
         deployLock = nil
@@ -625,6 +629,12 @@ final class InputEngine {
         pendingRequests = []
         finishImport(deployed: schemasDeployed ?? ok)
         drainDeployQueue()
+    }
+
+    private func reloadSchemeMenuHotkeys() {
+        guard let config = try? RimeEngine.shared.openConfig("default") else { return }
+        schemeMenuHotkeys = config.stringList("switcher/hotkeys")
+        WithheldKeyWatch.shared.refresh()
     }
 
     private func shippedTargets() -> [ConfigTarget] {

@@ -30,18 +30,21 @@ public enum WithheldKeys {
 
     /// The keys to hold right now, and no others: a held key never reaches the application.
     /// - Parameters:
+    ///   - schemeMenu: librime's hotkeys for the scheme menu. The shipped one is free in Zed; a
+    ///     key the user chose works there as everywhere else, whatever Zed does with it.
     ///   - menuOrActionOpen: the quick menu or an AI action owns the keyboard (Return, Tab).
     ///   - selectionPreviewOpen: the submit shortcut replaces the selected text.
     ///   - keyCode: the key that types a letter or digit in the current layout.
     public static func needed(
-        bindings: TranslationShortcutBindings, translationEnabled: Bool, menuOrActionOpen: Bool,
-        selectionPreviewOpen: Bool, keyCode: (Character) -> UInt16?
+        bindings: TranslationShortcutBindings, translationEnabled: Bool, schemeMenu: [String],
+        menuOrActionOpen: Bool, selectionPreviewOpen: Bool, keyCode: (Character) -> UInt16?
     ) -> Set<Key> {
         // ⌃⌥M (quick menu) and ⌃⌥P (AI actions) are matched by key position.
         var keys: Set<Key> = [
             Key(keyCode: 46, modifiers: [.control, .alt], character: "m"),
             Key(keyCode: 35, modifiers: [.control, .alt], character: "p")
         ]
+        for shortcut in schemeMenu { keys.formUnion(held(for: shortcut, keyCode: keyCode)) }
         if menuOrActionOpen {
             keys.insert(Key(keyCode: returnKey, modifiers: [], character: "\r"))
             keys.insert(Key(keyCode: enterKey, modifiers: [], character: "\u{3}"))
@@ -64,7 +67,9 @@ public enum WithheldKeys {
         let code: UInt16?, character: String
         if let named = HotkeyFormatter.namedKeys.first(where: { $0.value == parsed.key }) {
             code = named.key
-            character = named.key == returnKey ? "\r" : named.key == tabKey ? "\t" : ""
+            // librime tells punctuation keys apart by what they type.
+            let typed = HotkeyFormatter.displayKeys[parsed.key].flatMap { $0.count == 1 && $0.first?.isASCII == true ? $0 : nil }
+            character = named.key == returnKey ? "\r" : named.key == tabKey ? "\t" : typed ?? ""
         } else {
             code = parsed.key.first.flatMap(keyCode)
             character = parsed.key
