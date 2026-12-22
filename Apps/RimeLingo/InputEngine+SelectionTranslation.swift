@@ -129,7 +129,10 @@ extension RimeLingoInputController {
 extension InputEngine {
     /// Called once at start-up.
     func setUpSelectionTranslation() {
-        selection.onChange = { [weak self] snapshot in self?.renderSelectionPreview(snapshot) }
+        selection.onChange = { [weak self] snapshot in
+            WithheldKeyWatch.shared.refresh()
+            self?.renderSelectionPreview(snapshot)
+        }
     }
 
     /// True in a secure context, after dropping the capture and its preview. With no

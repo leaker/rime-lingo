@@ -62,6 +62,12 @@ extension RimeLingoInputController {
             return false
         }
         if hasPendingInput { return true }
+        return hasTextField(client: client)
+    }
+
+    /// Whether the application has a text field in focus, by where its selection and
+    /// caret are; never by any text. The caller has passed the secure-context gate.
+    func hasTextField(client: (any IMKTextInput)?) -> Bool {
         guard let client = client ?? self.client() else { return false }
         let probe = QuickMenuGuard.ClientProbe(
             locatesSelection: client.selectedRange().location != NSNotFound,

@@ -55,7 +55,9 @@ final class InputEngine {
     private(set) var isDark = false
     /// Incremented on every (re)initialization so controllers can drop stale sessions.
     private(set) var generation = 0
-    weak var activeController: RimeLingoInputController?
+    weak var activeController: RimeLingoInputController? {
+        didSet { if activeController !== oldValue { WithheldKeyWatch.shared.refresh() } }
+    }
     /// The active controller unless its context is secure: work the engine starts on its
     /// own (settings reload, theme, schema) must not reach a secure client's session.
     private var eligibleController: RimeLingoInputController? {
@@ -216,6 +218,7 @@ final class InputEngine {
         let translationModel = features.translationModel
         features = RimeLingoFeatures.load(paths)
         translationBindings = TranslationShortcutBindings(features: features)
+        WithheldKeyWatch.shared.refresh()
         if features.traditional != wasTraditional { eligibleController?.applyScriptOption() }
         if features.asciiPunct != wasAsciiPunct, asciiPunct != nil {
             asciiPunct = features.asciiPunct

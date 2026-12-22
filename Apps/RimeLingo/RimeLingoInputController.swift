@@ -19,6 +19,8 @@ final class RimeLingoInputController: IMKInputController {
     private(set) var modifierSides = ModifierSides()
     private var appOptions = InputEngine.AppOptions()
     private var bundleID: String?
+    /// The application this field belongs to, as of its last activation.
+    var applicationID: String? { bundleID }
     private var hasMarkedText = false
     /// The client currently shows marked text of ours (a draft or a composition).
     var showsMarkedText: Bool { hasMarkedText }
@@ -26,7 +28,9 @@ final class RimeLingoInputController: IMKInputController {
     var hasPendingInput: Bool { hasMarkedText || isComposing || !draft.isEmpty }
     private(set) var isComposing = false
     /// Active ⌃⌥P rewrite of the selected text (see RimeLingoInputController+Polish.swift).
-    var polish: PolishSession?
+    var polish: PolishSession? {
+        didSet { if (polish != nil) != (oldValue != nil) { WithheldKeyWatch.shared.refresh() } }
+    }
     /// Open quick menu (see RimeLingoInputController+Menu.swift).
     /// While it is open, Esc and clicks elsewhere are watched outside the key path too
     /// (see `MenuDismissWatch`): every way of closing it ends here.
@@ -36,6 +40,7 @@ final class RimeLingoInputController: IMKInputController {
             guard isOpen != (oldValue != nil) else { return }
             DebugLog.write(isOpen ? "menu open" : "menu close")
             MenuDismissWatch.shared.menuChanged(isOpen: isOpen, controller: self)
+            WithheldKeyWatch.shared.refresh()
         }
     }
     /// Holding one modifier on its own opens the quick menu (keyboard-only entry).
@@ -116,6 +121,7 @@ final class RimeLingoInputController: IMKInputController {
         // when the context turns secure mid-event) is dropped before the session is used.
         if session != nil { compositionDiscarded = true }
         if showedPanel, ownsPanel { engine.panel.hide() }
+        WithheldKeyWatch.shared.release()
     }
 
     /// Back in an eligible context: librime forgets the composition dropped meanwhile,
@@ -292,13 +298,14 @@ final class RimeLingoInputController: IMKInputController {
         let currentFlags = NSEvent.modifierFlags
         lastModifiers = currentFlags.intersection(.deviceIndependentFlagsMask)
         lastDeviceFlags = currentFlags.rawValue
+        modifierSides = ModifierSides()
     }
 
     /// The part of an activation that touches the session and shared state. Runs at
     /// activation, or at the first eligible key when the activation was in a secure context.
     private func finishActivation() {
+        WithheldKeyWatch.shared.refresh()
         engine.refreshTheme()
-        modifierSides = ModifierSides()
         appOptions = engine.appOptions(for: bundleID)
         // Nothing here may call back into the client: it is blocked until activateServer
         // returns. A reused session may be stale if another window of the same app
@@ -352,6 +359,7 @@ final class RimeLingoInputController: IMKInputController {
             this.recentText.reset()
             this.lastModifiers = []
             this.lastDeviceFlags = 0
+            this.modifierSides = ModifierSides()
             this.closeMenu()
             this.cancelPolish()
             this.commitPending(client)
@@ -359,7 +367,6 @@ final class RimeLingoInputController: IMKInputController {
             this.detachSelectionPreview()
             if this.ownsPanel { this.engine.panel.hide() }
             this.engine.usage.flush()
-            this.modifierSides = ModifierSides()
             if this.engine.activeController === this { this.engine.activeController = nil }
         }
         super.deactivateServer(sender)
@@ -434,6 +441,27 @@ final class RimeLingoInputController: IMKInputController {
         return MainActor.assumeIsolated { this.handle(keyEvent, client: client) }
     }
 
+    /// A shortcut the application kept from us arrived as a hot key (`WithheldKeyWatch`):
+    /// it takes the path of an ordinary key press, with the same secure-context gate.
+    func withheldKeyPressed(_ key: WithheldKeys.Key) {
+        let client = textClient
+        guard !blockedBySecureContext(client: client) else { return }
+        guard quickMenu != nil || polish != nil || hasPendingInput || hasTextField(client: client) else {
+            return DebugLog.write("withheld key ignored: no text field")
+        }
+        var flags: NSEvent.ModifierFlags = []
+        if key.modifiers.contains(.control) { flags.insert(.control) }
+        if key.modifiers.contains(.alt) { flags.insert(.option) }
+        if key.modifiers.contains(.shift) { flags.insert(.shift) }
+        if key.modifiers.contains(.command) { flags.insert(.command) }
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: 0, context: nil, characters: key.character, charactersIgnoringModifiers: key.character,
+            isARepeat: false, keyCode: key.keyCode) else { return }
+        let consumed = handle(event, client: client)
+        DebugLog.write("withheld key modifiers=\(flags.rawValue) consumed=\(consumed)")
+    }
+
     private func handle(_ event: NSEvent, client: (any IMKTextInput)?) -> Bool {
         // Secure context: every key passes through untouched. Nothing else happens —
         // no session, no librime call, no state change. The log gets the start and end of
@@ -472,6 +500,8 @@ final class RimeLingoInputController: IMKInputController {
             return false
         }
         engine.activeController = self
+        // Given back in a secure context; a no-op otherwise.
+        WithheldKeyWatch.shared.refresh()
         clearDiscardedComposition()
         // The client of this field changed under a selection preview captured here: it
         // closes, and a session of this field takes the panel back.
