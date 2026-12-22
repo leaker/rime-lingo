@@ -69,6 +69,9 @@ final class UpdateService {
             case .manualOnly: isManualOnly = true
             case .notConfigured, .developmentBuild, .unsupportedLocation: break
             }
+            if let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String, InputMenuName.changed(to: name) {
+                await Task.detached { try? InputMenuName.restartMenu() }.value
+            }
             let relaunched = await coordinator.confirmRelaunch()
             let upgraded = await coordinator.recordLaunch()
             if let relaunched {

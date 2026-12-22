@@ -22,7 +22,7 @@ struct RimeLingoSettingsApp: App {
     }
 
     var body: some Scene {
-        Window("灵译输入法设置", id: "main") {
+        Window(model.isDistributionBuild ? "灵译输入法设置" : "灵译输入法设置（开发版）", id: "main") {
             // The settings layout needs 900 × 620; onboarding sizes the window per step.
             RootView(selection: $selection)
                 .environment(model)

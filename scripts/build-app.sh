@@ -7,6 +7,8 @@
 #   Contents/Resources/mlx-swift_Cmlx.bundle      its GPU code
 #   Contents/Frameworks/librime + rime-plugins, Contents/SharedSupport
 # Used by install-dev.sh and release.sh. Signs ad-hoc unless RIMELINGO_SIGN_IDENTITY is set.
+# The input menu and Finder show the result as a development build unless release.sh asks for
+# the plain name with RIMELINGO_RELEASE_NAME=1.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,6 +60,17 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/Hel
 strip -x -o "$APP/Contents/Helpers/rimelingo-translate" "$HELPER_BUILT/rimelingo-translate"
 ditto "$HELPER_BUILT/mlx-swift_Cmlx.bundle" "$APP/Contents/Resources/mlx-swift_Cmlx.bundle"
 ditto "$BUILT/RimeLingo Settings.app" "$APP/Contents/Applications/RimeLingo Settings.app"
+
+if [[ "${RIMELINGO_RELEASE_NAME:-0}" != 1 ]]; then
+  for bundle in "$APP" "$APP/Contents/Applications/RimeLingo Settings.app"; do
+    for name in "zh-Hans: 开发版" "en: Dev"; do
+      strings="$bundle/Contents/Resources/${name%%:*}.lproj/InfoPlist.strings"
+      plutil -convert xml1 "$strings"
+      sed -i '' "s|</string>|${name#*:}</string>|" "$strings"
+      plutil -convert binary1 "$strings"
+    done
+  done
+fi
 
 # Local builds are signed ad-hoc by default. Set RIMELINGO_SIGN_IDENTITY to a certificate
 # hash to use a real identity — but make sure it is not revoked: macOS treats code

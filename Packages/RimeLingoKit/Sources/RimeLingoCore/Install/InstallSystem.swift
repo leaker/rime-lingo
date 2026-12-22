@@ -50,10 +50,12 @@ public enum ProcessTable {
 /// until the next login). launchd starts them again.
 public enum InputAgents {
     public static let names: Set<String> = ["imklaunchagent", "TextInputMenuAgent", "TextInputSwitcher"]
+    /// The ones that show the names of the input sources, as they were when the agent started.
+    public static let menuNames: Set<String> = ["TextInputMenuAgent", "TextInputSwitcher"]
 
     /// Only Apple's own agents of this user: matched on the executable's name, below
     /// `/System/`, never on a substring.
-    public static func targets(in processes: [ProcessEntry], uid: UInt32) -> [ProcessEntry] {
+    public static func targets(in processes: [ProcessEntry], uid: UInt32, names: Set<String> = names) -> [ProcessEntry] {
         processes.filter {
             $0.uid == uid && $0.path.hasPrefix("/System/") && names.contains(($0.path as NSString).lastPathComponent)
         }
@@ -65,6 +67,25 @@ public enum InputAgents {
         return processes.filter {
             $0.uid == uid && $0.pid != own && URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == wanted
         }
+    }
+}
+
+/// Development builds and releases have different names, and one replaces the other in place:
+/// the input menu would go on showing the name of the build before.
+public enum InputMenuName {
+    static let key = "InputMenuName"
+
+    /// Remembers the name; true when another one was shown before.
+    public static func changed(to name: String, defaults: UserDefaults = .standard) -> Bool {
+        let previous = defaults.string(forKey: key)
+        guard previous != name else { return false }
+        defaults.set(name, forKey: key)
+        return previous != nil
+    }
+
+    public static func restartMenu() throws {
+        let agents = InputAgents.targets(in: ProcessTable.snapshot(), uid: getuid(), names: InputAgents.menuNames)
+        try ProcessSignals.terminate(agents.map(\.pid), grace: 1)
     }
 }
 

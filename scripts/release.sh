@@ -225,10 +225,12 @@ verify_app() {  # <RimeLingo.app>
   done
   [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]] || die "bundle version is not $VERSION"
   [[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]] || die "bundle build is not $BUILD"
+  [[ "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Resources/zh-Hans.lproj/InfoPlist.strings")" == "灵译输入法" ]] \
+    || die "the bundle has the name of a development build"
 }
 
 step "building RimeLingo $VERSION ($BUILD) at ${COMMIT:0:12}"
-RIMELINGO_SIGN_IDENTITY="$IDENTITY" RIMELINGO_REQUIRE_TIMESTAMP=1 bash scripts/build-app.sh
+RIMELINGO_SIGN_IDENTITY="$IDENTITY" RIMELINGO_REQUIRE_TIMESTAMP=1 RIMELINGO_RELEASE_NAME=1 bash scripts/build-app.sh
 [[ -z "$(git status --porcelain)" ]] || die "the build changed tracked files; commit them and start again"
 verify_app "$APP"
 

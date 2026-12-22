@@ -799,7 +799,18 @@ final class StepLog: @unchecked Sendable {
             ProcessEntry(pid: 17, uid: 501, path: "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder")
         ]
         #expect(InputAgents.targets(in: processes, uid: 501).map(\.pid) == [10, 11, 12])
+        #expect(InputAgents.targets(in: processes, uid: 501, names: InputAgents.menuNames).map(\.pid) == [11, 12])
         #expect(InputAgents.targets(in: processes, uid: 503).isEmpty)
+    }
+
+    @Test func theMenuStartsOverOnlyWhenTheNameChanged() throws {
+        let suite = "InputMenuNameTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(!InputMenuName.changed(to: "A", defaults: defaults))
+        #expect(!InputMenuName.changed(to: "A", defaults: defaults))
+        #expect(InputMenuName.changed(to: "A 开发版", defaults: defaults))
+        #expect(InputMenuName.changed(to: "A", defaults: defaults))
     }
 
     @Test func findsOnlyOtherInstancesOfTheInstalledExecutable() {

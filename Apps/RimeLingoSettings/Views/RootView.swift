@@ -84,7 +84,7 @@ struct RootView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("灵译输入法").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
-                        Text("RimeLingo · 设置").font(.caption2).foregroundStyle(Theme.secondaryText)
+                        Text(model.isDistributionBuild ? "RimeLingo · 设置" : "RimeLingo · 开发版").font(.caption2).foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .padding(.vertical, 6)
