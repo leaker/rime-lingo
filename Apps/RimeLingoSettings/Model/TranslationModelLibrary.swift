@@ -25,12 +25,44 @@ final class TranslationModelLibrary {
     private(set) var states: [String: LocalTranslationModelStore.State] = [:]
     private(set) var downloads: [String: Download] = [:]
     private(set) var failures: [String: String] = [:]
+    /// What the input method does with the selected model. Stopped as well while no input
+    /// method runs: the model's process does not outlive it.
+    private(set) var service = LocalTranslationStatus.stopped
+    @ObservationIgnored private var unanswered: Task<Void, Never>?
     /// The models to use once they are there, in the order they were asked for.
     @ObservationIgnored private var awaited: [String] = []
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var samples: [String: [(time: ContinuousClock.Instant, bytes: Int64)]] = [:]
 
-    private init() { refresh() }
+    private init() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: LocalTranslationStatus.changedNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let status = LocalTranslationStatus(userInfo: note.userInfo) else { return }
+            MainActor.assumeIsolated {
+                self?.unanswered?.cancel()
+                self?.service = status
+            }
+        }
+        refresh()
+    }
+
+    // MARK: - The model in memory
+
+    func loadService() { ask(.load) }
+    func stopService() { ask(.stop) }
+
+    private func ask(_ request: LocalTranslationStatus.Request) {
+        unanswered?.cancel()
+        unanswered = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { service = .stopped }
+        }
+        DistributedNotificationCenter.default().postNotificationName(
+            LocalTranslationStatus.requestNotification, object: nil, userInfo: request.userInfo, deliverImmediately: true)
+    }
+
+    // MARK: - Files
 
     var isDownloading: Bool { !tasks.isEmpty }
 
@@ -39,6 +71,7 @@ final class TranslationModelLibrary {
     /// The files may have been changed in Finder.
     func refresh() {
         for model in LocalTranslationModel.all { states[model.id] = store.state(of: model) }
+        ask(.report)
     }
 
     /// The user picked something else: no download takes its place any more.

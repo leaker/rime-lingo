@@ -101,6 +101,7 @@ struct TranslationView: View {
         let source = features.translationSource
         return Section {
             ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
+            ModelServiceRow()
             ModelChoiceRow(
                 title: "macOS 内置翻译",
                 detail: onDeviceModelSupported
@@ -135,7 +136,7 @@ struct TranslationView: View {
         } header: {
             Text("翻译模型")
         } footer: {
-            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。用到时才载入内存，10 分钟没有翻译就释放。快捷菜单里的「翻译」也用这里选的模型。")
+            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。选用后就载入内存并试译一句，之后第一次翻译不用等；10 分钟没有翻译就停止并释放内存。快捷菜单里的「翻译」也用这里选的模型。")
         }
     }
 
@@ -258,6 +259,74 @@ private struct ModelChoiceRow<Trailing: View>: View {
 private struct ModelChoiceButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// Whether the selected Hy-MT3 is in memory. Shown as soon as one is on this Mac, also while
+/// something else translates: then it says that the model takes no memory any more.
+private struct ModelServiceRow: View {
+    @Environment(SettingsModel.self) private var model
+
+    private var library: TranslationModelLibrary { .shared }
+
+    var body: some View {
+        let ready = LocalTranslationModel.all.filter { library.state(of: $0) == .ready }
+        let selected = ready.first { $0.id == model.features.translationModel }
+        if !ready.isEmpty {
+            HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Group {
+                        if library.service.phase == .loading {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Circle().fill(library.service.phase == .ready ? Theme.success : Theme.secondaryText.opacity(0.5))
+                                .frame(width: 8, height: 8)
+                        }
+                    }
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text(detail(selected: selected)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                if library.service.phase != .stopped {
+                    Button("停止") { library.stopService() }.controlSize(.small).fixedSize()
+                        .help("结束翻译模型并释放内存。下次翻译时会重新载入。")
+                } else if selected != nil {
+                    Button("现在载入") { library.loadService() }.controlSize(.small).fixedSize()
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        switch library.service.phase {
+        case .stopped: "Hy-MT3 翻译服务已停止"
+        case .loading: "正在载入 \(running?.name ?? "Hy-MT3")…"
+        case .ready: "\(running?.name ?? "Hy-MT3") 正在运行"
+        }
+    }
+
+    private var running: LocalTranslationModel? { LocalTranslationModel.model(id: library.service.model) }
+
+    private func detail(selected: LocalTranslationModel?) -> String {
+        switch library.service.phase {
+        case .loading: return "载入内存后会先试译一句，通常要几秒到十几秒。"
+        case .ready:
+            let memory = running.map { "占用约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file)) 内存。" } ?? ""
+            return memory + "10 分钟没有翻译会自动停止。"
+        case .stopped:
+            if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到十几秒；也可以现在就载入。" }
+            let current = switch model.features.translationSource {
+            case .builtIn: "现在用 macOS 内置翻译。"
+            case .endpoint: "现在用自备接口翻译。"
+            case .model: ""
+            }
+            return "不占用内存。\(current)想再用 Hy-MT3，选中它就会重新载入。"
+        }
     }
 }
 
