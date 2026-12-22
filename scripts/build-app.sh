@@ -39,10 +39,11 @@ swift build --package-path Packages/RimeLingoKit -c release --product rimelingo 
 CLI_DIR="$(swift build --package-path Packages/RimeLingoKit -c release --show-bin-path)"
 
 # Not `swift build`: only Xcode compiles MLX's Metal shaders.
+# A package's scheme has code coverage on, which would end up in the product.
 echo "==> building translation helper"
 (cd Packages/TranslationHelper && xcodebuild -scheme TranslationHelper -configuration Release \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "$HELPER_DERIVED" \
-  -onlyUsePackageVersionsFromResolvedFile build -quiet 2>&1 | grep -E 'error:|FAILED' >&2 || exit "${PIPESTATUS[0]}")
+  -onlyUsePackageVersionsFromResolvedFile ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO build -quiet 2>&1 | grep -E 'error:|FAILED' >&2 || exit "${PIPESTATUS[0]}")
 HELPER_BUILT="$HELPER_DERIVED/Build/Products/Release"
 
 rm -rf "$OUT" && mkdir -p "$OUT"
