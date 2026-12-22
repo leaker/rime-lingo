@@ -23,12 +23,16 @@ public struct LiveTranslator: Sendable {
         features: RimeLingoFeatures, models: LocalTranslationModelStore = .init()
     ) -> Result<LiveTranslator, TranslationFailure> {
         let polish = features.polishTranslation
-        if !features.translationModel.isEmpty {
-            guard let model = LocalTranslationModel.model(id: features.translationModel), models.state(of: model) == .ready
+        switch features.translationSource {
+        case let .model(id):
+            guard let model = LocalTranslationModel.model(id: id), models.state(of: model) == .ready
             else { return .failure(.modelNotDownloaded) }
             return .success(LiveTranslator(backend: LocalTranslationBackend(model: model, directory: models.directory(of: model)), polish: polish))
+        case .builtIn:
+            return .success(LiveTranslator(backend: OnDeviceTranslationBackend(), polish: polish))
+        case .endpoint:
+            break
         }
-        guard features.aiProvider == "openai" else { return .success(LiveTranslator(backend: OnDeviceTranslationBackend(), polish: polish)) }
         guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host(), !host.isEmpty

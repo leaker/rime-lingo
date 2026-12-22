@@ -300,10 +300,9 @@ struct AIAssistantView: View {
             // Address or model changed: the previous check no longer says anything.
             .onChange(of: [baseURL, modelName, extraJSON]) { check = .idle }
             .onAppear {
-                // The input method reads rimelingo/features.json, and the 翻译 pane shows
-                // and changes the provider there. A provider that differs from the one
-                // stored here is taken over, never overwritten: opening this pane must
-                // not revert a choice. The endpoint fields are edited here only.
+                // The input method reads rimelingo/features.json. A provider there that differs
+                // from the one stored here is taken over, never overwritten: opening this pane
+                // must not revert a choice.
                 let used = model.features.aiProvider
                 let current = Self.providerIDs.contains(used) ? used : providerID
                 if providerID != current { providerID = current }

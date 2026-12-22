@@ -40,9 +40,12 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// same request (one call, no second pass). Off gives a plain, faithful translation.
     /// On by default, also for files written before the setting existed.
     public var polishTranslation = true
-    /// The downloaded model translations are made with (`LocalTranslationModel.id`). Empty: the
-    /// model of the AI assistant (`aiProvider`) translates as well.
+    /// What translates: a downloaded model (`LocalTranslationModel.id`), `builtInTranslation` or
+    /// `endpointTranslation`. Empty until the user chose: the model of the AI assistant
+    /// (`aiProvider`) translates as well then. Read through `translationSource`.
     public var translationModel = ""
+    public static let builtInTranslation = "apple"
+    public static let endpointTranslation = "openai"
     /// The target languages the user enabled, in the user's order. Being in the list is
     /// being enabled; the list may be empty. Each language has its own optional shortcut in
     /// the key recorder's notation (empty = none). Read through `TranslationShortcutBindings`,
@@ -52,6 +55,23 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// always in effect: `TranslationShortcutBindings` reads an empty or unusable value as
     /// the default.
     public var submitTranslationShortcut = TranslationShortcutAction.submit.defaultShortcut
+
+    public enum TranslationSource: Sendable, Equatable {
+        /// Apple's on-device model.
+        case builtIn
+        /// The user's own OpenAI-compatible endpoint.
+        case endpoint
+        /// A downloaded model, by its identifier.
+        case model(String)
+    }
+
+    public var translationSource: TranslationSource {
+        switch translationModel.isEmpty ? aiProvider : translationModel {
+        case Self.endpointTranslation: .endpoint
+        case Self.builtInTranslation: .builtIn
+        case let id: translationModel.isEmpty ? .builtIn : .model(id)
+        }
+    }
 
     /// One enabled target language and its shortcut.
     public struct TranslationLanguage: Sendable, Codable, Equatable, Identifiable {

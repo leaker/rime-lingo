@@ -25,6 +25,8 @@ final class TranslationModelLibrary {
     private(set) var states: [String: LocalTranslationModelStore.State] = [:]
     private(set) var downloads: [String: Download] = [:]
     private(set) var failures: [String: String] = [:]
+    /// The models to use once they are there, in the order they were asked for.
+    @ObservationIgnored private var awaited: [String] = []
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var samples: [String: [(time: ContinuousClock.Instant, bytes: Int64)]] = [:]
 
@@ -39,11 +41,16 @@ final class TranslationModelLibrary {
         for model in LocalTranslationModel.all { states[model.id] = store.state(of: model) }
     }
 
-    /// `ready` runs when the file is complete and verified.
+    /// The user picked something else: no download takes its place any more.
+    func choiceWasMade() { awaited = [] }
+
+    /// `ready` runs when the model is complete and verified, unless the user has picked another
+    /// one or a model asked for later is there already.
     func download(_ model: LocalTranslationModel, ready: @escaping @MainActor () -> Void) {
         guard tasks[model.id] == nil else { return }
         failures[model.id] = nil
         samples[model.id] = []
+        awaited.append(model.id)
         let received = if case let .partial(bytes) = state(of: model) { bytes } else { Int64(0) }
         downloads[model.id] = Download(progress: .init(phase: received > 0 ? .checking : .receiving, completed: 0, total: model.byteCount))
         tasks[model.id] = Task {
@@ -66,7 +73,14 @@ final class TranslationModelLibrary {
             downloads[model.id] = nil
             failures[model.id] = failure
             refresh()
-            if state(of: model) == .ready { ready() }
+            if let position = awaited.firstIndex(of: model.id) {
+                if state(of: model) == .ready {
+                    awaited.removeSubrange(...position)
+                    ready()
+                } else {
+                    awaited.remove(at: position)
+                }
+            }
             quitIfWindowIsClosed()
         }
     }
@@ -79,7 +93,7 @@ final class TranslationModelLibrary {
         failures[model.id] = nil
         defer { refresh() }
         do { try store.delete(model) } catch {
-            failures[model.id] = "无法删除模型文件"
+            failures[model.id] = (error as? LocalTranslationModelStore.DownloadError)?.message ?? "无法删除模型文件"
             return false
         }
         return true

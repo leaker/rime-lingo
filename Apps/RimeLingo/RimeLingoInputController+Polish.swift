@@ -116,11 +116,16 @@ extension RimeLingoInputController {
 
         // Nil: the translation model on this Mac translates.
         let provider: (any AIProvider)?
-        if action == .translate, !features.translationModel.isEmpty {
+        let source: RimeLingoFeatures.TranslationSource = if action == .translate {
+            features.translationSource
+        } else {
+            features.aiProvider == "openai" ? .endpoint : .builtIn
+        }
+        if case .model = source {
             provider = nil
-        } else if features.aiProvider == "openai" {
+        } else if source == .endpoint {
             guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL) else {
-                return engine.showStatus("未允许把文字发送到自备接口：设置 › AI 助手")
+                return engine.showStatus("未允许把文字发送到自备接口：设置 › \(action == .translate ? "翻译" : "AI 助手")")
             }
             provider = OpenAICompatibleProvider(baseURL: url, model: features.aiModel, extraFieldsJSON: features.aiExtraJSON)
         } else {

@@ -7,9 +7,6 @@ import SwiftUI
 struct TranslationView: View {
     @Environment(SettingsModel.self) private var model
     @Binding var selection: Pane?
-    /// The AI assistant pane keeps the provider here too, so a change made on this pane
-    /// is written to both; when the two differ, that pane takes over the features value.
-    @AppStorage("ai.provider") private var storedProvider = "apple"
     /// Why the last recording or restore of a shortcut was refused.
     @State private var refusals: [TranslationShortcutAction: String] = [:]
 
@@ -21,6 +18,7 @@ struct TranslationView: View {
     var body: some View {
         let features = model.features
         let bindings = TranslationShortcutBindings(features: features)
+        let usesHyMT3 = if case .model = features.translationSource { true } else { false }
         Form {
             Section {
                 PaneHeader(title: "翻译", subtitle: "边打字边翻译，或把选中的文字翻译后替换。", symbol: Pane.translation.symbol)
@@ -38,13 +36,13 @@ struct TranslationView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("翻译时同时润色")
                         // Hy-MT3 takes no instructions about style.
-                        Text(features.translationModel.isEmpty
-                            ? "译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。"
-                            : "Hy-MT3 只按原文翻译，这个开关对它不起作用。")
+                        Text(usesHyMT3
+                            ? "Hy-MT3 只按原文翻译，这个开关对它不起作用。"
+                            : "译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .disabled(!features.translationModel.isEmpty)
+                .disabled(usesHyMT3)
             } header: {
                 Text("实时翻译")
             }
@@ -89,7 +87,6 @@ struct TranslationView: View {
             }
 
             modelSection(features)
-            if features.translationModel.isEmpty { providerSection(features) }
         }
         .formStyle(.cards)
         .onAppear { TranslationModelLibrary.shared.refresh() }
@@ -99,44 +96,50 @@ struct TranslationView: View {
     // MARK: - Model
 
     private func modelSection(_ features: RimeLingoFeatures) -> some View {
-        Section {
-            ModelChoiceRow(
-                title: "与 AI 助手相同", detail: "用「AI 助手」里的模型翻译：Apple 端侧模型，或你自备的接口。",
-                isSelected: features.translationModel.isEmpty
-            ) { model.updateFeatures { $0.translationModel = "" } } trailing: { EmptyView() }
+        let source = features.translationSource
+        return Section {
             ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
-        } header: {
-            Text("翻译模型")
-        } footer: {
-            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。下载完成后自动选用；关闭这个窗口会继续下载。用到时才载入内存，10 分钟没有翻译就释放。快捷菜单里的「翻译」也用这里选的模型。")
-        }
-    }
-
-    private func providerSection(_ features: RimeLingoFeatures) -> some View {
-        Section {
-            // Shows what the input method reads, which is the features file.
-            Picker("提供方", selection: Binding(get: { features.aiProvider }, set: { id in
-                storedProvider = id
-                model.updateFeatures { $0.aiProvider = id }
-            })) {
-                Text(onDeviceModelSupported ? "Apple 端侧模型（本机）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
-                Text("OpenAI 兼容接口（自备 Key）").tag("openai")
-            }
-            if features.aiProvider == "openai" {
-                Toggle(isOn: Binding(get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("允许把要翻译的文字发送到自备接口")
-                        Text("翻译时会把那段文字发送到 \(URL(string: features.aiBaseURL)?.host() ?? features.aiBaseURL)。未允许时无法用自备接口翻译。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ModelChoiceRow(
+                title: "macOS 内置翻译",
+                detail: onDeviceModelSupported
+                    ? "Apple 端侧模型 · 不用下载，也在这台 Mac 上运行 · 准确率比 Hy-MT3 低"
+                    : "Apple 端侧模型 · 需要 macOS 26",
+                isSelected: source == .builtIn, isEnabled: onDeviceModelSupported
+            ) { select(RimeLingoFeatures.builtInTranslation) } trailing: { EmptyView() }
+            VStack(alignment: .leading, spacing: 10) {
+                ModelChoiceRow(
+                    title: "自备接口",
+                    detail: "OpenAI 兼容接口 · 要翻译的文字会发送到 \(URL(string: features.aiBaseURL)?.host() ?? features.aiBaseURL)",
+                    isSelected: source == .endpoint
+                ) { select(RimeLingoFeatures.endpointTranslation) } trailing: {
+                    Button("配置…") { selection = .ai }.controlSize(.small).fixedSize()
+                        .help("在「AI 助手」里填写接口地址、模型和 Key")
+                }
+                if source == .endpoint {
+                    Toggle(isOn: Binding(
+                        get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("允许把文字发送到这个接口").font(.callout)
+                            Text("和「AI 助手」共用这个开关：润色和自定义动作选用自备接口时，也由它决定能不能发送。")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.leading, 26)
+                    if !features.aiRemoteAllowed {
+                        Text("没有允许之前，无法用自备接口翻译。").font(.caption).foregroundStyle(Theme.warning).padding(.leading, 26)
                     }
                 }
             }
-            Button("在「AI 助手」中配置接口与模型…") { selection = .ai }
         } header: {
-            Text("AI 助手的模型")
+            Text("翻译模型")
         } footer: {
-            Text("翻译与 AI 动作共用这个设置。")
+            Text("Hy-MT3 是腾讯开源的翻译模型，在这台 Mac 上运行，要翻译的文字不会离开本机。推荐的是这台 Mac 的内存带得动的最准的一个；下载完成后自动选用，除非你在这期间改选了别的；在那之前仍用现在选中的方式翻译，关闭这个窗口会继续下载。用到时才载入内存，10 分钟没有翻译就释放。快捷菜单里的「翻译」也用这里选的模型。")
         }
+    }
+
+    private func select(_ source: String) {
+        TranslationModelLibrary.shared.choiceWasMade()
+        model.updateFeatures { $0.translationModel = source }
     }
 
     // MARK: - Rows
@@ -316,14 +319,17 @@ private struct LocalModelRow: View {
 
     private var library: TranslationModelLibrary { .shared }
     private var isSelected: Bool { model.features.translationModel == translationModel.id }
+    private var isRecommended: Bool { translationModel == .recommended() }
+    /// What translates when no choice is stored.
+    private var withoutModel: String { model.features.aiProvider == RimeLingoFeatures.endpointTranslation ? "自备接口" : " macOS 内置翻译" }
 
     var body: some View {
         let state = library.state(of: translationModel)
         VStack(alignment: .leading, spacing: 8) {
             ModelChoiceRow(
                 title: translationModel.name,
-                badge: translationModel == .recommended() ? "推荐用于这台 Mac" : nil,
-                detail: detail, isSelected: isSelected, isEnabled: state == .ready, select: select
+                badge: isRecommended ? "推荐用于这台 Mac" : nil,
+                detail: detail, isSelected: isSelected, isEnabled: state == .ready, select: choose
             ) { action(state) }
             if let download = library.downloads[translationModel.id] {
                 HStack(spacing: 12) {
@@ -335,7 +341,7 @@ private struct LocalModelRow: View {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
             } else if isSelected, state != .ready {
-                // The file was removed: nothing else translates in its place.
+                // The files were removed: nothing else translates in their place.
                 Label("模型文件不在这台 Mac 上，现在无法翻译。请重新下载，或改选其他模型。", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
             }
@@ -343,7 +349,7 @@ private struct LocalModelRow: View {
         .confirmationDialog("删除 \(translationModel.name)？", isPresented: $confirmsDeletion) {
             Button("删除", role: .destructive, action: delete)
         } message: {
-            Text(isSelected ? "会腾出 \(size(translationModel.byteCount))，翻译改用「AI 助手」里的模型。" : "会腾出 \(size(translationModel.byteCount))，需要时可以重新下载。")
+            Text("会腾出 \(size(translationModel.byteCount))，" + (isSelected ? "翻译改用\(withoutModel)。" : "需要时可以重新下载。"))
         }
     }
 
@@ -369,7 +375,12 @@ private struct LocalModelRow: View {
                             .buttonStyle(.borderless).help("删除已下载的部分").accessibilityLabel("删除已下载的部分")
                     }
                 case .absent:
-                    Button("下载", action: download).disabled(!translationModel.fits())
+                    // The one to begin with, until the user has chosen.
+                    if isRecommended, model.features.translationModel.isEmpty {
+                        Button("下载并使用", action: download).buttonStyle(.borderedProminent)
+                    } else {
+                        Button("下载", action: download).disabled(!translationModel.fits())
+                    }
                 }
             }
         }
@@ -386,6 +397,11 @@ private struct LocalModelRow: View {
     }
 
     private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    private func choose() {
+        library.choiceWasMade()
+        select()
+    }
 
     private func select() { model.updateFeatures { $0.translationModel = translationModel.id } }
 

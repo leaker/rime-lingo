@@ -453,7 +453,7 @@ private struct SmartStep: View {
     var body: some View {
         VStack(spacing: 10) {
             FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 翻译与润色",
-                          detail: "长按 ⌥ 或按 ⌃⌥P，对选中或刚打的文字翻译、润色。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。")
+                          detail: "长按 ⌥ 或按 ⌃⌥P，对选中或刚打的文字翻译、润色。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。想翻译得更准，之后在「翻译」里下载 Hy-MT3 模型。")
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
                           detail: "每天打了多少字、在哪些应用、2–8 字的高频词。不记句子，只存在本机，可随时清空。")
             FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "添加示例短语",

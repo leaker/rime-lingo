@@ -200,6 +200,26 @@ struct LocalModelSelectionTests {
         #expect(backend?.directory == directory)
     }
 
+    /// Until the user chose, what the AI assistant uses translates as well; a choice is not
+    /// touched by it.
+    @Test func theBuiltInModelAndTheEndpointCanBeChosen() {
+        var features = RimeLingoFeatures()
+        #expect(features.translationSource == .builtIn)
+        features.aiProvider = "openai"
+        #expect(features.translationSource == .endpoint)
+        features.translationModel = RimeLingoFeatures.builtInTranslation
+        #expect(features.translationSource == .builtIn)
+        features.aiProvider = "apple"
+        features.translationModel = RimeLingoFeatures.endpointTranslation
+        #expect(features.translationSource == .endpoint)
+        guard case .failure(.remoteNotAuthorised) = LiveTranslator.resolve(features: features) else {
+            Issue.record("nothing is sent without the consent")
+            return
+        }
+        features.translationModel = LocalTranslationModel.large.id
+        #expect(features.translationSource == .model(LocalTranslationModel.large.id))
+    }
+
     @Test func theSelectionIsStored() throws {
         var features = RimeLingoFeatures()
         #expect(features.translationModel.isEmpty)
