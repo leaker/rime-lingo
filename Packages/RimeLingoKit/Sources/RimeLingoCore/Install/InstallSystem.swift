@@ -106,6 +106,31 @@ public enum ProcessSignals {
     private static func isRunning(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
 }
 
+/// Opening the installed copy right after the previous one has ended.
+enum StartAttempts {
+    /// LaunchServices goes on taking the ended process for the running one for a moment and
+    /// refuses (`procNotFound`, -600): a refusal is tried again, `count` times in all.
+    static func run(count: Int = 6, isRunning: () -> Bool, open: () throws -> (status: Int32, output: String),
+                    pause: (TimeInterval) -> Void) throws {
+        var refusal = ""
+        for attempt in 1...count {
+            let result = try open()
+            if result.status == 0 {
+                for _ in 0..<100 {
+                    if isRunning() { return }
+                    pause(0.05)
+                }
+                throw SystemActionFailure("the installed input method did not start")
+            }
+            refusal = "open: exit \(result.status) \(result.output)"
+            if attempt < count { pause(0.5) }
+            // The launcher may have brought it up in the meantime.
+            if isRunning() { return }
+        }
+        throw SystemActionFailure(refusal)
+    }
+}
+
 /// `com.apple.quarantine`, which a download carries on every file. The system does not
 /// start a quarantined input method.
 public enum QuarantineAttribute {
@@ -175,13 +200,9 @@ public struct SystemInstallActions: InstallSystem {
         let executable = bundle.appendingPathComponent(AppInstaller.executablePath)
         // The restarted launcher may already have brought it up.
         if !runningInputMethods(executable: executable).isEmpty { return }
-        let result = try Self.run(Self.opener, ["-g", bundle.path], timeout: 15)
-        guard result.status == 0 else { throw SystemActionFailure("open: exit \(result.status) \(result.output)") }
-        for _ in 0..<100 {
-            if !runningInputMethods(executable: executable).isEmpty { return }
-            usleep(50_000)
-        }
-        throw SystemActionFailure("the installed input method did not start")
+        try StartAttempts.run(isRunning: { !runningInputMethods(executable: executable).isEmpty },
+                              open: { try Self.run(Self.opener, ["-g", bundle.path], timeout: 15) },
+                              pause: { usleep(UInt32($0 * 1_000_000)) })
     }
 
     /// Runs a tool to its end and returns its exit status with everything it printed. One

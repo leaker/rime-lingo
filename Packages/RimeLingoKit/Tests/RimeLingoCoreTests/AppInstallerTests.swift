@@ -876,3 +876,52 @@ final class StepLog: @unchecked Sendable {
         #expect(snapshot(bundle) == before, "modes and contents are as they were")
     }
 }
+
+@Suite("Starting the installed input method")
+struct StartAttemptsTests {
+    /// Runs the attempts against `statuses`, one per open; the copy runs once one is 0.
+    private func attempt(_ statuses: [Int32], startsAfterOpen: Bool = true) -> (opens: Int, pauses: [TimeInterval], failure: SystemActionFailure?) {
+        var opens = 0, pauses: [TimeInterval] = [], running = false
+        do {
+            try StartAttempts.run(count: 3, isRunning: { running }, open: {
+                let status = statuses[opens]
+                opens += 1
+                running = status == 0 && startsAfterOpen
+                return (status, status == 0 ? "" : "error -600")
+            }, pause: { pauses.append($0) })
+            return (opens, pauses, nil)
+        } catch {
+            return (opens, pauses, error as? SystemActionFailure)
+        }
+    }
+
+    @Test("a refusal right after the previous copy ended is tried again")
+    func retriesRefusal() {
+        let result = attempt([1, 1, 0])
+        #expect(result.failure == nil)
+        #expect(result.opens == 3)
+        #expect(result.pauses == [0.5, 0.5])
+    }
+
+    @Test("a copy that starts at once is opened once")
+    func opensOnce() {
+        let result = attempt([0])
+        #expect(result.failure == nil)
+        #expect(result.opens == 1)
+        #expect(result.pauses.isEmpty)
+    }
+
+    @Test("a lasting refusal is reported with what it said")
+    func reportsRefusal() {
+        let result = attempt([1, 1, 1])
+        #expect(result.failure == SystemActionFailure("open: exit 1 error -600"))
+        #expect(result.opens == 3)
+    }
+
+    @Test("a copy that was opened but never runs is reported")
+    func reportsNoStart() {
+        let result = attempt([0], startsAfterOpen: false)
+        #expect(result.failure == SystemActionFailure("the installed input method did not start"))
+        #expect(result.opens == 1)
+    }
+}
