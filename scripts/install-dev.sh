@@ -18,6 +18,9 @@ echo "==> installing to $DEST"
 # source from the menu until the next login.
 # A reinstall only re-enables the input source; it must not change which one is selected.
 MODE=--enable; [[ -d "$DEST/RimeLingo.app" ]] || MODE=--install
+# The menu and System Settings keep the name an input source had when their agents started.
+name_of() { plutil -extract CFBundleDisplayName raw "$1/Contents/Resources/zh-Hans.lproj/InfoPlist.strings" 2>/dev/null || true; }
+OLD_NAME="$(name_of "$DEST/RimeLingo.app")"
 mkdir -p "$DEST/RimeLingo.app"
 rsync -a --delete "$ROOT/build/Release/RimeLingo.app/" "$DEST/RimeLingo.app/"
 # Make the installed copy the one LaunchServices resolves for the bundle id, so the
@@ -42,6 +45,11 @@ if ! pgrep -f "$RUNNING" >/dev/null; then
     /bin/sleep 0.5
   done
   pgrep -f "$RUNNING" >/dev/null || echo "warning: could not start RimeLingo; it starts when its input source is next used." >&2
+fi
+if [[ "$OLD_NAME" != "$(name_of "$DEST/RimeLingo.app")" ]]; then
+  echo "==> the name changed (it was: ${OLD_NAME:-none}): restarting the input menu"
+  killall TextInputMenuAgent TextInputSwitcher 2>/dev/null || true
+  echo "    Reopen System Settings if it is open: it still shows the previous name."
 fi
 # A system-wide copy (/Library) has the same bundle id: macOS may launch either one and
 # keeps showing cached icons. Exactly one copy should exist.

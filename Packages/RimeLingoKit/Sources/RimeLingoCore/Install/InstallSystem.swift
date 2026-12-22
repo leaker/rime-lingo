@@ -185,6 +185,10 @@ public struct SystemInstallActions: InstallSystem {
     }
 
     public func restartInputAgents() throws {
+        // The new agents read the name of the build that was just installed, which is this
+        // one. Without this, the build whose name was remembered before would take the menu
+        // for up to date when it is installed again.
+        if let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String { _ = InputMenuName.changed(to: name) }
         let agents = InputAgents.targets(in: ProcessTable.snapshot(), uid: getuid())
         try ProcessSignals.terminate(agents.map(\.pid), grace: 1)
     }
