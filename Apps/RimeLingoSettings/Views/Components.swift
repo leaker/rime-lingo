@@ -234,7 +234,7 @@ struct SettingRow: View {
     /// A translation shortcut is matched before the key reaches the engine, so a hotkey
     /// equal to one would never fire: it is refused with the reason shown in the row.
     private func accepts(_ hotkey: String) -> Bool {
-        if let action = TranslationShortcutBindings(features: model.features).action(holding: hotkey) {
+        if let action = ShortcutBindings(features: model.features).action(holding: hotkey) {
             refusal = "未采用 \(HotkeyFormatter.display(hotkey))：与「\(action.title)」的快捷键重复"
             return false
         }

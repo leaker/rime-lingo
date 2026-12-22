@@ -55,7 +55,7 @@ extension RimeLingoInputController {
             live?.targetPressed(target)
             // With text to translate the preview shows the new target itself.
             if live?.session?.snapshot.showsPanel != true {
-                liveEngine.showTranslationHint(TranslationShortcutBindings.liveSwitchedHint(to: target))
+                liveEngine.showTranslationHint(ShortcutBindings.liveSwitchedHint(to: target))
             }
         }
         return true
@@ -85,7 +85,7 @@ extension RimeLingoInputController {
         draftDidChange()
         // Over an empty draft the hint is the panel; over a draft its keys are the
         // footnote of the translation.
-        if announce { liveEngine.showTranslationHint(liveEngine.translationBindings.liveStartedHint(for: target)) }
+        if announce { liveEngine.showTranslationHint(liveEngine.shortcutBindings.liveStartedHint(for: target)) }
     }
 
     /// The mode is on and this field has no session yet (it got the keyboard after the
@@ -136,7 +136,7 @@ extension RimeLingoInputController {
         endLive()
         // A composition goes on without the session; its marked text lost the draft prefix.
         if isComposing { sync(client: target) }
-        if announce { liveEngine.showTranslationHint(TranslationShortcutBindings.liveStoppedHint(committedSource: hadDraft)) }
+        if announce { liveEngine.showTranslationHint(ShortcutBindings.liveStoppedHint(committedSource: hadDraft)) }
     }
 
     /// The draft is the only source of a session.
@@ -201,9 +201,9 @@ extension RimeLingoInputController {
             DebugLog.write("live render status=\(status) length=\(snapshot.text.count) stale=\(snapshot.isStale)")
             state = TranslationPreviewState(
                 targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
-                message: engine.translationBindings.liveMessage(snapshot), footnote: footnote,
+                message: engine.shortcutBindings.liveMessage(snapshot), footnote: footnote,
                 // The one-time footnote already names the keys.
-                trailing: footnote.isEmpty ? engine.translationBindings.liveTrailingHint(snapshot) : "")
+                trailing: footnote.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "")
         }
         // While visible the panel stays where the last key put it (see `repositionLivePreview`);
         // the client is asked for the cursor only when the panel appears.

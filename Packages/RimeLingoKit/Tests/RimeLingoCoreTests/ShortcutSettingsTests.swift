@@ -2,7 +2,7 @@ import Foundation
 @testable import RimeLingoCore
 import Testing
 
-struct TranslationShortcutSettingsTests {
+struct ShortcutSettingsTests {
     // NSEvent.ModifierFlags raw values.
     private static let capsLock: UInt = 1 << 16, shift: UInt = 1 << 17, control: UInt = 1 << 18
     private static let option: UInt = 1 << 19, command: UInt = 1 << 20, function: UInt = 1 << 23
@@ -12,17 +12,17 @@ struct TranslationShortcutSettingsTests {
         try JSONDecoder().decode(RimeLingoFeatures.self, from: Data(json.utf8))
     }
 
-    private func bindings(_ body: (inout RimeLingoFeatures) -> Void = { _ in }) -> TranslationShortcutBindings {
+    private func bindings(_ body: (inout RimeLingoFeatures) -> Void = { _ in }) -> ShortcutBindings {
         var features = RimeLingoFeatures()
         body(&features)
-        return TranslationShortcutBindings(features: features)
+        return ShortcutBindings(features: features)
     }
 
     private static let french = TranslationTarget(code: "fr")!, german = TranslationTarget(code: "de")!
     private static let korean = TranslationTarget(code: "ko")!
 
     /// Every action of the defaults, plus a language that is not in the list.
-    private static let sampleActions: [TranslationShortcutAction] = [.english, .japanese, .submit, .language(french)]
+    private static let sampleActions: [ShortcutAction] = [.english, .japanese, .submit, .language(french)]
 
     private func language(_ target: TranslationTarget, _ shortcut: String = "") -> RimeLingoFeatures.TranslationLanguage {
         .init(code: target.code, shortcut: shortcut)
@@ -48,7 +48,7 @@ struct TranslationShortcutSettingsTests {
         features.translationLanguages.append(language(Self.french, "Control+Alt+f"))
         let decoded = try JSONDecoder().decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features))
         #expect(decoded == features)
-        let restored = TranslationShortcutBindings(features: decoded)
+        let restored = ShortcutBindings(features: decoded)
         #expect(restored[.english] == "Control+Alt+t")
         #expect(restored[.japanese] == "")
         #expect(restored[.language(Self.french)] == "Control+Alt+f")
@@ -69,7 +69,7 @@ struct TranslationShortcutSettingsTests {
         features[shortcut: .language(Self.french)] = "Control+Alt+f"
         #expect(features == RimeLingoFeatures())
         #expect(features[shortcut: .language(Self.french)] == "")
-        let resolved = TranslationShortcutBindings(features: features)
+        let resolved = ShortcutBindings(features: features)
         #expect(resolved[.language(Self.french)] == "")
         #expect(match(resolved, 3, "f", Self.control | Self.option) == nil)
     }
@@ -82,7 +82,7 @@ struct TranslationShortcutSettingsTests {
         let old = try features(
             #"{"liveTranslation":true,"submitTranslationShortcut":"Alt+Return","translateEnglishShortcut":"Control+Alt+Super+t","translateJapaneseShortcut":""}"#)
         #expect(old.translationLanguages == [language(.english, "Control+Alt+Super+t"), language(.japanese)])
-        let resolved = TranslationShortcutBindings(features: old)
+        let resolved = ShortcutBindings(features: old)
         #expect(resolved.languages == [.english, .japanese])
         #expect(resolved[.english] == "Control+Alt+Super+t")
         #expect(resolved[.japanese] == "")
@@ -100,7 +100,7 @@ struct TranslationShortcutSettingsTests {
         let both = try features(
             #"{"translationLanguages":[{"code":"fr","shortcut":"Control+Alt+f"}],"translateEnglishShortcut":"Control+Alt+Super+t"}"#)
         #expect(both.translationLanguages == [language(Self.french, "Control+Alt+f")])
-        #expect(TranslationShortcutBindings(features: both)[.english] == "")
+        #expect(ShortcutBindings(features: both)[.english] == "")
     }
 
     /// Damaged elements, unknown codes and repeated languages are dropped one by one; codes
@@ -120,7 +120,7 @@ struct TranslationShortcutSettingsTests {
     @Test func anEmptyListStaysEmpty() throws {
         let none = try features(#"{"translationLanguages":[],"translateEnglishShortcut":"Control+Alt+Super+t"}"#)
         #expect(none.translationLanguages.isEmpty)
-        let resolved = TranslationShortcutBindings(features: none)
+        let resolved = ShortcutBindings(features: none)
         #expect(resolved.languages.isEmpty)
         #expect(match(resolved, 14, "e", Self.hyper) == nil)
         #expect(match(resolved, 36, "\r", Self.option) == .submit)
@@ -154,7 +154,7 @@ struct TranslationShortcutSettingsTests {
 
     @Test func missingValuesFallBackToTheDefaults() throws {
         let old = try features(#"{"liveTranslation":true}"#)
-        #expect(TranslationShortcutBindings(features: old) == bindings())
+        #expect(ShortcutBindings(features: old) == bindings())
     }
 
     /// A value of the wrong type costs that shortcut only, never the rest of the file.
@@ -162,7 +162,7 @@ struct TranslationShortcutSettingsTests {
         let corrupt = try features(
             #"{"usageStats":true,"translateEnglishShortcut":7,"translateJapaneseShortcut":["x"],"submitTranslationShortcut":null}"#)
         #expect(corrupt.usageStats)
-        #expect(TranslationShortcutBindings(features: corrupt) == bindings())
+        #expect(ShortcutBindings(features: corrupt) == bindings())
     }
 
     @Test func unparsableOrUnsafeValuesFallBackToTheDefault() {
@@ -179,7 +179,7 @@ struct TranslationShortcutSettingsTests {
     @Test func storedDuplicatesAreResolvedOnLoad() throws {
         let same = try features(
             #"{"translateEnglishShortcut":"Control+Alt+Super+j","translateJapaneseShortcut":"Super+Alt+Control+J"}"#)
-        let resolved = TranslationShortcutBindings(features: same)
+        let resolved = ShortcutBindings(features: same)
         #expect(resolved[.english] == "Control+Alt+Super+j")
         #expect(resolved[.japanese] == "")
         #expect(resolved[.submit] == "Alt+Return")
@@ -247,8 +247,8 @@ struct TranslationShortcutSettingsTests {
     // MARK: - Matching
 
     private func match(
-        _ bindings: TranslationShortcutBindings, _ keyCode: UInt16, _ characters: String?, _ flags: UInt, isRepeat: Bool = false
-    ) -> TranslationShortcutMatch? {
+        _ bindings: ShortcutBindings, _ keyCode: UInt16, _ characters: String?, _ flags: UInt, isRepeat: Bool = false
+    ) -> ShortcutMatch? {
         bindings.match(keyCode: keyCode, characters: characters, eventFlags: flags, isRepeat: isRepeat)
     }
 
@@ -343,7 +343,7 @@ struct TranslationShortcutSettingsTests {
         #expect(three.issue(recording: "Control+Alt+f", for: .english) == .duplicate(.language(Self.french)))
         #expect(three.issue(recording: "Alt+Control+F", for: .submit) == .duplicate(.language(Self.french)))
         #expect(three.issue(recording: "Control+Alt+f", for: .language(Self.french)) == nil)
-        #expect(TranslationShortcutIssue.duplicate(.language(Self.french)).message.contains("翻译为法语"))
+        #expect(ShortcutIssue.duplicate(.language(Self.french)).message.contains("翻译为法语"))
         // A language about to be added is checked like a listed one.
         #expect(three.issue(recording: "Control+Alt+f", for: .language(Self.german)) == .duplicate(.language(Self.french)))
         #expect(three.issue(recording: "Alt+Return", for: .language(Self.german)) == .duplicate(.submit))
@@ -368,7 +368,7 @@ struct TranslationShortcutSettingsTests {
         }
         // Without the list nothing changes.
         #expect(defaults.issue(recording: "Control+grave", for: .english) == nil)
-        #expect(TranslationShortcutIssue.taken(by: "方案选单快捷键").message.contains("方案选单快捷键"))
+        #expect(ShortcutIssue.taken(by: "方案选单快捷键").message.contains("方案选单快捷键"))
     }
 
     /// The other direction: a hotkey about to be given to another setting.
@@ -424,11 +424,11 @@ struct TranslationShortcutSettingsTests {
     }
 
     @Test func everyIssueNamesItsCauseInChinese() {
-        #expect(TranslationShortcutIssue.duplicate(.japanese).message.contains(TranslationShortcutAction.japanese.title))
-        #expect(TranslationShortcutIssue.duplicate(.submit).message.contains(TranslationShortcutAction.submit.title))
-        #expect(TranslationShortcutIssue.reserved(.aiActions).message.contains("AI"))
-        #expect(TranslationShortcutIssue.reserved(.quickMenu).message.contains("快捷菜单"))
-        for issue: TranslationShortcutIssue in [.unsupported, .needsModifier, .producesCharacter] {
+        #expect(ShortcutIssue.duplicate(.japanese).message.contains(ShortcutAction.japanese.title))
+        #expect(ShortcutIssue.duplicate(.submit).message.contains(ShortcutAction.submit.title))
+        #expect(ShortcutIssue.reserved(.aiActions).message.contains("AI"))
+        #expect(ShortcutIssue.reserved(.quickMenu).message.contains("快捷菜单"))
+        for issue: ShortcutIssue in [.unsupported, .needsModifier, .producesCharacter] {
             #expect(!issue.message.isEmpty)
         }
     }
@@ -436,7 +436,7 @@ struct TranslationShortcutSettingsTests {
     // MARK: - Hints
 
     /// Bindings with the submit shortcut moved to ⌃↩, English to ⌃⌥⌘T and Japanese cleared.
-    private var customised: TranslationShortcutBindings {
+    private var customised: ShortcutBindings {
         bindings {
             $0[shortcut: .submit] = "Control+Return"
             $0[shortcut: .english] = "Control+Alt+Super+t"
@@ -474,16 +474,16 @@ struct TranslationShortcutSettingsTests {
     }
 
     @Test func theStoppedHintSaysWhetherTheSourceWasCommitted() {
-        #expect(TranslationShortcutBindings.liveStoppedHint(committedSource: false) == TranslationHint(
+        #expect(ShortcutBindings.liveStoppedHint(committedSource: false) == TranslationHint(
             targetLabel: "", title: "翻译已关闭", keys: "", duration: .milliseconds(1500)))
-        #expect(TranslationShortcutBindings.liveStoppedHint(committedSource: true) == TranslationHint(
+        #expect(ShortcutBindings.liveStoppedHint(committedSource: true) == TranslationHint(
             targetLabel: "", title: "翻译已关闭，原文已上屏", keys: "", duration: .milliseconds(1500)))
     }
 
     @Test func theSwitchedHintNamesTheNewTarget() {
-        #expect(TranslationShortcutBindings.liveSwitchedHint(to: .japanese) == TranslationHint(
+        #expect(ShortcutBindings.liveSwitchedHint(to: .japanese) == TranslationHint(
             targetLabel: "日语", title: "已切换翻译语言", keys: "", duration: .milliseconds(1500)))
-        #expect(TranslationShortcutBindings.liveSwitchedHint(to: Self.french).targetLabel == "法语")
+        #expect(ShortcutBindings.liveSwitchedHint(to: Self.french).targetLabel == "法语")
     }
 
     // MARK: - The language list
@@ -547,11 +547,11 @@ struct TranslationShortcutSettingsTests {
 
     @Test func aRemovedLanguageNoLongerMatchesItsShortcut() {
         var features = RimeLingoFeatures()
-        #expect(match(TranslationShortcutBindings(features: features), 14, "e", Self.hyper) == .language(.english))
+        #expect(match(ShortcutBindings(features: features), 14, "e", Self.hyper) == .language(.english))
         features.removeTranslationLanguage(code: "en")
         features.removeTranslationLanguage(code: "de")
         #expect(features.translationLanguages == [language(.japanese, "Control+Alt+Super+j")])
-        let bindings = TranslationShortcutBindings(features: features)
+        let bindings = ShortcutBindings(features: features)
         #expect(match(bindings, 14, "e", Self.hyper) == nil)
         #expect(match(bindings, 38, "j", Self.hyper) == .language(.japanese))
         #expect(bindings[.english] == "")
@@ -572,7 +572,7 @@ struct TranslationShortcutSettingsTests {
 
     @Test func thePanelShowsOneThingAtATime() {
         let started = bindings().liveStartedHint(for: .english)
-        let stopped = TranslationShortcutBindings.liveStoppedHint(committedSource: true)
+        let stopped = ShortcutBindings.liveStoppedHint(committedSource: true)
         func content(draft: Bool = false, _ hint: TranslationHint? = nil) -> TranslationPreviewContent {
             .decide(sessionShowsPanel: draft, hint: hint)
         }
@@ -668,7 +668,7 @@ struct TranslationShortcutSettingsTests {
 }
 
 /// Shorthand for the two default languages, for tests only.
-extension TranslationShortcutAction {
+extension ShortcutAction {
     static var english: Self { .language(.english) }
     static var japanese: Self { .language(.japanese) }
 }

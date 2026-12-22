@@ -56,7 +56,7 @@ extension RimeLingoInputController {
     func holdMayOpenMenu(client: (any IMKTextInput)?) -> Bool {
         let engine = InputEngine.shared
         if QuickMenuGuard.holdYieldsToSubmit(
-            key: engine.features.menuHoldKey, submitShortcut: engine.translationBindings[.submit],
+            key: engine.features.menuHoldKey, submitShortcut: engine.shortcutBindings[.submit],
             submitPending: submitPending) {
             DebugLog.write("menu hold yields to submit")
             return false

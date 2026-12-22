@@ -36,7 +36,7 @@ public enum WithheldKeys {
     ///   - selectionPreviewOpen: the submit shortcut replaces the selected text.
     ///   - keyCode: the key that types a letter or digit in the current layout.
     public static func needed(
-        bindings: TranslationShortcutBindings, translationEnabled: Bool, schemeMenu: [String],
+        bindings: ShortcutBindings, translationEnabled: Bool, schemeMenu: [String],
         menuOrActionOpen: Bool, selectionPreviewOpen: Bool, keyCode: (Character) -> UInt16?
     ) -> Set<Key> {
         // ⌃⌥M (quick menu) and ⌃⌥P (AI actions) are matched by key position.
@@ -63,7 +63,7 @@ public enum WithheldKeys {
 
     /// The hot keys for a shortcut, none when the application passes it on.
     private static func held(for shortcut: String, keyCode: (Character) -> UInt16?) -> [Key] {
-        guard let parsed = TranslationShortcutBindings.parse(shortcut) else { return [] }
+        guard let parsed = ShortcutBindings.parse(shortcut) else { return [] }
         let code: UInt16?, character: String
         if let named = HotkeyFormatter.namedKeys.first(where: { $0.value == parsed.key }) {
             code = named.key

@@ -1,6 +1,6 @@
 /// The translation actions that have a configurable shortcut: one per target language,
 /// and submitting the translation.
-public enum TranslationShortcutAction: Sendable, Hashable {
+public enum ShortcutAction: Sendable, Hashable {
     case language(TranslationTarget)
     case submit
 
@@ -32,7 +32,7 @@ extension RimeLingoFeatures {
     /// The stored value of a translation shortcut, as written by the settings application.
     /// A language that is not in `translationLanguages` reads as empty, and setting its
     /// shortcut changes nothing: the language has to be added to the list first.
-    public subscript(shortcut action: TranslationShortcutAction) -> String {
+    public subscript(shortcut action: ShortcutAction) -> String {
         get {
             switch action {
             case let .language(target): translationLanguages.first { $0.code == target.code }?.shortcut ?? ""
@@ -53,13 +53,13 @@ extension RimeLingoFeatures {
 
     /// Appends `target` to the enabled languages; nothing changes when it is already
     /// there. It brings its default shortcut when it has one that passes every check a
-    /// recording takes (`others` as in `TranslationShortcutBindings.issue`), and no
+    /// recording takes (`others` as in `ShortcutBindings.issue`), and no
     /// shortcut otherwise.
     public mutating func addTranslationLanguage(_ target: TranslationTarget, others: [(shortcut: String, title: String)] = []) {
         guard !translationLanguages.contains(where: { $0.code == target.code }) else { return }
         var shortcut = target.defaultShortcut
         if !shortcut.isEmpty,
-           TranslationShortcutBindings(features: self).issue(recording: shortcut, for: .language(target), others: others) != nil {
+           ShortcutBindings(features: self).issue(recording: shortcut, for: .language(target), others: others) != nil {
             shortcut = ""
         }
         translationLanguages.append(TranslationLanguage(code: target.code, shortcut: shortcut))
@@ -92,7 +92,7 @@ extension HotkeyFormatter.Modifiers {
 }
 
 /// Why a recorded combination is not taken as a translation shortcut.
-public enum TranslationShortcutIssue: Sendable, Equatable {
+public enum ShortcutIssue: Sendable, Equatable {
     /// Shortcuts of the input method that cannot be changed.
     public enum Reserved: Sendable, Equatable, CaseIterable {
         case aiActions, quickMenu
@@ -118,7 +118,7 @@ public enum TranslationShortcutIssue: Sendable, Equatable {
     case needsModifier
     /// Option with a key that types a character on its own (language shortcuts only).
     case producesCharacter
-    case duplicate(TranslationShortcutAction)
+    case duplicate(ShortcutAction)
     case reserved(Reserved)
     /// Held by another hotkey setting of the input method, named by its title.
     case taken(by: String)
@@ -174,7 +174,7 @@ public enum TranslationPreviewContent: Sendable, Equatable {
 }
 
 /// What a key press means to the translation shortcuts.
-public enum TranslationShortcutMatch: Sendable, Equatable {
+public enum ShortcutMatch: Sendable, Equatable {
     case language(TranslationTarget)
     /// A language shortcut held down. It never acts a second time; it is reported so the
     /// host can swallow the repeat where it took the first press.
@@ -192,10 +192,10 @@ public enum TranslationShortcutMatch: Sendable, Equatable {
 /// - No two actions share a shortcut. Of stored duplicates the earlier action keeps the
 ///   key; the later one goes back to its default, or to nothing when it has no default or
 ///   an earlier action already holds it.
-public struct TranslationShortcutBindings: Sendable, Equatable {
+public struct ShortcutBindings: Sendable, Equatable {
     /// The enabled target languages in the user's order.
     public let languages: [TranslationTarget]
-    private var values: [TranslationShortcutAction: String] = [:]
+    private var values: [ShortcutAction: String] = [:]
 
     public init(features: RimeLingoFeatures) {
         var seen = Set<String>()
@@ -221,11 +221,11 @@ public struct TranslationShortcutBindings: Sendable, Equatable {
     }
 
     /// Every action that can hold a shortcut, in the order they are resolved.
-    private var actions: [TranslationShortcutAction] { [.submit] + languages.map(TranslationShortcutAction.language) }
+    private var actions: [ShortcutAction] { [.submit] + languages.map(ShortcutAction.language) }
 
     /// The shortcut in effect in normalised notation; empty when the action has none, as
     /// for a language that is not in the list.
-    public subscript(action: TranslationShortcutAction) -> String { values[action] ?? "" }
+    public subscript(action: ShortcutAction) -> String { values[action] ?? "" }
 
     // MARK: - Matching
 
@@ -233,7 +233,7 @@ public struct TranslationShortcutBindings: Sendable, Equatable {
     /// value of its modifier flags, as the settings recorder reads them: letters and digits
     /// are compared by character, named keys by key code, and Control, Option, Command and
     /// Shift must be exactly those of the shortcut.
-    public func match(keyCode: UInt16, characters: String?, eventFlags: UInt, isRepeat: Bool) -> TranslationShortcutMatch? {
+    public func match(keyCode: UInt16, characters: String?, eventFlags: UInt, isRepeat: Bool) -> ShortcutMatch? {
         // The keypad Enter stands for Return.
         guard let pressed = HotkeyFormatter.rimeName(
             keyCode: keyCode == 0x4c ? 0x24 : keyCode, character: characters,
@@ -256,8 +256,8 @@ public struct TranslationShortcutBindings: Sendable, Equatable {
     /// when it can. The action may be a language that is not in the list yet. `others` are the input method's other hotkey settings with their titles,
     /// as stored. Conflicts with other applications are not known to the input method.
     public func issue(
-        recording candidate: String, for action: TranslationShortcutAction, others: [(shortcut: String, title: String)] = []
-    ) -> TranslationShortcutIssue? {
+        recording candidate: String, for action: ShortcutAction, others: [(shortcut: String, title: String)] = []
+    ) -> ShortcutIssue? {
         guard let parsed = Self.parse(candidate) else { return .unsupported }
         if let issue = Self.intrinsicIssue(parsed, for: action) { return issue }
         for other in actions where other != action && self[other] == parsed.notation {
@@ -271,7 +271,7 @@ public struct TranslationShortcutBindings: Sendable, Equatable {
 
     /// The translation action whose shortcut is `hotkey` (any modifier order), for refusing
     /// that hotkey in another setting.
-    public func action(holding hotkey: String) -> TranslationShortcutAction? {
+    public func action(holding hotkey: String) -> ShortcutAction? {
         guard let notation = Self.parse(hotkey)?.notation else { return nil }
         return actions.first { self[$0] == notation }
     }
@@ -395,13 +395,13 @@ public struct TranslationShortcutBindings: Sendable, Equatable {
     }
 
     /// Problems of a combination on its own, whatever the other shortcuts are.
-    private static func intrinsicIssue(_ parsed: Parsed, for action: TranslationShortcutAction) -> TranslationShortcutIssue? {
+    private static func intrinsicIssue(_ parsed: Parsed, for action: ShortcutAction) -> ShortcutIssue? {
         if parsed.modifiers.isDisjoint(with: [.control, .alt, .command]) { return .needsModifier }
         if action.target != nil, parsed.modifiers.isDisjoint(with: [.control, .command]),
            parsed.key.count == 1 || characterKeys.contains(parsed.key) {
             return .producesCharacter
         }
-        if let fixed = TranslationShortcutIssue.Reserved.allCases.first(where: { $0.shortcut == parsed.notation }) {
+        if let fixed = ShortcutIssue.Reserved.allCases.first(where: { $0.shortcut == parsed.notation }) {
             return .reserved(fixed)
         }
         return nil

@@ -31,7 +31,7 @@ final class WithheldKeyWatch {
             return hold([])
         }
         hold(WithheldKeys.needed(
-            bindings: engine.translationBindings, translationEnabled: engine.features.liveTranslation,
+            bindings: engine.shortcutBindings, translationEnabled: engine.features.liveTranslation,
             schemeMenu: engine.schemeMenuHotkeys, menuOrActionOpen: controller.quickMenu != nil || controller.polish != nil,
             selectionPreviewOpen: engine.selection.isActive, keyCode: keyCode(for:)))
     }

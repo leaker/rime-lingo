@@ -48,13 +48,13 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     public static let endpointTranslation = "openai"
     /// The target languages the user enabled, in the user's order. Being in the list is
     /// being enabled; the list may be empty. Each language has its own optional shortcut in
-    /// the key recorder's notation (empty = none). Read through `TranslationShortcutBindings`,
+    /// the key recorder's notation (empty = none). Read through `ShortcutBindings`,
     /// which replaces unusable values and settles duplicates.
     public var translationLanguages = TranslationLanguage.defaults
     /// The shortcut that inserts the translation, in the key recorder's notation. It is
-    /// always in effect: `TranslationShortcutBindings` reads an empty or unusable value as
+    /// always in effect: `ShortcutBindings` reads an empty or unusable value as
     /// the default.
-    public var submitTranslationShortcut = TranslationShortcutAction.submit.defaultShortcut
+    public var submitTranslationShortcut = ShortcutAction.submit.defaultShortcut
 
     public enum TranslationSource: Sendable, Equatable {
         /// Apple's on-device model.

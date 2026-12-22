@@ -59,7 +59,7 @@ extension CatalogTests {
         let hotkeys = try #require(catalog.setting("switcher.hotkeys"))
         #expect(shipped.first { $0.key == hotkeys.keypath }?.value == hotkeys.default)
         for key in try #require(hotkeys.default?.listValue).compactMap(\.stringValue) {
-            #expect(TranslationShortcutBindings(features: RimeLingoFeatures()).action(holding: key) == nil)
+            #expect(ShortcutBindings(features: RimeLingoFeatures()).action(holding: key) == nil)
         }
     }
 

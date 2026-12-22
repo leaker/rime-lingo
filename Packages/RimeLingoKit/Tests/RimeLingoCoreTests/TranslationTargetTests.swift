@@ -36,11 +36,11 @@ struct TranslationTargetTests {
         #expect(TranslationTarget.japanese.displayName == "日语")
         #expect(TranslationTarget.japanese.defaultShortcut == "Control+Alt+Super+j")
         for target in TranslationTarget.allCases.dropFirst(2) { #expect(target.defaultShortcut.isEmpty, "\(target.code)") }
-        #expect(TranslationShortcutAction.english.title == "翻译为英语")
-        #expect(TranslationShortcutAction.japanese.title == "翻译为日语")
-        #expect(TranslationShortcutAction.submit.title == "提交译文")
-        #expect(TranslationShortcutAction.english.target == .english)
-        #expect(TranslationShortcutAction.submit.target == nil)
+        #expect(ShortcutAction.english.title == "翻译为英语")
+        #expect(ShortcutAction.japanese.title == "翻译为日语")
+        #expect(ShortcutAction.submit.title == "提交译文")
+        #expect(ShortcutAction.english.target == .english)
+        #expect(ShortcutAction.submit.target == nil)
     }
 
     @Test func codesAreLookedUpIgnoringCase() throws {

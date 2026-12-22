@@ -130,7 +130,7 @@ public enum LiveSessionKey: Sendable, Equatable {
         isComposing: Bool, hasValidTranslation: Bool, selectionPreviewOpen: Bool = false,
         submitMatched: Bool? = nil, draftIsEmpty: Bool = false, canRetry: Bool = false
     ) -> LiveSessionKey {
-        if submitMatched ?? TranslationShortcutBindings.isDefaultSubmit(
+        if submitMatched ?? ShortcutBindings.isDefaultSubmit(
             keyCode: keyCode, option: option, command: command, control: control, shift: shift) {
             if draftIsEmpty, !isComposing { return .none }
             if let block = LiveSubmitBlock.check(

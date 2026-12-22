@@ -279,7 +279,7 @@ public enum SelectionPreviewKey: Sendable, Equatable {
         keyCode: UInt16, option: Bool, command: Bool, control: Bool, shift: Bool, hasMarkedText: Bool,
         submitMatched: Bool? = nil, canRetry: Bool = false
     ) -> SelectionPreviewKey {
-        if submitMatched ?? TranslationShortcutBindings.isDefaultSubmit(
+        if submitMatched ?? ShortcutBindings.isDefaultSubmit(
             keyCode: keyCode, option: option, command: command, control: control, shift: shift) {
             if hasMarkedText { return .replaceBlocked }
             return canRetry ? .retry : .replace

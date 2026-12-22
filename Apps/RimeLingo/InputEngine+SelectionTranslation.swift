@@ -163,7 +163,7 @@ extension InputEngine {
         let state = TranslationPreviewState(
             targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
             message: snapshot.message,
-            footnote: translationBindings.selectionFootnote(canReplace: snapshot.canSubmit, canRetry: snapshot.canRetry),
+            footnote: shortcutBindings.selectionFootnote(canReplace: snapshot.canSubmit, canRetry: snapshot.canRetry),
             kind: .selection)
         previewPanel.show(state, caret: selectionAnchor, avoiding: panel.occupiedFrame)
     }

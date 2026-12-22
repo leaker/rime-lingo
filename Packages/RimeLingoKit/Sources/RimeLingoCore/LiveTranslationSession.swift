@@ -172,7 +172,7 @@ public struct LiveTranslationSnapshot: Sendable, Equatable {
     /// There is text, but it does not belong to the current source and target, or it is being replaced.
     public var isStale: Bool
     /// Status line: empty when ready or waiting, the reason after a failure. The host adds
-    /// the key that acts on it (`TranslationShortcutBindings.liveMessage`).
+    /// the key that acts on it (`ShortcutBindings.liveMessage`).
     public var message: String
     public var canSubmit: Bool
     public var canRetry: Bool

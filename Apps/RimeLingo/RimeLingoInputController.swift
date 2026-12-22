@@ -532,7 +532,7 @@ final class RimeLingoInputController: IMKInputController {
             resumeLiveIfNeeded(client: client)
             // Translation shortcuts as configured in Settings (⌃⌥⌘E / ⌃⌥⌘J / ⌥↩ by default),
             // resolved when the features file is loaded and reached only past the secure-context gate.
-            let shortcut = engine.translationBindings.match(
+            let shortcut = engine.shortcutBindings.match(
                 keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
                 eventFlags: flags.rawValue, isRepeat: event.isARepeat)
             switch shortcut {

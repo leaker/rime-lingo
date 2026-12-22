@@ -30,12 +30,12 @@ public enum QuickMenuGuard {
     /// The default keys share ⌥ (hold it, or ⌥↩ to submit): Return coming a little late
     /// after ⌥ would open the menu instead of submitting. A key bound to one side keeps
     /// opening the menu: choosing a side sets that key apart, and the other one submits.
-    /// `submitShortcut` is in the recorder's notation (see `TranslationShortcutBindings`).
+    /// `submitShortcut` is in the recorder's notation (see `ShortcutBindings`).
     public static func holdYieldsToSubmit(
         key: ModifierHold.Key, submitShortcut: String, submitPending: Bool
     ) -> Bool {
         guard submitPending, key.sideMask == nil, let flag = key.cocoaFlag,
-              let submit = TranslationShortcutBindings.parse(submitShortcut) else { return false }
+              let submit = ShortcutBindings.parse(submitShortcut) else { return false }
         return !submit.modifiers.isDisjoint(with: HotkeyFormatter.Modifiers(eventFlags: flag))
     }
 

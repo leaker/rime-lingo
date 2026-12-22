@@ -54,7 +54,7 @@ import Testing
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let frontend = try ConfigValue.parse(yaml: String(contentsOf: repo.appendingPathComponent("SharedSupport/rimelingo.yaml"), encoding: .utf8))
         // Default key bindings: the hints read exactly as a fresh install shows them.
-        let bindings = TranslationShortcutBindings(features: RimeLingoFeatures())
+        let bindings = ShortcutBindings(features: RimeLingoFeatures())
         func ready(_ label: String, _ text: String) -> LiveTranslationSnapshot {
             LiveTranslationSnapshot(targetLabel: label, status: .ready, text: text, isStale: false, message: "",
                                     canSubmit: true, canRetry: false, showsPanel: true)

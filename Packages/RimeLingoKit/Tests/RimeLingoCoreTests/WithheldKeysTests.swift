@@ -9,7 +9,7 @@ struct WithheldKeysTests {
         menu: Bool = false, preview: Bool = false
     ) -> Set<WithheldKeys.Key> {
         WithheldKeys.needed(
-            bindings: TranslationShortcutBindings(features: features), translationEnabled: translation,
+            bindings: ShortcutBindings(features: features), translationEnabled: translation,
             schemeMenu: schemeMenu, menuOrActionOpen: menu, selectionPreviewOpen: preview) { layout[$0] }
     }
 

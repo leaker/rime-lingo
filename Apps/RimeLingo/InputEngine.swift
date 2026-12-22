@@ -36,7 +36,7 @@ final class InputEngine {
     private(set) var features = RimeLingoFeatures()
     /// The translation shortcuts in effect, resolved once per features reload instead of
     /// on every key press.
-    private(set) var translationBindings = TranslationShortcutBindings(features: RimeLingoFeatures())
+    private(set) var shortcutBindings = ShortcutBindings(features: RimeLingoFeatures())
     /// Live translation is on with this target. Process-wide and memory only: every
     /// field that gets the keyboard starts its own session for it, and a restart of the
     /// input method turns it off.
@@ -220,7 +220,7 @@ final class InputEngine {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
         let translationModel = features.translationModel
         features = RimeLingoFeatures.load(paths)
-        translationBindings = TranslationShortcutBindings(features: features)
+        shortcutBindings = ShortcutBindings(features: features)
         WithheldKeyWatch.shared.refresh()
         if features.traditional != wasTraditional { eligibleController?.applyScriptOption() }
         if features.asciiPunct != wasAsciiPunct, asciiPunct != nil {
@@ -233,7 +233,7 @@ final class InputEngine {
         // Switched off, or the mode's language left the list or lost its shortcut (with
         // an empty draft no key could turn the mode off then): the source goes into the
         // app, the session ends and the mode is off. No hint: the user is in Settings.
-        let sustained = liveTarget.map { features.liveTranslation && translationBindings.sustainsLive($0) } ?? false
+        let sustained = liveTarget.map { features.liveTranslation && shortcutBindings.sustainsLive($0) } ?? false
         if !sustained {
             activeController?.exitLive(client: nil, announce: false)
             liveTarget = nil

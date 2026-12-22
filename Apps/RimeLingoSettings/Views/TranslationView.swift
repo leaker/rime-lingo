@@ -8,7 +8,7 @@ struct TranslationView: View {
     @Environment(SettingsModel.self) private var model
     @Binding var selection: Pane?
     /// Why the last recording or restore of a shortcut was refused.
-    @State private var refusals: [TranslationShortcutAction: String] = [:]
+    @State private var refusals: [ShortcutAction: String] = [:]
 
     /// FoundationModels ships with macOS 26; older systems need a custom endpoint.
     private var onDeviceModelSupported: Bool {
@@ -17,7 +17,7 @@ struct TranslationView: View {
 
     var body: some View {
         let features = model.features
-        let bindings = TranslationShortcutBindings(features: features)
+        let bindings = ShortcutBindings(features: features)
         let usesHyMT3 = if case .model = features.translationSource { true } else { false }
         Form {
             Section {
@@ -144,8 +144,8 @@ struct TranslationView: View {
 
     // MARK: - Rows
 
-    private func languageRow(_ target: TranslationTarget, bindings: TranslationShortcutBindings) -> some View {
-        let action = TranslationShortcutAction.language(target)
+    private func languageRow(_ target: TranslationTarget, bindings: ShortcutBindings) -> some View {
+        let action = ShortcutAction.language(target)
         let current = bindings[action]
         let index = bindings.languages.firstIndex(of: target) ?? 0
         return LabeledContent {
@@ -196,8 +196,8 @@ struct TranslationView: View {
     }
 
     /// The submit shortcut cannot be cleared: it is the way to insert a translation.
-    private func submitRow(bindings: TranslationShortcutBindings) -> some View {
-        let action = TranslationShortcutAction.submit
+    private func submitRow(bindings: ShortcutBindings) -> some View {
+        let action = ShortcutAction.submit
         let current = bindings[action]
         return LabeledContent {
             HStack(spacing: 4) {
@@ -226,7 +226,7 @@ struct TranslationView: View {
     }
 
     @ViewBuilder
-    private func refusal(for action: TranslationShortcutAction) -> some View {
+    private func refusal(for action: ShortcutAction) -> some View {
         if let refusal = refusals[action] {
             Text(refusal).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
@@ -253,8 +253,8 @@ struct TranslationView: View {
     }
 
     /// Recording and restoring take the same checks; a refused value is not saved.
-    private func assign(_ shortcut: String, to action: TranslationShortcutAction) {
-        if let issue = TranslationShortcutBindings(features: model.features).issue(recording: shortcut, for: action, others: catalogHotkeys) {
+    private func assign(_ shortcut: String, to action: ShortcutAction) {
+        if let issue = ShortcutBindings(features: model.features).issue(recording: shortcut, for: action, others: catalogHotkeys) {
             refusals[action] = "未采用 \(HotkeyFormatter.display(shortcut))：\(issue.message)"
             return
         }
