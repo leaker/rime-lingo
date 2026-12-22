@@ -102,7 +102,7 @@ struct TranslationView: View {
         return Section {
             ForEach(LocalTranslationModel.all) { LocalModelRow(translationModel: $0) }
             ModelServiceRow()
-            memoryToggles(features)
+            onDemandToggle(features)
             ModelChoiceRow(
                 title: "macOS 内置翻译",
                 detail: onDeviceModelSupported
@@ -141,25 +141,16 @@ struct TranslationView: View {
         }
     }
 
-    /// When the model is started and when it ends. Shown with the first model on this Mac.
+    /// When the model is started. Shown with the first model on this Mac.
     @ViewBuilder
-    private func memoryToggles(_ features: RimeLingoFeatures) -> some View {
+    private func onDemandToggle(_ features: RimeLingoFeatures) -> some View {
         if LocalTranslationModel.all.contains(where: { TranslationModelLibrary.shared.state(of: $0) == .ready }) {
             Toggle(isOn: Binding(
                 get: { features.startsTranslationModelOnDemand },
                 set: { on in model.updateFeatures { $0.startsTranslationModelOnDemand = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("不用翻译时不启动翻译服务")
-                    Text("打开时，登录后只有中文输入，不载入 Hy-MT3。按下语言快捷键、翻译选中的文字或用快捷菜单翻译时才载入，第一次要等几秒到十几秒；关闭「实时翻译」时会停止它。关闭这个开关后，登录后就自动载入，第一次翻译也不用等。")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Toggle(isOn: Binding(
-                get: { features.unloadsIdleTranslationModel },
-                set: { on in model.updateFeatures { $0.unloadsIdleTranslationModel = on } })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("长时间不用时释放内存")
-                    Text("关闭时，Hy-MT3 载入后一直留在内存里，随时可以马上翻译。打开后，10 分钟没有翻译就释放内存，下次翻译要先等它重新载入。")
+                    Text("打开时，登录后只有中文输入，不载入 Hy-MT3。按下语言快捷键、翻译选中的文字或用快捷菜单翻译时才载入，第一次要等几秒到十几秒，之后一直留在内存里。经常翻译可以关闭这个开关：登录后就自动载入，第一次也不用等。不管怎么选，关闭「实时翻译」都会停止它并释放内存。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -343,7 +334,7 @@ private struct ModelServiceRow: View {
         case .loading: return "载入内存后会先试译一句，通常要几秒到十几秒。"
         case .ready:
             let memory = running.map { "占用约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file)) 内存。" } ?? ""
-            return memory + (model.features.unloadsIdleTranslationModel ? "10 分钟没有翻译会自动停止。" : "一直留在内存里，随时可以翻译。")
+            return memory + "随时可以翻译。关闭「实时翻译」会停止它并释放内存。"
         case .stopped:
             if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到十几秒；也可以现在就载入。" }
             let current = switch model.features.translationSource {
@@ -452,7 +443,7 @@ private struct LocalModelRow: View {
     /// Files that were missing under the current choice: choosing it again would change nothing.
     private func download() {
         library.download(translationModel) {
-            if !isSelected { select() } else if !model.features.startsTranslationModelOnDemand { library.loadService() }
+            if !isSelected { select() } else if model.features.liveTranslation, !model.features.startsTranslationModelOnDemand { library.loadService() }
         }
     }
 

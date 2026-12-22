@@ -19,8 +19,7 @@ struct TranslationModelUpkeepTests {
     @Test func theModelStartsOnDemandUnlessTheUserWantsItAhead() throws {
         #expect(decide(nil, features()) == .leave)
         #expect(decide(nil, features { $0.startsTranslationModelOnDemand = false }) == .load)
-        // The other switch decides when it ends, not when it starts.
-        #expect(decide(nil, features { $0.startsTranslationModelOnDemand = false; $0.unloadsIdleTranslationModel = true }) == .load)
+        #expect(decide(nil, features { $0.startsTranslationModelOnDemand = false; $0.liveTranslation = false }) == .leave)
         // A file written before the setting existed.
         let old = try JSONDecoder().decode(RimeLingoFeatures.self, from: Data(#"{"liveTranslation":true}"#.utf8))
         #expect(old.startsTranslationModelOnDemand)
@@ -42,20 +41,19 @@ struct TranslationModelUpkeepTests {
         #expect(decide(features(), ahead) == .load)
     }
 
-    @Test func turningTranslationOffEndsAModelThatStartsOnDemand() {
+    @Test func turningTranslationOffGivesTheMemoryBack() {
         let off = features { $0.liveTranslation = false }
         #expect(decide(features(), off, isRunning: true) == .stop)
         #expect(decide(off, features()) == .leave)
         let ahead = features { $0.startsTranslationModelOnDemand = false }
-        #expect(decide(ahead, features { $0.startsTranslationModelOnDemand = false; $0.liveTranslation = false }, isRunning: true) == .leave)
+        #expect(decide(ahead, features { $0.startsTranslationModelOnDemand = false; $0.liveTranslation = false }, isRunning: true) == .stop)
+        #expect(decide(features { $0.startsTranslationModelOnDemand = false; $0.liveTranslation = false }, ahead) == .load)
+        #expect(decide(features(), off, isRunning: true, isTranslating: true) == .leave)
     }
 
     @Test func otherChangesLeaveTheModelAlone() {
         #expect(decide(features(), features { $0.traditional = true }, isRunning: true) == .leave)
-        #expect(decide(features { $0.unloadsIdleTranslationModel = true }, features(), isRunning: true) == .leave)
         let ahead = features { $0.startsTranslationModelOnDemand = false }
-        let idle = features { $0.startsTranslationModelOnDemand = false; $0.unloadsIdleTranslationModel = true }
-        #expect(decide(idle, ahead) == .load)
-        #expect(decide(ahead, idle, isRunning: true) == .leave)
+        #expect(decide(ahead, features { $0.startsTranslationModelOnDemand = false; $0.traditional = true }) == .leave)
     }
 }

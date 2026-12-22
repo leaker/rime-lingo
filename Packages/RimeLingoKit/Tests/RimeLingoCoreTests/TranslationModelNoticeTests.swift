@@ -2,18 +2,11 @@ import RimeLingoCore
 import Testing
 
 struct TranslationModelNoticeTests {
-    private func tip(onDemand: Bool, unloads: Bool) -> String? {
-        var features = RimeLingoFeatures()
-        features.startsTranslationModelOnDemand = onDemand
-        features.unloadsIdleTranslationModel = unloads
-        return TranslationModelNotice.tip(for: features)
-    }
-
     @Test func theTipNamesTheSwitchThatCausesTheWait() throws {
-        #expect(try #require(TranslationModelNotice.tip(for: RimeLingoFeatures())).contains("不用翻译时不启动翻译服务"))
-        #expect(try #require(tip(onDemand: false, unloads: true)).contains("长时间不用时释放内存"))
-        #expect(tip(onDemand: true, unloads: true) != nil)
-        #expect(tip(onDemand: false, unloads: false) == nil)
+        var features = RimeLingoFeatures()
+        #expect(try #require(TranslationModelNotice.tip(for: features)).contains("不用翻译时不启动翻译服务"))
+        features.startsTranslationModelOnDemand = false
+        #expect(TranslationModelNotice.tip(for: features) == nil)
     }
 
     @Test func theHintOfTheModeNamesTheLoading() {

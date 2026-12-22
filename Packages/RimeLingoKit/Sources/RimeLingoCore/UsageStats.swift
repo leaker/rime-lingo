@@ -52,9 +52,6 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// translate has a Chinese input method and nothing else in memory. Off: it is loaded when
     /// the input method starts. Applied by `TranslationModelUpkeep`.
     public var startsTranslationModelOnDemand = true
-    /// Give the memory of a local translation model back after a while without a translation.
-    /// Off: once loaded it stays, so no later translation waits for it.
-    public var unloadsIdleTranslationModel = false
     public static let builtInTranslation = "apple"
     public static let endpointTranslation = "openai"
     /// The target languages the user enabled, in the user's order. Being in the list is
@@ -138,8 +135,6 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
         liveTranslation = try container.decodeIfPresent(Bool.self, forKey: .liveTranslation) ?? defaults.liveTranslation
         startsTranslationModelOnDemand = (try? container.decodeIfPresent(Bool.self, forKey: .startsTranslationModelOnDemand))
             ?? defaults.startsTranslationModelOnDemand
-        unloadsIdleTranslationModel = (try? container.decodeIfPresent(Bool.self, forKey: .unloadsIdleTranslationModel))
-            ?? defaults.unloadsIdleTranslationModel
         polishTranslation = (try? container.decodeIfPresent(Bool.self, forKey: .polishTranslation)) ?? defaults.polishTranslation
         translationModel = (try? container.decodeIfPresent(String.self, forKey: .translationModel)) ?? defaults.translationModel
         // A value of the wrong type costs that shortcut only, not the whole file.

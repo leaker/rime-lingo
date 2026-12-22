@@ -89,7 +89,6 @@ public struct LiveTranslator: Sendable {
     /// so that the first one the user asks for is as fast as the others. Ends the process of a
     /// model the features do not ask for. Without a target nothing is loaded.
     public static func prepare(features: RimeLingoFeatures, target: TranslationTarget?) async {
-        await LocalTranslationHelper.shared.setEndsWhenIdle(features.unloadsIdleTranslationModel)
         await LocalTranslationHelper.shared.keepOnly(features.translationModel)
         guard let target, case let .success(translator) = resolve(features: features), let local = translator.backend as? LocalTranslationBackend
         else { return }

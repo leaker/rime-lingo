@@ -2,8 +2,8 @@ public import Foundation
 public import RimeLingoCore
 
 /// The process that holds the local translation model (`rimelingo-translate`): started when
-/// it is needed first, kept until another model is chosen (or, if the user wants that, until it
-/// was not needed for a while), started again when it died.
+/// it is needed first, kept until it is stopped or another model is chosen, started again when
+/// it died.
 /// It works on one request at a time, in the order they were made.
 public actor LocalTranslationHelper {
     /// The one that is part of this application.
@@ -18,14 +18,11 @@ public actor LocalTranslationHelper {
     }
 
     private let executable: URL
-    private let idleLimit: Duration
     private let replyLimit: Duration
     private var running: Running?
     private var started = 0
     private var requests: [UInt64: CheckedContinuation<String, any Error>] = [:]
     private var lastRequest: UInt64 = 0
-    private var idle: Task<Void, Never>?
-    private var endsWhenIdle = false
     /// The warm-up that has no answer yet.
     private var warming: UInt64?
     /// The text of the last one.
@@ -39,9 +36,8 @@ public actor LocalTranslationHelper {
 
     /// `replyLimit` is beyond the longest selection on the slowest Mac: a process that says
     /// nothing for so long is stuck.
-    public init(executable: URL, idleLimit: Duration = .seconds(600), replyLimit: Duration = .seconds(300)) {
+    public init(executable: URL, replyLimit: Duration = .seconds(300)) {
         self.executable = executable
-        self.idleLimit = idleLimit
         self.replyLimit = replyLimit
         (statusChanges, statusChanged) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
@@ -51,7 +47,6 @@ public actor LocalTranslationHelper {
     /// answered sooner after one that begins with the same words. A real request goes first.
     public func warmUp(_ model: LocalTranslationModel, directory: URL, prompt: String) {
         guard let helper = try? run(model, directory: directory) else { return }
-        startIdleTimer()
         guard requests.isEmpty, warmed != prompt else { return }
         endWarmUp()
         lastRequest += 1
@@ -70,7 +65,6 @@ public actor LocalTranslationHelper {
     public func reply(to prompt: String, model: LocalTranslationModel, directory: URL) async throws -> String {
         try Task.checkCancellation()
         let helper = try run(model, directory: directory)
-        idle?.cancel()
         endWarmUp()
         lastRequest += 1
         let id = lastRequest
@@ -78,10 +72,7 @@ public actor LocalTranslationHelper {
             guard (try? await Task.sleep(for: replyLimit)) != nil, requests[id] != nil else { return }
             ended(helper.number)
         }
-        defer {
-            deadline.cancel()
-            if requests.isEmpty { startIdleTimer() }
-        }
+        defer { deadline.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 requests[id] = continuation
@@ -94,18 +85,8 @@ public actor LocalTranslationHelper {
 
     /// Ends the process and gives its memory back.
     public func stop() {
-        idle?.cancel()
         guard let running else { return }
         ended(running.number)
-    }
-
-    /// Whether a process that was not needed for a while gives its memory back. The next
-    /// translation waits then until the model is loaded again.
-    public func setEndsWhenIdle(_ isOn: Bool) {
-        guard isOn != endsWhenIdle else { return }
-        endsWhenIdle = isOn
-        idle?.cancel()
-        if requests.isEmpty { startIdleTimer() }
     }
 
     /// Ends the process unless it holds this model.
@@ -207,14 +188,5 @@ public actor LocalTranslationHelper {
         guard let request = requests.removeValue(forKey: id) else { return }
         request.resume(throwing: CancellationError())
         if let running { send(TranslationHelperCommand(id: id), to: running) }
-    }
-
-    private func startIdleTimer() {
-        idle?.cancel()
-        guard endsWhenIdle else { return }
-        idle = Task { [idleLimit] in
-            try? await Task.sleep(for: idleLimit)
-            if !Task.isCancelled, requests.isEmpty { stop() }
-        }
     }
 }

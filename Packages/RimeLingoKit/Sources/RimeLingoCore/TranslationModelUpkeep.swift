@@ -1,5 +1,6 @@
 /// What happens to the process of the local translation model when the input method starts or
-/// the settings change. Using translation loads the model whatever is decided here.
+/// the settings change. Using translation loads the model whatever is decided here, and it
+/// stays loaded until one of these decisions, or the user, ends it.
 public enum TranslationModelUpkeep: Sendable, Equatable {
     /// Made ready ahead of the first translation.
     case load
@@ -13,18 +14,20 @@ public enum TranslationModelUpkeep: Sendable, Equatable {
     public static func decide(
         previous: RimeLingoFeatures?, current: RimeLingoFeatures, isRunning: Bool, isTranslating: Bool
     ) -> Self {
-        let onDemand = current.startsTranslationModelOnDemand
-        guard let previous else { return onDemand ? .leave : .load }
+        let isWanted = isWantedAhead(current)
+        guard let previous else { return isWanted ? .load : .leave }
         if current.translationModel != previous.translationModel {
             // One that was in use is replaced by one that is as ready.
-            return !onDemand || isRunning || isTranslating ? .load : .leave
+            return isWanted || isRunning || isTranslating ? .load : .leave
         }
-        if onDemand {
-            let wasTurnedOn = !previous.startsTranslationModelOnDemand
-            let translationWasTurnedOff = previous.liveTranslation && !current.liveTranslation
-            return (wasTurnedOn || translationWasTurnedOff) && !isTranslating ? .stop : .leave
-        }
-        let staysFromNowOn = previous.unloadsIdleTranslationModel && !current.unloadsIdleTranslationModel
-        return previous.startsTranslationModelOnDemand || staysFromNowOn ? .load : .leave
+        let wasWanted = isWantedAhead(previous)
+        if isWanted { return wasWanted ? .leave : .load }
+        let translationWasTurnedOff = previous.liveTranslation && !current.liveTranslation
+        return (wasWanted || translationWasTurnedOff) && !isTranslating ? .stop : .leave
+    }
+
+    /// Whoever turned translation off needs no model, whenever it would be started otherwise.
+    private static func isWantedAhead(_ features: RimeLingoFeatures) -> Bool {
+        features.liveTranslation && !features.startsTranslationModelOnDemand
     }
 }

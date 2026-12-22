@@ -163,13 +163,11 @@ final class LocalTranslationHelperTests: Sendable {
         await helper.stop()
     }
 
-    @Test func endsWhenIdleStoppedOrReplaced() async throws {
-        let helper = LocalTranslationHelper(executable: script, idleLimit: .milliseconds(50))
-        // Kept, however long it has nothing to do, until the user wants the memory back.
+    @Test func staysUntilStoppedOrReplaced() async throws {
+        let helper = LocalTranslationHelper(executable: script)
         let first = try await reply(helper, "a")
-        try await Task.sleep(for: .milliseconds(200))
         #expect(try await reply(helper, "a") == first)
-        await helper.setEndsWhenIdle(true)
+        await helper.stop()
         try await ended(first)
         #expect(await helper.processIdentifier == nil)
 
@@ -267,9 +265,7 @@ struct LocalModelSelectionTests {
     @Test func theSelectionIsStored() throws {
         var features = RimeLingoFeatures()
         #expect(features.translationModel.isEmpty)
-        #expect(!features.unloadsIdleTranslationModel)
         features.translationModel = LocalTranslationModel.medium.id
-        features.unloadsIdleTranslationModel = true
         features.startsTranslationModelOnDemand = false
         #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)) == features)
         #expect(try JSONDecoder().decode(RimeLingoFeatures.self, from: Data(#"{"translationModel":3}"#.utf8)).translationModel.isEmpty)
