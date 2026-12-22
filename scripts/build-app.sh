@@ -4,25 +4,26 @@
 #   Contents/Helpers/rimelingo                    CLI (+ its resource bundle)
 #   Contents/Helpers/rimelingo-translate          the process that runs a local translation model
 #   Contents/Applications/RimeLingo Settings.app  settings
-#   Contents/Frameworks/librime + rime-plugins, llama.framework, Contents/SharedSupport
+#   Contents/Resources/mlx-swift_Cmlx.bundle      its GPU code
+#   Contents/Frameworks/librime + rime-plugins, Contents/SharedSupport
 # Used by install-dev.sh and release.sh. Signs ad-hoc unless RIMELINGO_SIGN_IDENTITY is set.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${CONFIG:-Release}"
 DERIVED="$ROOT/build/DerivedData"
+HELPER_DERIVED="$ROOT/build/TranslationHelper"
 OUT="$ROOT/build/Release"
 IDENTITY="${RIMELINGO_SIGN_IDENTITY:--}"
 
 cd "$ROOT"
 [[ -d Packages/RimeLingoKit/Frameworks/CRime.xcframework ]] || bash scripts/fetch-librime.sh
-bash scripts/fetch-llama.sh
 # Rebuilt when missing or when dicts/registry.json pins another rime-ice.
 bash scripts/fetch-dicts.sh --if-stale
 # RimeLingo's own data changes more often than the dictionaries: always refresh it.
 ditto SharedSupport build/SharedSupport
 # ditto only adds: drop files a reused build/SharedSupport kept after SharedSupport/ lost them.
-rm -f build/SharedSupport/rimelingo/vocabulary-catalog.json build/SharedSupport/rimelingo/licenses/wanxiang-lts-zh-hans.*
+rm -f build/SharedSupport/rimelingo/vocabulary-catalog.json build/SharedSupport/rimelingo/licenses/{wanxiang-lts-zh-hans,llama.cpp}.*
 # Refresh public metadata even when reusing an older dictionary build cache.
 /usr/bin/python3 scripts/dictionary-metadata.py --shared-dir build/SharedSupport
 command -v xcodegen >/dev/null || { echo "xcodegen is required: brew install xcodegen" >&2; exit 1; }
@@ -33,10 +34,16 @@ xcodebuild -project RimeLingo.xcodeproj -scheme RimeLingo -configuration "$CONFI
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build -quiet
 BUILT="$DERIVED/Build/Products/$CONFIG"
 
-echo "==> building CLI and translation helper"
+echo "==> building CLI"
 swift build --package-path Packages/RimeLingoKit -c release --product rimelingo >/dev/null
-swift build --package-path Packages/RimeLingoKit -c release --product rimelingo-translate >/dev/null
 CLI_DIR="$(swift build --package-path Packages/RimeLingoKit -c release --show-bin-path)"
+
+# Not `swift build`: only Xcode compiles MLX's Metal shaders.
+echo "==> building translation helper"
+(cd Packages/TranslationHelper && xcodebuild -scheme TranslationHelper -configuration Release \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$HELPER_DERIVED" \
+  -onlyUsePackageVersionsFromResolvedFile build -quiet 2>&1 | grep -E 'error:|FAILED' >&2 || exit "${PIPESTATUS[0]}")
+HELPER_BUILT="$HELPER_DERIVED/Build/Products/Release"
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 APP="$OUT/RimeLingo.app"
@@ -45,13 +52,10 @@ ditto "$BUILT/RimeLingo.app" "$APP"
 mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Applications"
 cp "$CLI_DIR/rimelingo" "$APP/Contents/Helpers/rimelingo"
 ditto "$CLI_DIR/RimeLingoKit_RimeLingoCore.bundle" "$APP/Contents/Helpers/RimeLingoKit_RimeLingoCore.bundle"
-cp "$CLI_DIR/rimelingo-translate" "$APP/Contents/Helpers/rimelingo-translate"
-for helper in rimelingo rimelingo-translate; do
-  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/Helpers/$helper" 2>/dev/null || true
-done
-LLAMA="$APP/Contents/Frameworks/llama.framework"
-ditto Packages/RimeLingoKit/Frameworks/llama.xcframework/macos-arm64/llama.framework "$LLAMA"
-rm -rf "$LLAMA/Headers" "$LLAMA/Modules" "$LLAMA/Versions/A/Headers" "$LLAMA/Versions/A/Modules"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/Helpers/rimelingo" 2>/dev/null || true
+# MLX is linked statically; it looks for its shaders in ../Resources.
+strip -x -o "$APP/Contents/Helpers/rimelingo-translate" "$HELPER_BUILT/rimelingo-translate"
+ditto "$HELPER_BUILT/mlx-swift_Cmlx.bundle" "$APP/Contents/Resources/mlx-swift_Cmlx.bundle"
 ditto "$BUILT/RimeLingo Settings.app" "$APP/Contents/Applications/RimeLingo Settings.app"
 
 # Local builds are signed ad-hoc by default. Set RIMELINGO_SIGN_IDENTITY to a certificate
@@ -73,7 +77,7 @@ sign() {
   codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$@"
 }
 for lib in "$APP"/Contents/Frameworks/librime.1.dylib "$APP"/Contents/Frameworks/rime-plugins/*.dylib; do sign "$lib"; done
-sign "$LLAMA"
+sign "$APP/Contents/Resources/mlx-swift_Cmlx.bundle"
 sign "$APP/Contents/Helpers/RimeLingoKit_RimeLingoCore.bundle"
 for helper in rimelingo rimelingo-translate; do
   sign --entitlements Apps/RimeLingo/RimeLingo.entitlements "$APP/Contents/Helpers/$helper"

@@ -34,16 +34,16 @@ public actor LocalTranslationHelper {
     }
 
     /// Loads the model ahead of the first request.
-    public func warmUp(_ model: LocalTranslationModel, file: URL) {
-        _ = try? run(model, file: file)
+    public func warmUp(_ model: LocalTranslationModel, directory: URL) {
+        _ = try? run(model, directory: directory)
         startIdleTimer()
     }
 
     /// The model's reply to `prompt`. Throws `CancellationError` at once when the calling
     /// task is cancelled, and `TranslationFailure` otherwise.
-    public func reply(to prompt: String, model: LocalTranslationModel, file: URL) async throws -> String {
+    public func reply(to prompt: String, model: LocalTranslationModel, directory: URL) async throws -> String {
         try Task.checkCancellation()
-        let helper = try run(model, file: file)
+        let helper = try run(model, directory: directory)
         idle?.cancel()
         lastRequest += 1
         let id = lastRequest
@@ -81,14 +81,14 @@ public actor LocalTranslationHelper {
 
     // MARK: - Process
 
-    private func run(_ model: LocalTranslationModel, file: URL) throws -> Running {
+    private func run(_ model: LocalTranslationModel, directory: URL) throws -> Running {
         if let running {
             if running.model == model, running.process.isRunning { return running }
             ended(running.number)
         }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = executable
-        process.arguments = [file.path, model.promptHead, model.promptTail]
+        process.arguments = [directory.path, model.promptHead, model.promptTail]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

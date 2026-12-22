@@ -26,7 +26,7 @@ public struct LiveTranslator: Sendable {
         if !features.translationModel.isEmpty {
             guard let model = LocalTranslationModel.model(id: features.translationModel), models.state(of: model) == .ready
             else { return .failure(.modelNotDownloaded) }
-            return .success(LiveTranslator(backend: LocalTranslationBackend(model: model, file: models.file(of: model)), polish: polish))
+            return .success(LiveTranslator(backend: LocalTranslationBackend(model: model, directory: models.directory(of: model)), polish: polish))
         }
         guard features.aiProvider == "openai" else { return .success(LiveTranslator(backend: OnDeviceTranslationBackend(), polish: polish)) }
         guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL),
@@ -87,7 +87,7 @@ public struct LiveTranslator: Sendable {
         await LocalTranslationHelper.shared.keepOnly(features.translationModel)
         guard case let .success(translator) = resolve(features: features), let local = translator.backend as? LocalTranslationBackend
         else { return }
-        await local.helper.warmUp(local.model, file: local.file)
+        await local.helper.warmUp(local.model, directory: local.directory)
     }
 
     /// Ends the process of a local model the features no longer ask for.

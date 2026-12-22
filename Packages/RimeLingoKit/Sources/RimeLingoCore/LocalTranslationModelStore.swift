@@ -1,8 +1,8 @@
 import CryptoKit
 public import Foundation
 
-/// The downloaded translation models: one directory with one file per model. A download that
-/// was stopped stays beside them as `<file>.part` and is continued later.
+/// The downloaded translation models: a directory for each. A file whose download was stopped
+/// stays there as `<file>.part` and is continued later.
 public struct LocalTranslationModelStore: Sendable {
     public enum State: Sendable, Equatable {
         case absent
@@ -60,27 +60,46 @@ public struct LocalTranslationModelStore: Sendable {
 
     public init(paths: RimeLingoPaths = .standard) { self.init(directory: paths.modelsDir) }
 
-    public func file(of model: LocalTranslationModel) -> URL { directory.appendingPathComponent(model.fileName) }
+    public func directory(of model: LocalTranslationModel) -> URL { directory.appendingPathComponent(model.id, isDirectory: true) }
 
-    func partialFile(of model: LocalTranslationModel) -> URL { directory.appendingPathComponent(model.fileName + ".part") }
+    func url(of file: LocalTranslationModel.File, in model: LocalTranslationModel) -> URL {
+        directory(of: model).appendingPathComponent(file.name)
+    }
 
-    /// The content was verified when it was downloaded; from then on the size is enough.
+    func partialURL(of file: LocalTranslationModel.File, in model: LocalTranslationModel) -> URL {
+        directory(of: model).appendingPathComponent(file.name + ".part")
+    }
+
+    /// The content was verified when it was downloaded; from then on the sizes are enough.
     public func state(of model: LocalTranslationModel) -> State {
-        if Self.size(of: file(of: model)) == model.byteCount { return .ready }
-        let received = Self.size(of: partialFile(of: model)) ?? 0
+        if model.files.allSatisfy({ isComplete($0, in: model) }) { return .ready }
+        let received = model.files.reduce(Int64(0)) { $0 + received(of: $1, in: model) }
         return received > 0 ? .partial(received) : .absent
     }
 
-    /// The file and whatever an unfinished download left.
-    public func delete(_ model: LocalTranslationModel) throws {
-        for url in [file(of: model), partialFile(of: model)] where FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
-        }
+    private func isComplete(_ file: LocalTranslationModel.File, in model: LocalTranslationModel) -> Bool {
+        Self.size(of: url(of: file, in: model)) == file.byteCount
     }
+
+    private func received(of file: LocalTranslationModel.File, in model: LocalTranslationModel) -> Int64 {
+        isComplete(file, in: model) ? file.byteCount : Self.size(of: partialURL(of: file, in: model)) ?? 0
+    }
+
+    /// The files and whatever an unfinished download left.
+    public func delete(_ model: LocalTranslationModel) throws {
+        let url = directory(of: model)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let lock = try ModelLock(lockURL(of: model))
+        defer { lock.release() }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    /// Beside the model's directory: a lock on the directory itself would end with it.
+    private func lockURL(of model: LocalTranslationModel) -> URL { directory.appendingPathComponent(".\(model.id).lock") }
 
     // MARK: - Download
 
-    /// Downloads and verifies the file, continuing where an earlier download stopped.
+    /// Downloads and verifies the files, continuing where an earlier download stopped.
     /// Throws `CancellationError` when the calling task is cancelled and `DownloadError`
     /// otherwise; what was received is kept in both cases, unless it is damaged.
     public func download(
@@ -88,24 +107,49 @@ public struct LocalTranslationModelStore: Sendable {
         progress: @escaping @Sendable (Progress) -> Void
     ) async throws {
         guard state(of: model) != .ready else { return }
-        try prepareDirectory()
-        let partial = try PartialModelFile(url: partialFile(of: model), model: model) {
-            progress(Progress(phase: .checking, completed: $0, total: model.byteCount))
+        try prepareDirectory(directory)
+        let lock = try ModelLock(lockURL(of: model))
+        defer { lock.release() }
+        try prepareDirectory(directory(of: model))
+        let total = model.byteCount
+        try checkSpace(for: total - model.files.reduce(0) { $0 + received(of: $1, in: model) })
+
+        var completed: Int64 = 0
+        var source = 0
+        for file in model.files {
+            if !isComplete(file, in: model) {
+                try await download(file, of: model, source: &source, configuration: configuration) { [completed] in
+                    progress(Progress(phase: $0, completed: completed + $1, total: total))
+                }
+            }
+            completed += file.byteCount
         }
-        try checkSpace(for: model.byteCount - partial.count)
+    }
+
+    /// `source`: the one that worked for the file before; the search does not start over with
+    /// every file.
+    private func download(
+        _ file: LocalTranslationModel.File, of model: LocalTranslationModel, source: inout Int,
+        configuration: URLSessionConfiguration, progress: @escaping @Sendable (Progress.Phase, Int64) -> Void
+    ) async throws {
+        let partial = try PartialModelFile(url: partialURL(of: file, in: model), file: file) { progress(.checking, $0) }
 
         // The next source takes over when one gives nothing at all or a file with other
         // content; one that broke off is asked again. The files are identical, so any of them
         // can continue any other.
-        var source = 0, fruitless = 0, damaged = 0
+        var fruitless = 0, damaged = 0, mixed = 0
+        // The source everything received so far came from; nil when there is more than one, or
+        // when it was there before.
+        var origin: Int?
         var failure = DownloadError.connection
         while true {
             try Task.checkCancellation()
-            if partial.count == model.byteCount {
-                if try partial.finish(movingTo: file(of: model)) { return }
-                damaged += 1
-                source += 1
-                guard damaged < model.sources.count else {
+            if partial.count == file.byteCount {
+                if try partial.finish(movingTo: url(of: file, in: model)) { return }
+                // A damaged file from several sources says nothing about the last one: it gets
+                // the chance to send all of it.
+                if origin == nil { mixed += 1 } else { damaged += 1; source += 1 }
+                guard damaged < model.sources.count, mixed <= model.sources.count else {
                     partial.discard()
                     throw DownloadError.damaged
                 }
@@ -113,15 +157,15 @@ public struct LocalTranslationModelStore: Sendable {
             }
             guard fruitless < model.sources.count else { throw failure }
             let before = partial.count
+            if before == 0 { origin = source } else if origin != source { origin = nil }
             do {
-                try await ModelTransfer(partial: partial) {
-                    progress(Progress(phase: .receiving, completed: $0, total: model.byteCount))
-                }.run(from: model.sources[source % model.sources.count], configuration: configuration)
+                try await ModelTransfer(partial: partial) { progress(.receiving, $0) }
+                    .run(from: model.sources[source % model.sources.count].appendingPathComponent(file.name), configuration: configuration)
             } catch let error as DownloadError {
                 if error == .notWritable { throw error }
                 failure = error
             }
-            if partial.count == model.byteCount { continue }
+            if partial.count == file.byteCount { continue }
             if partial.count > before {
                 fruitless = 0
                 try await Task.sleep(for: .seconds(1))
@@ -143,9 +187,9 @@ public struct LocalTranslationModelStore: Sendable {
     }
 
     /// Kept out of Time Machine: the files can be downloaded again.
-    private func prepareDirectory() throws {
+    private func prepareDirectory(_ wanted: URL) throws {
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: wanted, withIntermediateDirectories: true)
             var url = directory
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
@@ -166,30 +210,40 @@ public struct LocalTranslationModelStore: Sendable {
     }
 }
 
+/// Two processes writing the same file would each verify what they received, not what is there.
+private struct ModelLock {
+    private let descriptor: Int32
+
+    init(_ url: URL) throws {
+        descriptor = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw LocalTranslationModelStore.DownloadError.notWritable }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            throw LocalTranslationModelStore.DownloadError.busy
+        }
+    }
+
+    func release() { close(descriptor) }
+}
+
 /// The file a download is written to, with the hash of its content so far.
 /// Not synchronised: used by the download, or by the one transfer it waits for.
 private final class PartialModelFile: @unchecked Sendable {
     private let url: URL
-    private let model: LocalTranslationModel
+    private let file: LocalTranslationModel.File
     private let handle: FileHandle
     private var hasher = SHA256()
     private(set) var count: Int64 = 0
 
-    var total: Int64 { model.byteCount }
+    var total: Int64 { file.byteCount }
 
     /// Reads what is there already.
-    init(url: URL, model: LocalTranslationModel, progress: (Int64) -> Void) throws {
+    init(url: URL, file: LocalTranslationModel.File, progress: (Int64) -> Void) throws {
         self.url = url
-        self.model = model
+        self.file = file
         if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
         guard let handle = try? FileHandle(forUpdating: url) else { throw LocalTranslationModelStore.DownloadError.notWritable }
         self.handle = handle
-        // Two processes writing the same file would each verify what they received, not what is
-        // there. The lock belongs to the file, so the path has to lead to it still: it does not
-        // after the other process finished.
-        guard flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0, Self.isSameFile(handle, url) else {
-            throw LocalTranslationModelStore.DownloadError.busy
-        }
         while true {
             try Task.checkCancellation()
             let length = autoreleasepool { () -> Int in
@@ -223,9 +277,9 @@ private final class PartialModelFile: @unchecked Sendable {
     /// Verifies the content and gives the file its name. False when it is another file.
     func finish(movingTo destination: URL) throws -> Bool {
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        guard digest == model.sha256 else { return false }
-        // On the disk before it has the name that says it is complete. The lock is held until
-        // the end of the download.
+        guard digest == file.sha256 else { return false }
+        // On the disk before it has the name that says it is complete. The path leads to another
+        // file, or none, when the model was deleted in the meantime.
         guard (try? handle.synchronize()) != nil, Self.isSameFile(handle, url), rename(url.path, destination.path) == 0
         else { throw LocalTranslationModelStore.DownloadError.notWritable }
         return true
@@ -288,11 +342,12 @@ private final class ModelTransfer: NSObject, URLSessionDataDelegate, @unchecked 
     ) {
         do {
             guard let http = response as? HTTPURLResponse else { throw DownloadError.connection }
+            let range = http.value(forHTTPHeaderField: "Content-Range")
             switch http.statusCode {
-            case 206:
-                guard http.value(forHTTPHeaderField: "Content-Range") == "bytes \(partial.count)-\(partial.total - 1)/\(partial.total)" else {
-                    throw DownloadError.damaged
-                }
+            // ModelScope calls a part of a small file 200.
+            case 206,
+                 200 where range != nil:
+                guard range == "bytes \(partial.count)-\(partial.total - 1)/\(partial.total)" else { throw DownloadError.damaged }
             case 200:
                 // The whole file, whatever was asked for.
                 guard http.expectedContentLength == partial.total else { throw DownloadError.damaged }

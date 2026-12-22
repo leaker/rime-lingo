@@ -58,18 +58,18 @@ public struct ProviderTranslationBackend: InstructedTranslationBackend {
 /// A downloaded translation model on this Mac.
 public struct LocalTranslationBackend: TranslationBackend {
     let model: LocalTranslationModel
-    let file: URL
+    let directory: URL
     let helper: LocalTranslationHelper
 
-    public init(model: LocalTranslationModel, file: URL, helper: LocalTranslationHelper = .shared) {
+    public init(model: LocalTranslationModel, directory: URL, helper: LocalTranslationHelper = .shared) {
         self.model = model
-        self.file = file
+        self.directory = directory
         self.helper = helper
     }
 
     public func availability() async -> AIAvailability { .available }
 
     public func translate(_ text: String, into target: TranslationTarget, polish: Bool) async throws -> String {
-        try await helper.reply(to: HyMT3Prompt.text(for: text, into: target, model: model), model: model, file: file)
+        try await helper.reply(to: HyMT3Prompt.text(for: text, into: target, model: model), model: model, directory: directory)
     }
 }

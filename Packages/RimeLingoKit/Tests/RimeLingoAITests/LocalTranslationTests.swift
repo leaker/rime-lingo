@@ -66,7 +66,7 @@ final class LocalTranslationHelperTests: Sendable {
     deinit { try? FileManager.default.removeItem(at: directory) }
 
     private func reply(_ helper: LocalTranslationHelper, _ prompt: String, model: LocalTranslationModel = .small) async throws -> String {
-        try await helper.reply(to: prompt, model: model, file: log)
+        try await helper.reply(to: prompt, model: model, directory: log)
     }
 
     /// Waits, with a bound, until the script wrote the line.
@@ -90,7 +90,7 @@ final class LocalTranslationHelperTests: Sendable {
 
     @Test func oneProcessAnswersEverything() async throws {
         let helper = LocalTranslationHelper(executable: script)
-        await helper.warmUp(.small, file: log)
+        await helper.warmUp(.small, directory: log)
         let warm = await helper.processIdentifier
         async let first = reply(helper, "a"), second = reply(helper, "b")
         #expect(try await [first, second] == [String(#require(warm)), String(#require(warm))])
@@ -182,19 +182,22 @@ struct LocalModelSelectionTests {
             }
         }
 
-        // A sparse file of the right size stands for a downloaded one.
-        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
-        let file = store.file(of: .small)
-        #expect(FileManager.default.createFile(atPath: file.path, contents: nil))
-        let handle = try FileHandle(forWritingTo: file)
-        try handle.truncate(atOffset: UInt64(LocalTranslationModel.small.byteCount))
-        try handle.close()
+        // Sparse files of the right size stand for downloaded ones.
+        let directory = store.directory(of: .small)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for file in LocalTranslationModel.small.files {
+            let url = directory.appendingPathComponent(file.name)
+            #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: UInt64(file.byteCount))
+            try handle.close()
+        }
         features.translationModel = LocalTranslationModel.small.id
         // Whatever the AI assistant uses.
         features.aiProvider = "openai"
         let backend = try LiveTranslator.resolve(features: features, models: store).get().backend as? LocalTranslationBackend
         #expect(backend?.model == .small)
-        #expect(backend?.file == file)
+        #expect(backend?.directory == directory)
     }
 
     @Test func theSelectionIsStored() throws {

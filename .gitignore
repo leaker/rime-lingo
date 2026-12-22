@@ -36,7 +36,7 @@ dist/
 *.mobileprovision
 *.keychain-db
 
-# SwiftPM binary targets assembled by scripts/fetch-librime.sh and scripts/fetch-llama.sh
+# SwiftPM binary target assembled by scripts/fetch-librime.sh
 Packages/RimeLingoKit/Frameworks/
 
 # Kept on this machine only, not versioned: project notes and community
