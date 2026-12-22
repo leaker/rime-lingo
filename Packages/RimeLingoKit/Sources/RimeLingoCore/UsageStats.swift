@@ -48,9 +48,9 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     /// `endpointTranslation`. Empty until the user chose: the model of the AI assistant
     /// (`aiProvider`) translates as well then. Read through `translationSource`.
     public var translationModel = ""
-    /// Start a local translation model only when translation is used, so that whoever does not
-    /// translate has a Chinese input method and nothing else in memory. Off: it is loaded when
-    /// the input method starts. Applied by `TranslationModelUpkeep`.
+    /// Keep a local translation model in memory only while translation is used, so that whoever
+    /// does not translate has a Chinese input method and nothing else there. Off: it is loaded
+    /// when the input method starts, and stays. Applied by `TranslationModelUpkeep`.
     public var startsTranslationModelOnDemand = true
     public static let builtInTranslation = "apple"
     public static let endpointTranslation = "openai"

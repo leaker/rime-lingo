@@ -29,7 +29,10 @@ final class RimeLingoInputController: IMKInputController {
     private(set) var isComposing = false
     /// Active AI rewrite of the selected text (see RimeLingoInputController+Polish.swift).
     var polish: PolishSession? {
-        didSet { if (polish != nil) != (oldValue != nil) { WithheldKeyWatch.shared.refresh() } }
+        didSet {
+            if (polish != nil) != (oldValue != nil) { WithheldKeyWatch.shared.refresh() }
+            if polish == nil, oldValue?.usesTranslationModel == true { InputEngine.shared.translationEnded() }
+        }
     }
     /// Open quick menu (see RimeLingoInputController+Menu.swift).
     /// While it is open, Esc and clicks elsewhere are watched outside the key path too

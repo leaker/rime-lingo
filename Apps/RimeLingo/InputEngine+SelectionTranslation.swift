@@ -132,6 +132,7 @@ extension InputEngine {
         selection.onChange = { [weak self] snapshot in
             WithheldKeyWatch.shared.refresh()
             self?.renderSelectionPreview(snapshot)
+            if snapshot == nil { self?.translationEnded() }
         }
     }
 

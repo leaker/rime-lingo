@@ -1,6 +1,6 @@
 /// What happens to the process of the local translation model when the input method starts or
 /// the settings change. Using translation loads the model whatever is decided here, and it
-/// stays loaded until one of these decisions, or the user, ends it.
+/// stays loaded until one of these decisions, `stopsAfterTranslating` or the user ends it.
 public enum TranslationModelUpkeep: Sendable, Equatable {
     /// Made ready ahead of the first translation.
     case load
@@ -24,6 +24,12 @@ public enum TranslationModelUpkeep: Sendable, Equatable {
         if isWanted { return wasWanted ? .leave : .load }
         let translationWasTurnedOff = previous.liveTranslation && !current.liveTranslation
         return (wasWanted || translationWasTurnedOff) && !isTranslating ? .stop : .leave
+    }
+
+    /// Whether the model is ended once nothing is translated any more: the live mode is off, and
+    /// no selection preview or action with a translation is open.
+    public static func stopsAfterTranslating(_ features: RimeLingoFeatures) -> Bool {
+        !isWantedAhead(features)
     }
 
     /// Whoever turned translation off needs no model, whenever it would be started otherwise.

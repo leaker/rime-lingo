@@ -51,6 +51,13 @@ struct TranslationModelUpkeepTests {
         #expect(decide(features(), off, isRunning: true, isTranslating: true) == .leave)
     }
 
+    @Test func theModelIsKeptAfterATranslationOnlyWhenTheUserWantsItReady() {
+        #expect(TranslationModelUpkeep.stopsAfterTranslating(features()))
+        #expect(!TranslationModelUpkeep.stopsAfterTranslating(features { $0.startsTranslationModelOnDemand = false }))
+        // 翻译 in the quick menu works with live translation off as well.
+        #expect(TranslationModelUpkeep.stopsAfterTranslating(features { $0.startsTranslationModelOnDemand = false; $0.liveTranslation = false }))
+    }
+
     @Test func otherChangesLeaveTheModelAlone() {
         #expect(decide(features(), features { $0.traditional = true }, isRunning: true) == .leave)
         let ahead = features { $0.startsTranslationModelOnDemand = false }

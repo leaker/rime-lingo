@@ -150,7 +150,7 @@ struct TranslationView: View {
                 set: { on in model.updateFeatures { $0.startsTranslationModelOnDemand = on } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("开启翻译功能时才启动翻译服务")
-                    Text("打开时，平时只是一个中文输入法，用到翻译才载入 Hy-MT3，第一次要等几秒到十几秒。经常翻译可以关闭它：开机登录后就载入，第一次也能马上翻译。载入后一直留在内存里，关闭「实时翻译」就停止并释放内存。")
+                    Text("打开时，平时只是一个中文输入法：开启翻译才载入 Hy-MT3，要等几秒到二十秒左右；关闭翻译就停止它并释放内存。经常翻译可以关闭这个开关：开机登录后就载入，一直留在内存里，随时可以马上翻译。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -331,12 +331,13 @@ private struct ModelServiceRow: View {
 
     private func detail(selected: LocalTranslationModel?) -> String {
         switch library.service.phase {
-        case .loading: return "载入内存后会先试译一句，通常要几秒到十几秒。"
+        case .loading: return "载入内存后会先试译一句，通常要几秒到二十秒左右。"
         case .ready:
             let memory = running.map { "占用约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file)) 内存。" } ?? ""
-            return memory + "随时可以翻译。关闭「实时翻译」会停止它并释放内存。"
+            return memory + (TranslationModelUpkeep.stopsAfterTranslating(model.features)
+                ? "随时可以翻译。关闭翻译后会停止它并释放内存。" : "随时可以翻译。关闭「实时翻译」会停止它并释放内存。")
         case .stopped:
-            if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到十几秒；也可以现在就载入。" }
+            if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到二十秒左右；也可以现在就载入。" }
             let current = switch model.features.translationSource {
             case .builtIn: "现在用 macOS 内置翻译。"
             case .endpoint: "现在用自备接口翻译。"

@@ -40,7 +40,9 @@ final class InputEngine {
     /// Live translation is on with this target. Process-wide and memory only: every
     /// field that gets the keyboard starts its own session for it, and a restart of the
     /// input method turns it off.
-    var liveTarget: TranslationTarget?
+    var liveTarget: TranslationTarget? {
+        didSet { if liveTarget == nil, oldValue != nil { translationEnded() } }
+    }
     private var translationModelUpdate: Task<Void, Never>?
     /// What the local translation model is doing.
     private(set) var translationModelStatus = LocalTranslationStatus.stopped
@@ -241,7 +243,6 @@ final class InputEngine {
             activeController?.exitLive(client: nil, announce: false)
             liveTarget = nil
         }
-        let isTranslating = liveTarget != nil || selection.isActive || activeController?.polish?.usesTranslationModel == true
         switch TranslationModelUpkeep.decide(
             previous: isStartup ? nil : previous, current: features,
             isRunning: translationModelStatus.phase != .stopped, isTranslating: isTranslating) {
@@ -262,6 +263,21 @@ final class InputEngine {
         translationModelUpdate = Task { [features, previous = translationModelUpdate] in
             await previous?.value
             await LiveTranslator.prepare(features: features, target: target)
+        }
+    }
+
+    /// The live mode is on, or a translation is on screen or on its way.
+    private var isTranslating: Bool {
+        liveTarget != nil || selection.isActive || activeController?.polish?.usesTranslationModel == true
+    }
+
+    /// The live mode was turned off, or a preview or an action with a translation closed. The
+    /// model is ended unless the user wants it kept. Decided after the current event: one
+    /// translation may have made way for the next.
+    func translationEnded() {
+        Task {
+            guard !isTranslating, TranslationModelUpkeep.stopsAfterTranslating(features) else { return }
+            stopTranslationModel()
         }
     }
 
