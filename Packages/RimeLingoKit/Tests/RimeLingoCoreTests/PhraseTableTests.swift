@@ -52,6 +52,34 @@ struct PhraseTableTests {
         #expect(words.skipped == 1)
     }
 
+    /// A phrase whose text starts on the next line takes nothing with it, and other kinds of
+    /// line may follow Sogou's.
+    @Test func aSogouPhraseOfSeveralLinesCostsOnlyItself() {
+        let file = PhraseFile(parsing: "yx,1=a@b.c\ndz,1=\n第一行\n第二行\n灵译\tly\nqm,1=敬礼\n")
+        #expect(file.phrases.map(\.text) == ["a@b.c", "灵译", "敬礼"])
+        #expect(file.skipped == 1)
+    }
+
+    /// The scheme typed with decides, also right after it was chosen and before it is built.
+    @Test func thePrimarySchemeDecidesTheTable() throws {
+        let store = SettingsStore(paths: paths)
+        #expect(store.primaryPhraseTable().name == "custom_phrase")
+        try FileManager.default.removeItem(at: paths.builtConfig("double_pinyin_flypy.schema"))
+        try "custom_phrase:\n  user_dict: custom_phrase_double\n"
+            .write(to: paths.userDataDir.appendingPathComponent("double_pinyin_flypy.schema.yaml"), atomically: true, encoding: .utf8)
+        try store.setEnabledSchemas(["double_pinyin_flypy", "rime_ice"])
+        #expect(store.primaryPhraseTable().name == "custom_phrase_double")
+    }
+
+    @Test func aFileThatCannotBeReadIsToldFromATableThatCannot() throws {
+        let store = SettingsStore(paths: paths), table = store.phraseTables()[0]
+        #expect(throws: PhraseImportError.self) { try store.importPhrases(from: paths.userDataDir.appendingPathComponent("none.txt"), into: table) }
+        let source = paths.userDataDir.appendingPathComponent("incoming.txt")
+        try "灵译\tly\n".write(to: source, atomically: true, encoding: .utf8)
+        try Data([0xFF, 0xFE, 0x00, 0xD8, 0x41]).write(to: store.phraseTableURL(table))
+        #expect { try store.importPhrases(from: source, into: table) } throws: { !($0 is PhraseImportError) }
+    }
+
     @Test func readsTheEncodingsOfExports() throws {
         let line = "灵译输入法\tly\n"
         let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))

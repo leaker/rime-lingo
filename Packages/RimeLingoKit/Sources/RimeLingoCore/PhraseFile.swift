@@ -2,7 +2,8 @@ public import Foundation
 
 /// Phrases in a file another input method exported or somebody wrote by hand. Three kinds of
 /// line are understood, also mixed: a Rime table (`text<TAB>code[<TAB>weight]`), Sogou's custom
-/// phrases (`code,position=text`), and a word alone, which gets its code from the caller.
+/// phrases (`code,position=text`), and a word alone, which gets its code from the caller. After a
+/// Sogou phrase a line alone is the rest of that phrase.
 public struct PhraseFile: Sendable, Equatable {
     public private(set) var phrases: [CustomPhrases.Phrase] = []
     /// Lines nothing could be made of, and phrases of several lines, which a table cannot hold.
@@ -15,10 +16,21 @@ public struct PhraseFile: Sendable, Equatable {
         for line in text.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(";") { continue }
-            if let phrase = Self.sogou(trimmed) {
-                phrases.append(phrase)
+            if let head = trimmed.wholeMatch(of: /([A-Za-z]+),([0-9]{1,2})=(.*)/), let position = Int(head.2) {
                 insideSogou = true
-                continued = false
+                // Without text here the phrase starts on the next line, so it has several.
+                continued = head.3.isEmpty
+                if continued {
+                    skipped += 1
+                } else {
+                    // Position 1 comes first; the table puts the highest weight first.
+                    phrases.append(.init(text: String(head.3), code: head.1.lowercased(), weight: max(1, 100 - position)))
+                }
+                continue
+            }
+            if let phrase = Self.table(line) {
+                insideSogou = false
+                phrases.append(phrase)
                 continue
             }
             if insideSogou {
@@ -29,7 +41,7 @@ public struct PhraseFile: Sendable, Equatable {
                 }
                 continue
             }
-            if let phrase = Self.table(line) ?? Self.word(trimmed, code: code) {
+            if let phrase = Self.word(trimmed, code: code) {
                 phrases.append(phrase)
             } else {
                 skipped += 1
@@ -53,12 +65,6 @@ public struct PhraseFile: Sendable, Equatable {
         guard columns.count == 2 || weight != nil || columns[2].isEmpty else { return nil }
         let phrase = CustomPhrases.Phrase(text: columns[0], code: columns[1], weight: weight)
         return phrase.isValid ? phrase : nil
-    }
-
-    private static func sogou(_ line: String) -> CustomPhrases.Phrase? {
-        guard let match = line.wholeMatch(of: /([A-Za-z]+),([0-9]{1,2})=(.+)/), let position = Int(match.2) else { return nil }
-        // Position 1 comes first; the table puts the highest weight first.
-        return .init(text: String(match.3), code: match.1.lowercased(), weight: max(1, 100 - position))
     }
 
     private static func word(_ line: String, code: (String) -> String?) -> CustomPhrases.Phrase? {

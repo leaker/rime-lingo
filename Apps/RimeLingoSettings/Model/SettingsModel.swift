@@ -77,8 +77,7 @@ final class SettingsModel {
         self.catalog = store.catalog
         self.deployer = DeployService(paths: paths)
         // Open the phrase table the enabled schemas actually use (双拼 uses custom_phrase_double).
-        let table = store.phraseTables().first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
-        self.phraseTable = table
+        followPrimaryScheme()
         loadPhrases()
         hasPendingChanges = !ConfigLayers(paths: paths).dirtyTargets().isEmpty
         // Changes left from a previous session are applied right away.
@@ -94,6 +93,7 @@ final class SettingsModel {
     // MARK: - Practice phrases of the first-run guide
 
     private static let practiceKey = "onboarding.practiceCodes"
+    private static let practiceTableKey = "onboarding.practiceTable"
 
     /// Adds the phrases the guide practises with, and remembers which ones it added: a code
     /// the user has already keeps the user's phrase.
@@ -104,16 +104,24 @@ final class SettingsModel {
               updatePhrases({ phrases in for sample in missing { _ = phrases.add(.init(text: sample.text, code: sample.code)) } })
         else { return }
         UserDefaults.standard.set(missing.map { [$0.code, $0.text] }, forKey: Self.practiceKey)
+        UserDefaults.standard.set(phraseTable.name, forKey: Self.practiceTableKey)
     }
 
     /// Their short codes are also the initials of everyday words, which they would go on
     /// outranking. One the user has changed meanwhile stays.
     func removeSamplePhrases() {
-        guard let added = UserDefaults.standard.array(forKey: Self.practiceKey) as? [[String]],
-              updatePhrases({ phrases in
-                  for sample in added where sample.count == 2 { _ = phrases.remove(text: sample[1], code: sample[0]) }
-              }) else { return }
+        guard let added = UserDefaults.standard.array(forKey: Self.practiceKey) as? [[String]] else { return }
+        // Another scheme may have been chosen since, with a table of its own.
+        let current = phraseTable
+        if let name = UserDefaults.standard.string(forKey: Self.practiceTableKey), name != current.name,
+           let table = store.phraseTables().first(where: { $0.name == name }) { selectPhraseTable(table) }
+        let removed = updatePhrases { phrases in
+            for sample in added where sample.count == 2 { _ = phrases.remove(text: sample[1], code: sample[0]) }
+        }
+        if phraseTable.name != current.name { selectPhraseTable(current) }
+        guard removed else { return }
         UserDefaults.standard.removeObject(forKey: Self.practiceKey)
+        UserDefaults.standard.removeObject(forKey: Self.practiceTableKey)
     }
 
     // MARK: - Status
@@ -266,6 +274,7 @@ final class SettingsModel {
 
     func setEnabledSchemas(_ ids: [String]) {
         perform { try store.setEnabledSchemas(ids) }
+        followPrimaryScheme()
     }
 
     /// Switch options of the primary schema, for multi-select controls.
@@ -563,6 +572,7 @@ final class SettingsModel {
             deployState = .succeeded(Date())
             deployProgress = 1
             if changeCount == startedWith { hasPendingChanges = false }
+            followPrimaryScheme()
         case let .failure(message):
             deployState = .failed(message)
             deployProgress = nil
@@ -579,6 +589,22 @@ final class SettingsModel {
     }
 
     var phraseTables: [PhraseTable] { _ = revision; return store.phraseTables() }
+
+    /// The scheme whose phrase table was opened last by itself.
+    @ObservationIgnored private var phraseTableScheme: String?
+
+    /// Opens the phrase table the main scheme types with (双拼 uses custom_phrase_double) when
+    /// another scheme has become the main one. A table picked by hand stays until then.
+    private func followPrimaryScheme() {
+        let primary = store.pendingSchemas().first
+        if primary != phraseTableScheme {
+            phraseTableScheme = primary
+            let table = store.primaryPhraseTable()
+            if table.name != phraseTable.name { return selectPhraseTable(table) }
+        }
+        // The same table, perhaps used by other schemes now: the picker compares all of it.
+        if let table = store.phraseTables().first(where: { $0.name == phraseTable.name }) { phraseTable = table }
+    }
 
     func selectPhraseTable(_ table: PhraseTable) {
         phraseTable = table
@@ -599,8 +625,10 @@ final class SettingsModel {
                 PhraseNotice(text: "文件里没有词条", isWarning: true)
             }
             if result.added > 0 { needsEngineReload = true; hasPendingChanges = true }
-        } catch {
+        } catch is PhraseImportError {
             phraseNotice = PhraseNotice(text: "读不了「\(url.lastPathComponent)」：请另存为 UTF-8 编码的文本文件再试", isWarning: true)
+        } catch {
+            phraseNotice = PhraseNotice(text: "没有导入，原来的短语没有变：\(userText(error))", isWarning: true)
         }
         revision += 1
     }
@@ -954,7 +982,10 @@ final class SettingsModel {
 
     func pinUsageWord(_ word: String) -> String? {
         guard let code = phraseCode(word) else { return nil }
-        updatePhrases { _ = $0.add(.init(text: word, code: code)) }
+        guard updatePhrases({ _ = $0.add(.init(text: word, code: code)) }) else {
+            if lastError == nil { lastError = "没有置顶：自定义短语表读不了，请到「自定义短语」页查看" }
+            return nil
+        }
         revision += 1
         return code
     }
@@ -965,7 +996,7 @@ final class SettingsModel {
     /// code is left alone (returns false so the view can point to 自定义短语).
     func unpinUsageWord(_ word: String) -> Bool {
         guard let code = phraseCode(word), phrases.phrases.contains(where: { $0.text == word && $0.code == code }) else { return false }
-        updatePhrases { $0.remove(text: word, code: code) }
+        guard updatePhrases({ $0.remove(text: word, code: code) }) else { return false }
         revision += 1
         return true
     }
@@ -1056,9 +1087,10 @@ final class SettingsModel {
         }
         DistributedNotificationCenter.default().postNotificationName(
             RimeLingoFeatures.changedNotification, object: nil, userInfo: nil, deliverImmediately: true)
-        let table = store.phraseTables().first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
-        phraseTable = table
-        phrases = CustomPhrases.load(from: store.phraseTableURL(table))
+        phraseTableScheme = nil
+        followPrimaryScheme()
+        phraseNotice = nil
+        loadPhrases()
         needsEngineReload = true
         hasPendingChanges = true
         revision += 1

@@ -46,14 +46,16 @@ extension CustomPhrases {
     }
 }
 
+/// The file chosen for importing could not be read; anything else thrown is about the table.
+public enum PhraseImportError: Error { case unreadableFile }
+
 extension SettingsStore {
     /// Phrase tables used by the enabled schemas (from each schema's
     /// `custom_phrase/user_dict`), plus any table file already in the user directory.
     public func phraseTables() -> [PhraseTable] {
         var bySchema: [String: [String]] = [:]
         for schema in pendingSchemas() {
-            let name = built(.schema(schema))?.value(at: "custom_phrase/user_dict")?.stringValue ?? "custom_phrase"
-            bySchema[name, default: []].append(schema)
+            bySchema[phraseTableName(schema), default: []].append(schema)
         }
         let files = (try? FileManager.default.contentsOfDirectory(atPath: paths.userDataDir.path)) ?? []
         for file in files where file.hasPrefix("custom_phrase") && file.hasSuffix(".txt") {
@@ -62,6 +64,21 @@ extension SettingsStore {
         }
         if bySchema.isEmpty { bySchema["custom_phrase"] = [] }
         return bySchema.keys.sorted().map { PhraseTable(name: $0, schemas: bySchema[$0]!) }
+    }
+
+    /// The table the scheme being typed with reads (双拼 schemes use custom_phrase_double).
+    public func primaryPhraseTable() -> PhraseTable {
+        let tables = phraseTables(), primary = pendingSchemas().first
+        return tables.first { table in primary.map(table.schemas.contains) ?? false }
+            ?? tables.first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
+    }
+
+    /// A scheme just enabled is not built yet: its own file says which table it reads.
+    private func phraseTableName(_ schema: String) -> String {
+        let source = [paths.userDataDir, paths.sharedDataDir].compactMap { $0?.appendingPathComponent("\(schema).schema.yaml") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        let config = built(.schema(schema)) ?? source.flatMap { try? ConfigValue.load(contentsOf: $0) }
+        return config?.value(at: "custom_phrase/user_dict")?.stringValue ?? "custom_phrase"
     }
 
     public func phraseTableURL(_ table: PhraseTable) -> URL {
@@ -76,8 +93,8 @@ extension SettingsStore {
     ) throws -> PhraseMergeResult {
         let destination = phraseTableURL(table)
         var current = try CustomPhrases.read(from: destination)
-        guard let text = PhraseFile.text(in: try Data(contentsOf: source)) else {
-            throw CocoaError(.fileReadUnknownStringEncoding, userInfo: [NSURLErrorKey: source])
+        guard let data = try? Data(contentsOf: source), let text = PhraseFile.text(in: data) else {
+            throw PhraseImportError.unreadableFile
         }
         let file = PhraseFile(parsing: text, code: code)
         var result = current.merge(CustomPhrases(phrases: file.phrases))
