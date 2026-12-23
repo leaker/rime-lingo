@@ -74,11 +74,15 @@ struct UsageStatsTests {
         #expect(summary.words.first == .init(text: "智能体", count: 4))
         #expect(summary.total == 5 && summary.daily.count == 7)
 
-        try store.block("智能体")
+        let hidden = try store.block("智能体")
         #expect(store.summary(days: 1).words.map(\.text) == ["提示词"])
         recorder.record("智能体", app: nil)
         await recorder.flush()?.value
         #expect(store.summary(days: 1).words.map(\.text) == ["提示词"])
+
+        try store.unblock("智能体", restoring: hidden)
+        #expect(store.blockedWords().isEmpty)
+        #expect(store.summary(days: 7).words.first == .init(text: "智能体", count: 4))
 
         store.clear()
         #expect(store.summary(days: 30).total == 0)

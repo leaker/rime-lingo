@@ -127,7 +127,7 @@ struct UsageStatsView: View {
         .confirmationDialog("清空所有输入统计？", isPresented: $confirmClear) {
             Button("清空", role: .destructive) { model.clearUsageStats(); notice = nil }
         } message: {
-            Text("删除本机保存的全部字数与高频词记录，无法恢复。屏蔽列表会保留。")
+            Text("删除本机保存的全部字数与高频词记录，无法恢复。「不再统计的词」仍然不统计。")
         }
     }
 
@@ -149,6 +149,26 @@ struct UsageStatsView: View {
                             : "「\(word.text)」是你在自定义短语里手写的，请在「自定义短语」中修改或删除"
                     } block: {
                         model.blockUsageWord(word.text)
+                        notice = nil
+                    }
+                }
+            }
+            if let hidden = model.hiddenUsageWord {
+                HStack {
+                    Text("不再统计「\(hidden.word)」。").font(.callout).foregroundStyle(.secondary)
+                    Button("撤销") { model.unblockUsageWord(hidden.word) }.controlSize(.small)
+                }
+            }
+            let hiddenWords = model.hiddenUsageWords
+            if !hiddenWords.isEmpty {
+                DisclosureGroup("不再统计的词（\(hiddenWords.count) 个）") {
+                    ForEach(hiddenWords, id: \.self) { word in
+                        HStack {
+                            Text(word)
+                            Spacer()
+                            Button("重新统计") { model.unblockUsageWord(word) }.controlSize(.small)
+                        }
+                        .padding(.top, 4)
                     }
                 }
             }
@@ -162,7 +182,7 @@ struct UsageStatsView: View {
             }
             .id("words")
         } footer: {
-            Text("点图钉把词置顶为候选第一位（写入自定义短语表「\(model.phraseTable.name)」），再点一次取消。").font(.caption).foregroundStyle(.secondary)
+            Text("点图钉把词置顶为候选第一位（写入自定义短语表「\(model.phraseTable.name)」），再点一次取消；点眼睛图标不再统计这个词。").font(.caption).foregroundStyle(.secondary)
         }
     }
 

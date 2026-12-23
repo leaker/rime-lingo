@@ -901,13 +901,26 @@ final class SettingsModel {
 
     func clearUsageStats() {
         statsStore.clear()
+        hiddenUsageWord = nil // its counts are cleared as well
         DistributedNotificationCenter.default().postNotificationName(
             UsageStatsStore.clearedNotification, object: nil, userInfo: nil, deliverImmediately: true)
         revision += 1
     }
 
+    /// The word hidden last, with its counts, so that hiding it can be undone.
+    private(set) var hiddenUsageWord: (word: String, counts: [String: Int])?
+    var hiddenUsageWords: [String] { _ = revision; return statsStore.blockedWords().sorted() }
+
     func blockUsageWord(_ word: String) {
-        do { try statsStore.block(word) } catch { lastError = userText(error) }
+        do { hiddenUsageWord = (word, try statsStore.block(word)) } catch { lastError = userText(error) }
+        revision += 1
+    }
+
+    /// Counts a hidden word again; the one hidden last gets its earlier counts back.
+    func unblockUsageWord(_ word: String) {
+        let counts = hiddenUsageWord?.word == word ? hiddenUsageWord?.counts : nil
+        do { try statsStore.unblock(word, restoring: counts ?? [:]) } catch { lastError = userText(error) }
+        if counts != nil { hiddenUsageWord = nil }
         revision += 1
     }
 

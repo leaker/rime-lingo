@@ -282,22 +282,35 @@ public struct UsageStatsStore: Sendable {
         return Set((try? JSONDecoder().decode([String].self, from: data)) ?? [])
     }
 
-    /// Hides a word from the dashboard and removes its existing counts.
-    public func block(_ word: String) throws {
+    /// Hides a word from the dashboard and removes its existing counts, which are returned
+    /// by day so that hiding can be undone.
+    @discardableResult
+    public func block(_ word: String) throws -> [String: Int] {
         try prepareDirectory()
         var blocked = blockedWords()
         blocked.insert(word)
         try write(blocked.sorted(), to: blockedURL)
+        var removed: [String: Int] = [:]
         for day in days() {
             var counts = counts(day: day)
-            if counts.removeValue(forKey: word) != nil { try write(counts, to: fileURL(day)) }
+            if let count = counts.removeValue(forKey: word) {
+                removed[day] = count
+                try write(counts, to: fileURL(day))
+            }
         }
+        return removed
     }
 
-    public func unblock(_ word: String) throws {
+    /// Counts the word again, adding back what `block` removed.
+    public func unblock(_ word: String, restoring removed: [String: Int] = [:]) throws {
         var blocked = blockedWords()
         guard blocked.remove(word) != nil else { return }
         try write(blocked.sorted(), to: blockedURL)
+        for (day, count) in removed {
+            var counts = counts(day: day)
+            counts[word, default: 0] += count
+            try write(counts, to: fileURL(day))
+        }
     }
 
     /// Deletes files older than the retention window.
