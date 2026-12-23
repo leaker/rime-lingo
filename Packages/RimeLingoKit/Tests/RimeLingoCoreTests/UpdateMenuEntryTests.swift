@@ -39,6 +39,15 @@ struct UpdateMenuEntryTests {
         #expect(entry(state(.downloading, release: "0.3.0", progress: 0.4)) == .init(title: "立即更新到 0.3.0", action: .check))
     }
 
+    @Test func aFailedRollbackLeadsToTheDownload() {
+        var broken = state(.failed)
+        let failure = UpdateFailure.rollbackFailed("x")
+        broken.failure = .init(code: failure.code, detail: failure.detail, version: nil, at: Date(timeIntervalSince1970: 0))
+        #expect(broken.needsManualDownload)
+        #expect(entry(broken) == .manualDownload)
+        #expect(!state(.failed).needsManualDownload)
+    }
+
     @Test func anInstallNobodyRunsIsALeftover() {
         #expect(entry(state(.installing, release: "0.3.0"), working: true) == .init(title: "正在安装更新 0.3.0…", action: nil))
         #expect(entry(state(.installing, release: "0.3.0")) == .init(title: "检查更新", action: .check))

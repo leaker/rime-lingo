@@ -334,7 +334,17 @@ struct VersionFooter: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// The app cannot put itself right: the download is the way.
+    private var offersDownload: Bool {
+        if case .unsupportedLocation = model.updateEligibility { return true }
+        return canUpdate && model.updateState.needsManualDownload
+    }
+
     @ViewBuilder private var updateControls: some View {
+        if offersDownload {
+            Button("下载最新版") { NSWorkspace.shared.open(UpdateState.downloadPage) }
+                .controlSize(.small)
+        }
         if canUpdate {
             if !isManualOnly {
                 Toggle("自动更新", isOn: Binding(get: { model.updateState.automaticUpdates }, set: { model.setAutoUpdate($0) }))

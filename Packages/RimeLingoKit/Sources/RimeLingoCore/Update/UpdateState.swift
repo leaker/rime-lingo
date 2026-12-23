@@ -140,7 +140,7 @@ public enum UpdateFailure: Error, Equatable, Sendable, LocalizedError {
         case .busy: "另一项更新正在进行"
         case .backupFailed: "无法备份当前版本，未做任何改动"
         case .installFailed: "安装失败，已恢复原版本"
-        case .rollbackFailed: "更新失败且未能恢复，请重新安装"
+        case .rollbackFailed: "没能换回原来的版本，请下载最新版重新安装"
         }
     }
 }
@@ -348,5 +348,15 @@ public struct UpdateIdleSnapshot: Sendable, Equatable {
         guard !isComposing, !hasPendingInput, !hasDraft, !liveSessionActive, !selectionPreviewActive,
               !aiActionActive, !quickMenuOpen, !secureContext, !deployInProgress else { return false }
         return userRequested || secondsSinceLastKey >= Self.requiredIdleSeconds
+    }
+}
+
+extension UpdateState {
+    /// Where to get the app when it cannot replace itself.
+    public static let downloadPage = URL(string: "https://rimelingo.top")!
+
+    /// The last install left something only a fresh download repairs.
+    public var needsManualDownload: Bool {
+        if case .rollbackFailed = failure?.failure { true } else { false }
     }
 }

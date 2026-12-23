@@ -6,6 +6,8 @@ public struct UpdateMenuEntry: Equatable, Sendable {
         case check
         /// Install the staged release, or restart into the installed one, now.
         case install
+        /// The updater cannot help itself: open 设置 › 概览, which offers the download.
+        case showDownload
     }
 
     public var title: String
@@ -17,11 +19,18 @@ public struct UpdateMenuEntry: Equatable, Sendable {
         self.action = action
     }
 
+    /// Installed where nothing can be replaced, or after an update that could not be undone.
+    public static let manualDownload = UpdateMenuEntry(title: "需要手动下载新版…", action: .showDownload)
+
     /// `checking`: a check asked for from this menu has no answer yet. `working`: this
     /// process is checking, downloading or installing right now.
     public init(state: UpdateState, checking: Bool, working: Bool) {
         if checking {
             self.init(title: "正在检查更新…", action: nil)
+            return
+        }
+        if !working, state.needsManualDownload {
+            self = .manualDownload
             return
         }
         let release = state.release?.version

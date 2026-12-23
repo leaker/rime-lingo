@@ -34,6 +34,8 @@ final class UpdateService {
     /// A development build in an Input Methods folder: only "check" and "install now"
     /// from Settings or the input menu do anything, and what they install is the latest release.
     private(set) var isManualOnly = false
+    /// Installed where the updater cannot replace it.
+    private var isMisplaced = false
     private var canUpdate: Bool { isEligible || isManualOnly }
 
     private struct MenuCheck {
@@ -67,7 +69,8 @@ final class UpdateService {
             switch await coordinator.eligibility() {
             case .eligible: isEligible = true
             case .manualOnly: isManualOnly = true
-            case .notConfigured, .developmentBuild, .unsupportedLocation: break
+            case .unsupportedLocation: isMisplaced = true
+            case .notConfigured, .developmentBuild: break
             }
             if let name = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String, InputMenuName.changed(to: name) {
                 await Task.detached { try? InputMenuName.restartMenu() }.value
@@ -202,9 +205,11 @@ final class UpdateService {
 
     // MARK: - Input menu
 
-    /// The update entry of the input menu; nil when this build cannot update itself.
+    /// The update entry of the input menu; nil for a build that has no updates at all.
     var menuEntry: UpdateMenuEntry? {
-        guard started, canUpdate else { return nil }
+        guard started else { return nil }
+        if isMisplaced { return .manualDownload }
+        guard canUpdate else { return nil }
         return UpdateMenuEntry(state: UpdateState.load(paths), checking: menuCheck != nil, working: running)
     }
 
@@ -220,6 +225,8 @@ final class UpdateService {
         case .install?:
             menuRequest = Date()
             installNow()
+        case .showDownload?:
+            RimeLingoInputController.openSettings(pane: "overview")
         case nil:
             break
         }
