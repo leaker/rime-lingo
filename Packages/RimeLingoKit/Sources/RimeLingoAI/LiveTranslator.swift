@@ -33,9 +33,7 @@ public struct LiveTranslator: Sendable {
         case .endpoint:
             break
         }
-        guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL),
-              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = url.host(), !host.isEmpty
+        guard features.aiRemoteAllowed, let url = OpenAICompatibleProvider.endpoint(features.aiBaseURL)
         else { return .failure(.remoteNotAuthorised) }
         let provider = OpenAICompatibleProvider(baseURL: url, model: features.aiModel, extraFieldsJSON: features.aiExtraJSON)
         return .success(LiveTranslator(backend: ProviderTranslationBackend(provider: provider), polish: polish))
@@ -49,7 +47,8 @@ public struct LiveTranslator: Sendable {
         guard !input.isEmpty else { return .failure(.invalidResponse) }
         if Task.isCancelled { return .failure(.cancelled) }
         guard await backend.availability().isAvailable else {
-            return .failure(Task.isCancelled ? .cancelled : .providerUnavailable)
+            // A remote provider that is not available is one without a key.
+            return .failure(Task.isCancelled ? .cancelled : backend is ProviderTranslationBackend ? .keyMissing : .providerUnavailable)
         }
         if Task.isCancelled { return .failure(.cancelled) }
         let reply: String
@@ -228,7 +227,7 @@ public struct LiveTranslator: Sendable {
         if let failure = error as? TranslationFailure { return failure }
         if let error = error as? URLError, error.code == .cancelled { return .cancelled }
         switch error as? AIError {
-        case .missingAPIKey: return .providerUnavailable
+        case .missingAPIKey: return .keyMissing
         case .badResponse: return .invalidResponse
         case .unreachable: return .unreachable
         case .http(401, _), .http(403, _): return .keyRefused

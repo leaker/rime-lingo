@@ -321,7 +321,7 @@ struct AIAssistantView: View {
                     Toggle(isOn: Binding(get: { model.features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("允许把要处理的文字发送到 \(host)")
-                            Text("AI 处理、实时翻译（选了自备接口时）和本页的工具都由它决定能不能发送。关闭时，用到这个接口的功能会停用。换一个接口地址后需要重新打开。")
+                            Text("AI 处理、实时翻译（选了自备接口时）和本页的工具都由它决定能不能发送。关闭时，用到这个接口的功能会停用。换到另一台服务器的地址后需要重新打开。")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }

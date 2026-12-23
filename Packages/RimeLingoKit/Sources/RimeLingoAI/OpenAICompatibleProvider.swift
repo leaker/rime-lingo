@@ -60,6 +60,14 @@ public struct OpenAICompatibleProvider: AIProvider {
         return address
     }
 
+    /// The address requests go to, also for one saved before addresses were put in order.
+    public static func endpoint(_ address: String) -> URL? { normalizedAddress(address).flatMap { URL(string: $0) } }
+
+    /// Whether two addresses are the same server, which consent and the key are given for.
+    public static func isSameServer(_ one: String, _ other: String) -> Bool {
+        endpoint(one).map(CredentialStore.origin) == endpoint(other).map(CredentialStore.origin)
+    }
+
     public func complete(instructions: String, prompt: String) async throws -> String {
         try await send(messages: [["role": "system", "content": instructions], ["role": "user", "content": prompt]],
                        temperature: 0.2, maxTokens: nil, timeout: 45).content
@@ -198,7 +206,7 @@ public struct CredentialStore: Sendable {
 
     private var originAccount: String { account + ".origin" }
 
-    private static func origin(of url: URL) -> String {
+    static func origin(of url: URL) -> String {
         let scheme = url.scheme?.lowercased() ?? ""
         return "\(scheme)://\(url.host()?.lowercased() ?? ""):\(url.port ?? (scheme == "http" ? 80 : 443))"
     }

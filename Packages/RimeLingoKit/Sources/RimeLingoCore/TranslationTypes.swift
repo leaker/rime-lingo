@@ -102,6 +102,8 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     case providerUnavailable
     /// The selected local model is not on this Mac.
     case modelNotDownloaded
+    /// The remote provider wants a key and has none.
+    case keyMissing
     /// The remote provider is selected but sending text to it was not allowed, or its address is invalid.
     case remoteNotAuthorised
     /// The network, the server or the model failed while handling the request.
@@ -122,6 +124,7 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     public var message: String {
         switch self {
         case .providerUnavailable: "现在无法翻译，请看设置 › 翻译"
+        case .keyMissing: "请在设置 › AI 助手填写 Key"
         case .modelNotDownloaded: "请在设置 › 翻译下载模型"
         case .remoteNotAuthorised: "请在设置 › 翻译允许使用接口"
         case .requestFailed: "翻译没有成功"

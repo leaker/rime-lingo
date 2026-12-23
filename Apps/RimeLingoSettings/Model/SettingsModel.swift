@@ -917,8 +917,8 @@ final class SettingsModel {
         var features = RimeLingoFeatures.load(paths)
         let before = features
         body(&features)
-        // Consent to send text is given for one host; a new endpoint needs it again.
-        if URL(string: features.aiBaseURL)?.host() != URL(string: before.aiBaseURL)?.host() { features.aiRemoteAllowed = false }
+        // Consent to send text is given for one server; a new one needs it again.
+        if !OpenAICompatibleProvider.isSameServer(features.aiBaseURL, before.aiBaseURL) { features.aiRemoteAllowed = false }
         guard features != before else { return }
         do {
             try features.save(paths)

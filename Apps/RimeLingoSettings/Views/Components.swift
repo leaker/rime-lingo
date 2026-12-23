@@ -537,7 +537,16 @@ struct CommitTextField: View {
     var multiline = false
     let commit: (String) -> Void
     @State private var text = ""
+    /// What was handed over last. A value that was refused leaves `value` as it was, and typing
+    /// the old one again has to be noticed too.
+    @State private var committed: String?
     @FocusState private var focused: Bool
+
+    private func finish() {
+        guard text != committed ?? value else { return }
+        committed = text
+        commit(text)
+    }
 
     var body: some View {
         // Title-less field with a prompt: in a macOS Form the title would render as a
@@ -549,10 +558,13 @@ struct CommitTextField: View {
             .frame(minWidth: 180, maxWidth: maxWidth)
             .focused($focused)
             .onAppear { text = value }
-            .onChange(of: value) { _, new in if !focused { text = new } }
-            .onSubmit { if text != value { commit(text) } }
-            .onChange(of: focused) { _, isFocused in if !isFocused, text != value { commit(text) } }
-            .onClosing { if focused, text != value { commit(text) } }
+            .onChange(of: value) { _, new in
+                committed = nil
+                if !focused { text = new }
+            }
+            .onSubmit(finish)
+            .onChange(of: focused) { _, isFocused in if !isFocused { finish() } }
+            .onClosing { if focused { finish() } }
     }
 }
 

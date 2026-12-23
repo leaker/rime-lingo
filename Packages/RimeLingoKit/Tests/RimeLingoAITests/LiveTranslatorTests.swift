@@ -251,7 +251,7 @@ struct LiveTranslatorTests {
 
     @Test func errorsMapToDistinctCategories() async {
         let cases: [(any Error, TranslationFailure)] = [
-            (AIError.missingAPIKey, .providerUnavailable),
+            (AIError.missingAPIKey, .keyMissing),
             (AIError.badResponse("not chat/completions"), .invalidResponse),
             (AIError.unavailable("Apple Intelligence"), .requestFailed),
             (AIError.http(500, "server"), .requestFailed),
@@ -322,6 +322,18 @@ struct LiveTranslatorTests {
         #expect(throws: TranslationFailure.remoteNotAuthorised) { try LiveTranslator.resolve(features: features).get() }
         let request = TranslationRequest(tag: TranslationTag(session: 1, revision: 1, target: .english), source: "你好")
         #expect(await LiveTranslator.translate(request, features: features) == .failure(.remoteNotAuthorised))
+    }
+
+    /// Saved by a version that kept the address as typed.
+    @Test func anAddressSavedAsTypedStillWorks() {
+        var features = RimeLingoFeatures()
+        features.aiProvider = "openai"
+        features.aiRemoteAllowed = true
+        features.aiBaseURL = "api.example.com/v1/chat/completions"
+        #expect(throws: Never.self) { try LiveTranslator.resolve(features: features).get() }
+        #expect(OpenAICompatibleProvider.endpoint(features.aiBaseURL)?.absoluteString == "https://api.example.com/v1")
+        #expect(OpenAICompatibleProvider.isSameServer(features.aiBaseURL, "https://api.example.com:443/v2"))
+        #expect(!OpenAICompatibleProvider.isSameServer("http://localhost:1234/v1", "http://localhost:11434/v1"))
     }
 
     @Test(arguments: ["", "not a url", "ftp://example.com/v1", "https://"])
