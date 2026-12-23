@@ -128,6 +128,17 @@ struct RimeKitTests {
         #expect(session.consumeCommit() == "是")
     }
 
+    /// The bindings of the setting 「用 ; ' 选第二、三个候选」.
+    @Test func semicolonAndApostropheSelectSecondAndThird() throws {
+        let session = try RimeEngine.shared.createSession()
+        for (key, index) in [(";", 1), ("'", 2)] as [(Unicode.Scalar, Int)] {
+            session.simulate(keySequence: "nihao")
+            let candidate = session.context().candidates[index].text
+            #expect(session.processKey(RimeKey.keysym(forCharacter: key)))
+            #expect(session.consumeCommit() == candidate)
+        }
+    }
+
     @Test func togglesAsciiModeOption() throws {
         let session = try RimeEngine.shared.createSession()
         session.setOption("ascii_mode", true)

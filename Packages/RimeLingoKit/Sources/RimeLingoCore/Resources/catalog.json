@@ -319,26 +319,26 @@
       "id": "ascii_composer.caps_lock",
       "group": "switching",
       "title": "按 Caps Lock",
-      "description": "按下后切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
+      "description": "按下后切换中英文。拼音打到一半时按下，已经打的字母怎么处理，也在这里选。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Caps_Lock",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "接着打英文，上屏后回中文"
+          "title": "切换；打到一半时接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选词上屏"
+          "title": "切换；打到一半时候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "已打的字母上屏"
+          "title": "切换；打到一半时字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空已打的字母"
+          "title": "切换；打到一半时清空"
         },
         {
           "value": "noop",
@@ -352,26 +352,26 @@
       "id": "ascii_composer.shift_l",
       "group": "switching",
       "title": "单按左 Shift",
-      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
+      "description": "单独按一下就切换中英文。拼音打到一半时按下，已经打的字母怎么处理，也在这里选。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_L",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "接着打英文，上屏后回中文"
+          "title": "切换；打到一半时接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选词上屏"
+          "title": "切换；打到一半时候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "已打的字母上屏"
+          "title": "切换；打到一半时字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空已打的字母"
+          "title": "切换；打到一半时清空"
         },
         {
           "value": "noop",
@@ -385,26 +385,26 @@
       "id": "ascii_composer.shift_r",
       "group": "switching",
       "title": "单按右 Shift",
-      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
+      "description": "单独按一下就切换中英文。拼音打到一半时按下，已经打的字母怎么处理，也在这里选。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_R",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "接着打英文，上屏后回中文"
+          "title": "切换；打到一半时接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选词上屏"
+          "title": "切换；打到一半时候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "已打的字母上屏"
+          "title": "切换；打到一半时字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空已打的字母"
+          "title": "切换；打到一半时清空"
         },
         {
           "value": "noop",
@@ -418,26 +418,26 @@
       "id": "ascii_composer.control_l",
       "group": "switching",
       "title": "单按左 Control",
-      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。通常不用，避免和其他快捷键冲突。",
+      "description": "单独按一下就切换中英文。拼音打到一半时按下，已经打的字母怎么处理，也在这里选。通常不用，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_L",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "接着打英文，上屏后回中文"
+          "title": "切换；打到一半时接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选词上屏"
+          "title": "切换；打到一半时候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "已打的字母上屏"
+          "title": "切换；打到一半时字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空已打的字母"
+          "title": "切换；打到一半时清空"
         },
         {
           "value": "noop",
@@ -451,26 +451,26 @@
       "id": "ascii_composer.control_r",
       "group": "switching",
       "title": "单按右 Control",
-      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。通常不用，避免和其他快捷键冲突。",
+      "description": "单独按一下就切换中英文。拼音打到一半时按下，已经打的字母怎么处理，也在这里选。通常不用，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_R",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "接着打英文，上屏后回中文"
+          "title": "切换；打到一半时接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选词上屏"
+          "title": "切换；打到一半时候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "已打的字母上屏"
+          "title": "切换；打到一半时字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空已打的字母"
+          "title": "切换；打到一半时清空"
         },
         {
           "value": "noop",
@@ -681,6 +681,41 @@
       "type": "bool",
       "default": true,
       "doc": "#key_binder"
+    },
+    {
+      "id": "keys.select_second_third",
+      "group": "keys",
+      "title": "用 ; ' 选第二、三个候选",
+      "description": "有候选时按 ; 选第二个，按 ' 选第三个。打开后 ' 不能再用来分隔音节；微软双拼要用 ; 打字，请保持关闭。",
+      "file": "default",
+      "keypath": "key_binder/bindings",
+      "type": "bool",
+      "default": false,
+      "bindings": [
+        {
+          "when": "has_menu",
+          "accept": "semicolon",
+          "send": "2"
+        },
+        {
+          "when": "has_menu",
+          "accept": "apostrophe",
+          "send": "3"
+        }
+      ],
+      "doc": "#key_binder",
+      "items": [
+        {
+          "when": "has_menu",
+          "accept": "semicolon",
+          "send": "2"
+        },
+        {
+          "when": "has_menu",
+          "accept": "apostrophe",
+          "send": "3"
+        }
+      ]
     },
     {
       "id": "keys.paging_minus_equal",

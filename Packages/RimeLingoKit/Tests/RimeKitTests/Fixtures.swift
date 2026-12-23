@@ -58,6 +58,8 @@ enum Fixtures {
       bindings:
         - {when: has_menu, accept: minus, send: Page_Up}
         - {when: has_menu, accept: equal, send: Page_Down}
+        - {when: has_menu, accept: semicolon, send: 2}
+        - {when: has_menu, accept: apostrophe, send: 3}
     """
 
     static let dictYAML = """
