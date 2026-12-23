@@ -7,6 +7,8 @@ import SwiftUI
 /// opt-in; the counts never leave the Mac.
 struct UsageStatsView: View {
     @Environment(SettingsModel.self) private var model
+    @State private var showsMoreWords = false
+    @State private var showsAllApps = false
     @State private var trend: Trend = .days
     @State private var wordRange: WordRange = .week
     @State private var confirmClear = false
@@ -93,7 +95,10 @@ struct UsageStatsView: View {
                 }
 
                 if !report.apps.isEmpty {
-                    Section("近 30 天在哪里打字") { AppList(apps: Array(report.apps.prefix(6)), total: report.characters30) }
+                    Section("近 30 天在哪里打字") {
+                        AppList(apps: Array(report.apps.prefix(showsAllApps ? report.apps.count : 6)), total: report.characters30)
+                        if report.apps.count > 6 { MoreButton(shown: $showsAllApps) }
+                    }
                 }
             }
 
@@ -140,7 +145,7 @@ struct UsageStatsView: View {
             if summary.words.isEmpty {
                 Text("这段时间还没有统计到词。").font(.callout).foregroundStyle(.secondary)
             } else {
-                let top = Array(summary.words.prefix(20))
+                let top = Array(summary.words.prefix(showsMoreWords ? 100 : 20))
                 let maxCount = top.first?.count ?? 1
                 ForEach(Array(top.enumerated()), id: \.element.id) { index, word in
                     WordRow(rank: index + 1, word: word, fraction: Double(word.count) / Double(maxCount),
@@ -160,6 +165,7 @@ struct UsageStatsView: View {
                     }
                 }
             }
+            if summary.words.count > 20 { MoreButton(shown: $showsMoreWords) }
             if let hidden = model.hiddenUsageWord {
                 HStack {
                     Text("不再统计「\(hidden.word)」。").font(.callout).foregroundStyle(.secondary)
@@ -217,6 +223,15 @@ struct UsageStatsView: View {
 }
 
 // MARK: - Pieces
+
+/// Under a list that shows its first rows: the rest of it, and back.
+private struct MoreButton: View {
+    @Binding var shown: Bool
+
+    var body: some View {
+        Button(shown ? "收起" : "显示更多") { shown.toggle() }.controlSize(.small)
+    }
+}
 
 /// "仅本机" chip; the popover explains what is kept and where.
 private struct PrivacyBadge: View {
