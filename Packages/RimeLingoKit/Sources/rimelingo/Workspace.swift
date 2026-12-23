@@ -1,3 +1,4 @@
+import AppKit
 import ArgumentParser
 import Foundation
 import RimeKit
@@ -21,6 +22,15 @@ enum Workspace {
             throw ValidationError("另一个应用设置或导入的操作正在进行（输入法或其他 rimelingo 进程），请稍后重试。")
         }
         return lock
+    }
+
+    /// The running input method, when this workspace is the one it serves.
+    static func inputMethod(for options: WorkspaceOptions) -> InputMethodRequest? {
+        func process() -> NSRunningApplication? {
+            NSRunningApplication.runningApplications(withBundleIdentifier: RimeLingoIdentity.bundleID).first
+        }
+        guard options.servesInputMethod, let asked = process()?.processIdentifier else { return nil }
+        return InputMethodRequest { kill(asked, 0) == 0 }
     }
 
     static func shippedTargets(shared: URL) -> [ConfigTarget] {

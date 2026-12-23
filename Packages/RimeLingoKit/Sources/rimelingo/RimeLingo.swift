@@ -27,6 +27,12 @@ struct WorkspaceOptions: ParsableArguments {
     @Flag(help: "Log librime INFO messages to stderr.")
     var verbose = false
 
+    /// False for explicit and test workspaces, which must never wake the installed input
+    /// method: it serves a different directory and would act on real user data.
+    var servesInputMethod: Bool {
+        userDir == nil && ProcessInfo.processInfo.environment["RIMELINGO_USER_DIR"] == nil
+    }
+
     var paths: RimeLingoPaths {
         var paths = userDir.map {
             RimeLingoPaths(userDataDir: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true))

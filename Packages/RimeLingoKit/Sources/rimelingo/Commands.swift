@@ -27,11 +27,7 @@ struct Deploy: AsyncParsableCommand {
             printErr("see librime logs in \(workspace.paths.logDir.path)")
         }
         if !result.succeeded { throw ExitCode.failure }
-        // Explicit/test workspaces must never wake the installed input method,
-        // which serves a different directory and would redeploy real user data.
-        if !dryRun, workspace.userDir == nil, ProcessInfo.processInfo.environment["RIMELINGO_USER_DIR"] == nil {
-            DistributedNotificationCenter.default().postNotificationName(.init("com.leelib.rimelingo.reload"), object: nil)
-        }
+        if !dryRun, workspace.servesInputMethod { InputMethodRequest.notifyReload() }
     }
 }
 
@@ -149,7 +145,7 @@ struct ImportSquirrel: AsyncParsableCommand {
 
     @MainActor
     func run() async throws {
-        let lock = dryRun ? nil : try Workspace.lock(workspace.paths)
+        var lock = dryRun ? nil : try Workspace.lock(workspace.paths)
         defer { _ = lock }
         let importer = SquirrelImporter(paths: workspace.paths, source: URL(fileURLWithPath: (from as NSString).expandingTildeInPath))
         let plan = try importer.plan()
@@ -168,7 +164,17 @@ struct ImportSquirrel: AsyncParsableCommand {
         if !report.colorSchemesCarriedOver.isEmpty {
             print("carried over color schemes: \(report.colorSchemesCarriedOver.joined(separator: ", "))")
         }
-        if noDeploy { return }
+        if noDeploy {
+            print(report.snapshots.isEmpty ? "run `rimelingo deploy` to apply"
+                : "run `rimelingo deploy`, then `rimelingo sync`, to apply and merge the word frequencies")
+            return
+        }
+        if let inputMethod = Workspace.inputMethod(for: workspace) {
+            lock = nil // it takes the lock itself
+            try inputMethod.perform(mode: "import")
+            print("applied by the running input method")
+            return
+        }
         let result = try Workspace.deploy(traits: workspace.traits(), paths: workspace.paths)
         print("deploy: \(result.succeeded ? "ok" : "FAILED") (\(result.schemas.joined(separator: ", ")))")
         guard result.succeeded else { throw ExitCode.failure }
@@ -256,6 +262,7 @@ struct Package: AsyncParsableCommand {
             let result = try SettingsStore(paths: workspace.paths).uninstallPackage(id)
             if !result.models.isEmpty { print("disabled model references; run `rimelingo deploy` to apply") }
             print("removed \(result.removed.count) files")
+            if result.models.isEmpty, !result.removed.isEmpty { print("run `rimelingo deploy` to apply") }
             if !result.kept.isEmpty { print("kept \(result.kept.count) modified files: \(result.kept.joined(separator: ", "))") }
         }
     }
@@ -304,12 +311,14 @@ struct Set: AsyncParsableCommand {
             try store.set(try ConfigValue.parse(yaml: value), for: setting)
         }
         print("\(id) → \(reset ? "reset" : value ?? "")")
+        if !deploy { print("run `rimelingo deploy` to apply") }
         if deploy {
             let lock = try Workspace.lock(workspace.paths)
             defer { _ = lock }
             let result = try Workspace.deploy(traits: workspace.traits(), paths: workspace.paths)
             print("deploy: \(result.succeeded ? "ok" : "FAILED")")
             if !result.succeeded { throw ExitCode.failure }
+            if workspace.servesInputMethod { InputMethodRequest.notifyReload() }
         }
     }
 }
@@ -320,6 +329,12 @@ struct Sync: AsyncParsableCommand {
 
     @MainActor
     func run() async throws {
+        if let inputMethod = Workspace.inputMethod(for: workspace) {
+            // It holds the user dictionaries open, so only it can export them.
+            try inputMethod.perform(mode: "sync")
+            print("synced by the running input method")
+            return
+        }
         let lock = try Workspace.lock(workspace.paths)
         defer { _ = lock }
         let engine = RimeEngine.shared
@@ -419,6 +434,7 @@ struct Subscribe: AsyncParsableCommand {
         func run() async throws {
             try SubscriptionManager(paths: workspace.paths).remove(id: id)
             print("removed \(id); tables rebuilt with \(try Subscribe.rebuild(workspace)) entries")
+            print("run `rimelingo deploy` to apply")
         }
     }
 }
