@@ -505,26 +505,28 @@ struct ShortcutSettingsTests {
     }
 
     @Test func theStartedHintNamesTheKeysInEffect() {
-        #expect(bindings().liveStartedHint(for: .english) == TranslationHint(
-            targetLabel: "英语", title: "实时翻译已开启", keys: "↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭", duration: .seconds(3)))
-        #expect(bindings().liveStartedHint(for: .japanese) == TranslationHint(
-            targetLabel: "日语", title: "实时翻译已开启", keys: "↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘J 关闭", duration: .seconds(3)))
-        #expect(customised.liveStartedHint(for: .english).keys == "↩ 上屏原文   ⌃↩ 上屏译文   ⌃⌥⌘T 关闭")
+        let english = bindings().liveStartedHint(for: .english)
+        #expect(english.targetLabel == "英语" && english.title == "实时翻译已开启" && english.duration == .seconds(3))
+        #expect(english.keys == "打字后 ↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭")
+        // Below a draft the submit key is named once there is a translation to insert.
+        #expect(english.draftKeys == "↩ 上屏原文   ⌃⌥⌘E 关闭")
+        #expect(english.readyKeys == "↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭")
+        #expect(bindings().liveStartedHint(for: .japanese).keys == "打字后 ↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘J 关闭")
+        #expect(customised.liveStartedHint(for: .english).keys == "打字后 ↩ 上屏原文   ⌃↩ 上屏译文   ⌃⌥⌘T 关闭")
         // An empty stored submit shortcut is the default one.
         #expect(bindings { $0[shortcut: .submit] = "" }.liveStartedHint(for: .english).keys
-            == "↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭")
+            == "打字后 ↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭")
     }
 
-    /// With an empty draft Esc goes to the app, so the hint never offers it as the way
-    /// out while the language has a shortcut.
-    @Test func theStartedHintOffersEscOnlyWithoutALanguageShortcut() {
-        #expect(!bindings().liveStartedHint(for: .english).keys.contains("esc"))
-        #expect(!customised.liveStartedHint(for: .english).keys.contains("esc"))
-        #expect(customised.liveStartedHint(for: .japanese) == TranslationHint(
-            targetLabel: "日语", title: "实时翻译已开启", keys: "↩ 上屏原文   ⌃↩ 上屏译文   esc 上屏原文并关闭",
-            duration: .seconds(3)))
+    /// With an empty draft Esc goes to the app, so it is offered only below a draft, and
+    /// only for a language without a shortcut.
+    @Test func theStartedHintOffersEscOnlyOverADraft() {
+        #expect(!bindings().liveStartedHint(for: .english).readyKeys.contains("esc"))
         // A language that is not in the list has no shortcut either.
-        #expect(bindings().liveStartedHint(for: Self.french).keys == "↩ 上屏原文   ⌥↩ 上屏译文   esc 上屏原文并关闭")
+        for hint in [customised.liveStartedHint(for: .japanese), bindings().liveStartedHint(for: Self.french)] {
+            #expect(!hint.keys.contains("esc") && hint.keys.hasSuffix("菜单栏里可关闭"))
+            #expect(hint.draftKeys.hasSuffix("esc 上屏原文并关闭") && hint.readyKeys.hasSuffix("esc 上屏原文并关闭"))
+        }
     }
 
     @Test func theStoppedHintSaysWhetherTheSourceWasCommitted() {
@@ -635,15 +637,19 @@ struct ShortcutSettingsTests {
         #expect(content(draft: true) == .translation(footnote: ""))
         // Turned on over an empty draft: the hint alone. Over a draft: its keys under the translation.
         #expect(content(started) == .hint(started))
-        #expect(content(draft: true, started) == .translation(footnote: started.keys))
+        #expect(content(draft: true, started) == .translation(footnote: started.draftKeys))
+        #expect(TranslationPreviewContent.decide(sessionShowsPanel: true, hint: started, canSubmit: true)
+            == .translation(footnote: started.readyKeys))
         // Turned off: the session is gone and the notice still shows.
         #expect(content(stopped) == .hint(stopped))
     }
 
     @Test func theLiveHeaderNamesTheSubmitKeyUnlessTheStatusLineAlreadyDoes() {
-        #expect(bindings().liveTrailingHint(snapshot(.ready, "")) == "⌥↩ 上屏译文")
-        #expect(bindings().liveTrailingHint(snapshot(.updating, "翻译中…")) == "⌥↩ 上屏译文")
-        #expect(customised.liveTrailingHint(snapshot(.ready, "")) == "⌃↩ 上屏译文")
+        var ready = snapshot(.ready, "")
+        ready.canSubmit = true
+        #expect(bindings().liveTrailingHint(ready) == "⌥↩ 上屏译文")
+        #expect(bindings().liveTrailingHint(snapshot(.updating, "翻译中…")).isEmpty)
+        #expect(customised.liveTrailingHint(ready) == "⌃↩ 上屏译文")
         #expect(bindings().liveTrailingHint(snapshot(.failed, "请求失败")).isEmpty)
         #expect(bindings().liveTrailingHint(snapshot(.overLimit, "超过 200 字")).isEmpty)
     }

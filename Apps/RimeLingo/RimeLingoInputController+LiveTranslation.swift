@@ -213,7 +213,8 @@ extension RimeLingoInputController {
         let snapshot = live?.session?.snapshot
         let state: TranslationPreviewState
         switch TranslationPreviewContent.decide(
-            sessionShowsPanel: snapshot?.showsPanel == true, hint: engine.visibleTranslationHint) {
+            sessionShowsPanel: snapshot?.showsPanel == true, hint: engine.visibleTranslationHint,
+            canSubmit: snapshot?.canSubmit == true) {
         case .hidden:
             return panel.hide()
         case let .hint(hint):

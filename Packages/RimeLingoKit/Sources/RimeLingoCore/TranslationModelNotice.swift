@@ -15,6 +15,8 @@ extension TranslationHint {
         var hint = self
         hint.title = TranslationModelNotice.loading
         hint.keys = tip ?? keys
+        hint.draftKeys = tip ?? draftKeys
+        hint.readyKeys = tip ?? readyKeys
         return hint
     }
 }

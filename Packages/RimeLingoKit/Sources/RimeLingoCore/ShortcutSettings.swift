@@ -144,15 +144,22 @@ public struct TranslationHint: Sendable, Equatable {
     /// The target's display name; empty when the notice names no language.
     public var targetLabel: String
     public var title: String
-    /// One line of keys; empty when there is nothing to explain.
+    /// One line of keys with nothing typed; empty when there is nothing to explain.
     public var keys: String
     public var duration: Duration
+    /// The keys below a draft whose translation is still on its way, and below one whose
+    /// translation can be inserted.
+    public var draftKeys: String
+    public var readyKeys: String
 
-    public init(targetLabel: String, title: String, keys: String, duration: Duration) {
+    public init(targetLabel: String, title: String, keys: String, duration: Duration,
+                draftKeys: String? = nil, readyKeys: String? = nil) {
         self.targetLabel = targetLabel
         self.title = title
         self.keys = keys
         self.duration = duration
+        self.draftKeys = draftKeys ?? keys
+        self.readyKeys = readyKeys ?? keys
     }
 }
 
@@ -169,8 +176,9 @@ public enum TranslationPreviewContent: Sendable, Equatable {
     /// `sessionShowsPanel`: this field has a live session whose draft has text
     /// (`LiveTranslationSnapshot.showsPanel`). A hint needs no session: the one shown
     /// when the mode is turned off comes after the session ended.
-    public static func decide(sessionShowsPanel: Bool, hint: TranslationHint?) -> TranslationPreviewContent {
-        if sessionShowsPanel { return .translation(footnote: hint?.keys ?? "") }
+    /// `canSubmit`: the translation of the draft is ready to be inserted.
+    public static func decide(sessionShowsPanel: Bool, hint: TranslationHint?, canSubmit: Bool = false) -> TranslationPreviewContent {
+        if sessionShowsPanel { return .translation(footnote: (canSubmit ? hint?.readyKeys : hint?.draftKeys) ?? "") }
         if let hint { return .hint(hint) }
         return .hidden
     }
@@ -331,15 +339,20 @@ public struct ShortcutBindings: Sendable, Equatable {
 
     private var submitKey: String { HotkeyFormatter.display(self[.submit]) }
 
-    /// Shown once when live translation is turned on. The keys name only what works at any
-    /// time: Esc is left out because with an empty draft it goes to the app.
+    /// Shown once when live translation is turned on. With nothing typed, Return and Esc
+    /// belong to the application: the line says the keys are for after typing, and without
+    /// a language shortcut it points to the menus instead of Esc.
     public func liveStartedHint(for target: TranslationTarget) -> TranslationHint {
         let toggle = self[.language(target)]
-        let off = toggle.isEmpty ? "esc 上屏原文并关闭" : "\(HotkeyFormatter.display(toggle)) 关闭"
+        let off = toggle.isEmpty ? nil : "\(HotkeyFormatter.display(toggle)) 关闭"
+        func line(_ keys: [String]) -> String { keys.joined(separator: Self.hintSeparator) }
+        let source = "↩ 上屏原文", translation = "\(submitKey) 上屏译文"
+        let offOverDraft = off ?? "esc 上屏原文并关闭"
         return TranslationHint(
             targetLabel: target.displayName, title: "实时翻译已开启",
-            keys: ["↩ 上屏原文", "\(submitKey) 上屏译文", off].joined(separator: Self.hintSeparator),
-            duration: .seconds(3))
+            keys: line(["打字后 \(source)", translation, off ?? "菜单栏里可关闭"]),
+            duration: .seconds(3),
+            draftKeys: line([source, offOverDraft]), readyKeys: line([source, translation, offOverDraft]))
     }
 
     /// Shown once when live translation is turned off. `committedSource`: a draft was
@@ -367,11 +380,12 @@ public struct ShortcutBindings: Sendable, Equatable {
     }
 
     /// The key hint at the right end of the live preview's header: how to insert the
-    /// translation. Empty where the status line already names the key.
+    /// translation, once there is one to insert. Empty where the status line already names
+    /// the key.
     public func liveTrailingHint(_ snapshot: LiveTranslationSnapshot) -> String {
         switch snapshot.status {
-        case .failed, .overLimit: ""
-        case .waiting, .updating, .ready: self[.submit].isEmpty ? "" : "\(submitKey) 上屏译文"
+        case .failed, .overLimit, .waiting, .updating: ""
+        case .ready: snapshot.canSubmit && !self[.submit].isEmpty ? "\(submitKey) 上屏译文" : ""
         }
     }
 
