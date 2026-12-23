@@ -439,14 +439,16 @@ public struct SubscriptionManager: Sendable {
         }
     }
 
+    /// Markup that opens like a page, or any markup the server calls a page. What the server
+    /// calls it is not enough by itself: some send every file they do not know as `text/html`.
     static func isWebPage(_ data: Data, contentType: String?) -> Bool {
-        let type = contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
-        if type == "text/html" || type == "application/xhtml+xml" { return true }
         let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
         var bytes = data[...]
         if bytes.starts(with: bom) { bytes = bytes.dropFirst(bom.count) }
         let head = String(decoding: bytes.drop { [0x20, 0x09, 0x0A, 0x0C, 0x0D].contains($0) }.prefix(9), as: UTF8.self).lowercased()
-        return head.hasPrefix("<!doctype") || head.hasPrefix("<html")
+        if head.hasPrefix("<!doctype") || head.hasPrefix("<html") { return true }
+        let type = contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
+        return head.hasPrefix("<") && (type == "text/html" || type == "application/xhtml+xml")
     }
 
     private enum Unreached { case network, server }

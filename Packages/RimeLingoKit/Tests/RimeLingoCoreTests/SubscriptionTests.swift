@@ -791,9 +791,19 @@ extension SubscriptionTests {
 }
 
 extension SubscriptionTests {
+    /// Some servers send every file they do not know as `text/html`.
+    @Test func aVocabularyTheServerCallsAPageIsStillTaken() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = SubscriptionManager(paths: paths) { _, _ in
+            .init(data: Data("氛围编程\n".utf8), etag: "1", lastModified: nil, status: 200, contentType: "text/html; charset=utf-8")
+        }
+        let added = try await manager.add(url: "https://example.invalid/words.dict.yaml", name: nil)
+        #expect(added.lastError == nil && added.entryCount == 1)
+    }
+
     @Test(arguments: [
         ("\u{feff}\n  <!DOCTYPE html><html></html>", nil), ("<HTML lang=\"zh\">\n词", "text/plain"),
-        ("词库\n", "text/html; charset=utf-8")
+        ("<!-- saved from the site -->\n<head><title>词库</title></head>", "text/html; charset=utf-8")
     ] as [(String, String?)])
     func aWebPageIsNotAVocabulary(body: String, type: String?) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
