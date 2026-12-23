@@ -18,6 +18,16 @@ struct SnippetsTests {
         #expect(loaded.menuCategories.map(\.title) == ["手机号", "未命名"])
     }
 
+    @Test func digitsCountOnlyTheCategoriesTheMenuShows() {
+        let empty = Snippets.Category(name: "证件", items: ["  "])
+        let mail = Snippets.Category(name: "邮箱", items: ["someone@example.com"])
+        let replies = Snippets.Category(name: "常用回复", items: ["好的"])
+        let snippets = Snippets(categories: [empty, mail, replies])
+        #expect(snippets.menuPosition(of: empty.id) == nil)
+        #expect(snippets.menuPosition(of: mail.id) == 1)
+        #expect(snippets.menuPosition(of: replies.id) == 2)
+    }
+
     @Test func aFileThatCannotBeReadIsNeverSavedOver() throws {
         let paths = RimeLingoPaths(userDataDir: FileManager.default.temporaryDirectory
             .appendingPathComponent("rimelingo-snippets-\(UUID().uuidString)"), sharedDataDir: nil)

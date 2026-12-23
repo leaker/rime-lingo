@@ -83,7 +83,8 @@ struct SnippetsView: View {
                 } header: {
                     HStack(spacing: 8) {
                         // The digit that switches to this category in the quick menu.
-                        Text(index < 9 ? "\(index + 1)" : index == 9 ? "0" : "·")
+                        let position = snippets.menuPosition(of: category.id)
+                        Text(position.map { $0 < 10 ? "\($0)" : $0 == 10 ? "0" : "·" } ?? "–")
                             .font(.caption.monospacedDigit().weight(.semibold))
                             .frame(width: 18, height: 18)
                             .background(Theme.divider, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -93,6 +94,9 @@ struct SnippetsView: View {
                             }
                         }
                         .frame(width: 180)
+                        if position == nil {
+                            Text("添加内容后才会出现在菜单里").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
                         if index > 0 {
                             Button {

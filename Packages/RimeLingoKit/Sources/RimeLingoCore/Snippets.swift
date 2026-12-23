@@ -57,6 +57,12 @@ public struct Snippets: Sendable, Codable, Equatable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
+    /// Where a category's tab is in the quick menu (1 for the first), which is the digit
+    /// that opens it. The menu leaves out categories with nothing in them: nil for those.
+    public func menuPosition(of id: Category.ID) -> Int? {
+        menuCategories.filter { !$0.items.isEmpty }.firstIndex { $0.id == id.uuidString }.map { $0 + 1 }
+    }
+
     /// Categories for the quick menu (blank items dropped).
     public var menuCategories: [QuickMenu.Symbols.Category] {
         categories.map { category in
