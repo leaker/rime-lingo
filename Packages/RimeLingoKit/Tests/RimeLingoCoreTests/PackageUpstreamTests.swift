@@ -166,7 +166,7 @@ extension PackageManagerTests {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
         let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
         let pinned = try releasePackage(archive: v1)
-        let manager = try manager([pinned], serving: [Self.download("1.0"): v1, Self.download("2.0"): v2])
+        let manager = manager([pinned], serving: [Self.download("1.0"): v1, Self.download("2.0"): v2])
         _ = try await manager.installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON([
             try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
         ])]))
@@ -187,6 +187,25 @@ extension PackageManagerTests {
         // Nothing of the newest version was written.
         #expect(!FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent("demo_next.dict.yaml").path))
         #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("demo.schema.yaml"), encoding: .utf8) == "v1\n")
+    }
+
+    @Test func anInstalledPackageStaysWhenTheNewestVersionDropsASchema() async throws {
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
+        let v3 = try makeArchive("v3", files: ["demo_next.schema.yaml": "v3\n"])
+        let pinned = try releasePackage(archive: v1)
+        let manager = manager([pinned], serving: [Self.download("1.0"): v1, Self.download("2.0"): v2, Self.download("3.0"): v3])
+        let older = [try release(tag: "2.0", archive: v2, published: "2026-11-02T00:00:00Z"),
+                     try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")]
+        _ = try await manager.installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON(older)]))
+        #expect(manager.installed("demo")?.version == "2.0")
+        // Not put back to the version the registry pins, which is older than the installed one.
+        await #expect(throws: PackageError.latestLacksSchemas(version: "3.0", schemas: ["demo"])) {
+            try await manager.installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON([try release(tag: "3.0", archive: v3)] + older)]))
+        }
+        #expect(manager.installed("demo")?.version == "2.0")
+        #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("demo.schema.yaml"), encoding: .utf8) == "v2\n")
+        #expect(!FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent("demo_next.schema.yaml").path))
     }
 
     @Test func gitBlobHashIsWhatGitComputes() throws {

@@ -140,6 +140,8 @@ public enum PackageError: Error, Equatable, CustomStringConvertible {
     case missingSchemas([String])
     /// The newest version of an installed package could not be checked, so it stays as it is.
     case latestUnavailable(String)
+    /// The newest version lacks schemas the installed package has, so it stays as it is.
+    case latestLacksSchemas(version: String, schemas: [String])
 
     public var description: String {
         switch self {
@@ -151,6 +153,8 @@ public enum PackageError: Error, Equatable, CustomStringConvertible {
         case let .notInstalled(id): "package '\(id)' is not installed"
         case let .missingSchemas(ids): "the archive does not contain the schemas \(ids.joined(separator: ", "))"
         case let .latestUnavailable(reason): "the newest version could not be checked (\(reason)); the installed one is kept"
+        case let .latestLacksSchemas(version, schemas):
+            "version \(version) does not contain the schemas \(schemas.joined(separator: ", ")); the installed one is kept"
         }
     }
 }
@@ -284,10 +288,10 @@ public struct PackageManager: Sendable {
 
     /// Installs a registry package at its newest upstream version (`PackageUpstream`), so that
     /// an install gets it while the app and its registry stay as they are. Falls back to the
-    /// version the registry pins when GitHub cannot be asked (an installed package is left as it
-    /// is then: the pinned version may be older), or when the newest version no longer ships the
-    /// schemas the registry lists. Installed packages change only this way, when the user asks
-    /// for it.
+    /// version the registry pins when GitHub cannot be asked, or when the newest version no
+    /// longer ships the schemas the registry lists. An installed package is left as it is in
+    /// both cases: the pinned version may be older than it. Installed packages change only this
+    /// way, when the user asks for it.
     public func installLatest(_ id: String, replacing: [String] = [], upstream: PackageUpstream = PackageUpstream(),
                               progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> LatestInstall {
         guard let pinned = registry.package(id) else { throw PackageError.unknownPackage(id) }
@@ -309,6 +313,7 @@ public struct PackageManager: Sendable {
             let record = try install(latest, archive: archive, requiring: latest.schemas, replacing: replacing, progress: progress)
             return LatestInstall(record: record, package: latest, fallback: nil)
         } catch let PackageError.missingSchemas(missing) {
+            guard installed(id) == nil else { throw PackageError.latestLacksSchemas(version: latest.version, schemas: missing) }
             let record = try await install(pinned, replacing: replacing, progress: progress)
             return LatestInstall(record: record, package: pinned, fallback: .missingSchemas(version: latest.version, schemas: missing))
         }
