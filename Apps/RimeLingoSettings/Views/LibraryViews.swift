@@ -1046,6 +1046,11 @@ struct SyncView: View {
                 LabeledContent("位置") {
                     Text(model.syncDir ?? "默认（配置文件夹里的 sync）").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
+                if model.missingSyncDir != nil {
+                    Label("找不到这个文件夹，可能移动或改名了，或者所在的硬盘没有接上。现在同步不了：接上硬盘，或重新选择文件夹。",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Button("选择文件夹…") { choose() }
                     Button("使用 iCloud 云盘") {

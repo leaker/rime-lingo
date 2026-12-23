@@ -667,6 +667,11 @@ final class InputEngine {
     /// `request` (from Settings) gets its own answer through `finishDeploy`, which
     /// librime's deploy success/failure notification triggers when the sync ends.
     func syncUserData(request: String? = nil) {
+        if let missing = SettingsStore(paths: paths).missingSyncDir {
+            showStatus("找不到同步文件夹，词频没有同步")
+            postResult(ok: false, request: request, message: SettingsStore.missingSyncDirMessage(missing))
+            return
+        }
         syncUserData(requests: request.map { [$0] } ?? [], importedSnapshots: [])
     }
 

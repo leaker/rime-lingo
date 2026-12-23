@@ -328,6 +328,9 @@ struct Sync: AsyncParsableCommand {
         var failed = false
         engine.notificationHandler = { if case .deployFailed = $0 { failed = true } }
         engine.initialize(try workspace.traits())
+        if let missing = SettingsStore(paths: workspace.paths).missingSyncDir {
+            throw ValidationError(SettingsStore.missingSyncDirMessage(missing))
+        }
         guard engine.syncUserData() else { throw ValidationError("sync could not start") }
         engine.joinMaintenance()
         try? await Task.sleep(for: .milliseconds(50)) // let queued main-queue notifications run

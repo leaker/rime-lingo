@@ -1247,6 +1247,7 @@ final class SettingsModel {
     // MARK: - Sync
 
     var syncDir: String? { _ = revision; return store.syncDir }
+    var missingSyncDir: String? { _ = revision; return store.missingSyncDir }
     var installationID: String? { _ = revision; return store.installationInfo()["installation_id"]?.stringValue }
 
     /// When this Mac last wrote its frequency snapshots to the sync folder.
@@ -1265,6 +1266,11 @@ final class SettingsModel {
     func syncNow() async -> Bool {
         justImported = false
         actions.begin(.sync)
+        if let missing = store.missingSyncDir {
+            actions.finish(.sync, failure: SettingsStore.missingSyncDirMessage(missing))
+            revision += 1
+            return false
+        }
         let outcome = await deployer.sync { [weak self] stage, _ in
             if stage == DeployService.slowStage { self?.actions.markSlow(.sync) }
         }
@@ -1355,7 +1361,10 @@ final class SettingsModel {
         if !applied {
             backupNotice = "备份里的内容已写回，但还没有应用成功：请点右上角「重试」。" + (backupNotice ?? "")
         }
-        if !merged { backupNotice? += "。词频还没有合并：请到「同步与备份」点「同步」" }
+        if !merged {
+            backupNotice? += store.missingSyncDir == nil ? "。词频还没有合并：请到「同步与备份」点「同步」"
+                : "。同步文件夹找不到，备份里的词频记录放在了配置文件夹里的 sync：到「同步与备份」点「恢复默认」，再点「同步」即可合并"
+        }
         backupNoticeIsWarning = !applied || !merged
         return true
     }

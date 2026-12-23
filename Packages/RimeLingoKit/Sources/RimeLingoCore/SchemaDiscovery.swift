@@ -196,6 +196,18 @@ extension SettingsStore {
 
     public var syncDir: String? { installationInfo()["sync_dir"]?.stringValue }
 
+    /// The chosen sync folder when it is not there (moved, renamed, or on a drive that is not
+    /// plugged in). Syncing then would make a new folder somewhere and look done.
+    public var missingSyncDir: String? {
+        guard let path = syncDir, !path.isEmpty else { return nil }
+        var isDirectory: ObjCBool = false // follows a link: the user may have chosen one
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue ? nil : path
+    }
+
+    public static func missingSyncDirMessage(_ path: String) -> String {
+        "找不到同步文件夹「\(path)」，词频没有同步。接上硬盘，或到「同步与备份」重新选择文件夹。"
+    }
+
     /// Sets `sync_dir` in installation.yaml (nil = librime default `<user dir>/sync`).
     public func setSyncDir(_ path: String?) throws {
         var info = installationInfo()
