@@ -86,7 +86,7 @@ public actor LocalTranslationHelper {
     /// Ends the process and gives its memory back.
     public func stop() {
         guard let running else { return }
-        ended(running.number)
+        ended(running.number, isAsked: true)
     }
 
     /// Ends the process unless it holds this model.
@@ -101,7 +101,7 @@ public actor LocalTranslationHelper {
     private func run(_ model: LocalTranslationModel, directory: URL) throws -> Running {
         if let running {
             if running.model == model, running.process.isRunning { return running }
-            ended(running.number)
+            ended(running.number, isAsked: running.model != model)
         }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = executable
@@ -115,7 +115,10 @@ public actor LocalTranslationHelper {
         let descriptor = input.fileHandleForWriting.fileDescriptor
         _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
         _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
-        do { try process.run() } catch { throw TranslationFailure.providerUnavailable }
+        do { try process.run() } catch {
+            status = LocalTranslationStatus(phase: .stopped, model: model.id, failed: true)
+            throw TranslationFailure.providerUnavailable
+        }
 
         started += 1
         let running = Running(number: started, process: process, input: input.fileHandleForWriting, model: model)
@@ -172,11 +175,13 @@ public actor LocalTranslationHelper {
 
     /// The process is given up or gone, and nothing it still says counts. It has nothing to
     /// save, so it is not asked: its memory is needed for the next model.
-    private func ended(_ number: Int, failure: TranslationFailure = .requestFailed) {
+    private func ended(_ number: Int, failure: TranslationFailure = .requestFailed, isAsked: Bool = false) {
         guard let running, running.number == number else { return }
+        // Gone by itself before it was ever ready: the model did not get loaded.
+        let failed = !isAsked && status.phase == .loading
         self.running = nil
         (warming, warmed) = (nil, nil)
-        status = .stopped
+        status = failed ? LocalTranslationStatus(phase: .stopped, model: running.model.id, failed: true) : .stopped
         try? running.input.close()
         if running.process.isRunning { kill(running.process.processIdentifier, SIGKILL) }
         let abandoned = requests.values

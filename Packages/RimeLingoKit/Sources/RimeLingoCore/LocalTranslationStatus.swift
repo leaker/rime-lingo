@@ -15,10 +15,13 @@ public struct LocalTranslationStatus: Sendable, Equatable {
     public var phase: Phase
     /// `LocalTranslationModel.id`; empty when stopped.
     public var model: String
+    /// Stopped because `model` did not get loaded, not because anyone asked.
+    public var failed: Bool
 
-    public init(phase: Phase, model: String) {
+    public init(phase: Phase, model: String, failed: Bool = false) {
         self.phase = phase
         self.model = model
+        self.failed = failed
     }
 
     public static let stopped = LocalTranslationStatus(phase: .stopped, model: "")
@@ -42,10 +45,10 @@ public struct LocalTranslationStatus: Sendable, Equatable {
         }
     }
 
-    public var userInfo: [String: String] { ["phase": phase.rawValue, "model": model] }
+    public var userInfo: [String: String] { ["phase": phase.rawValue, "model": model, "failed": failed ? "1" : ""] }
 
     public init?(userInfo: [AnyHashable: Any]?) {
         guard let phase = (userInfo?["phase"] as? String).flatMap(Phase.init), let model = userInfo?["model"] as? String else { return nil }
-        self.init(phase: phase, model: model)
+        self.init(phase: phase, model: model, failed: userInfo?["failed"] as? String == "1")
     }
 }

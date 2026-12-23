@@ -341,6 +341,9 @@ private struct ModelServiceRow: View {
 
     private var title: String {
         switch library.service.phase {
+        case .stopped where library.silence == .notRunning: "输入法没有运行"
+        case .stopped where library.silence == .busy: "输入法暂时没有回应"
+        case .stopped where library.service.failed: "Hy-MT3 翻译服务没有启动成功"
         case .stopped: "Hy-MT3 翻译服务已停止"
         case .loading: "正在载入 \(running?.name ?? "Hy-MT3")…"
         case .ready: "\(running?.name ?? "Hy-MT3") 正在运行"
@@ -357,6 +360,14 @@ private struct ModelServiceRow: View {
             return memory + (TranslationModelUpkeep.stopsAfterTranslating(model.features)
                 ? "随时可以翻译。关闭翻译后会停止它并释放内存。" : "随时可以翻译。关闭「实时翻译」会停止它并释放内存。")
         case .stopped:
+            switch library.silence {
+            case .notRunning: return "翻译服务由输入法运行。在任意文本框里切换到灵译输入法，打几个字，再回到这里。"
+            case .busy: return "它可能正在应用设置，稍等一会儿再点「现在载入」。"
+            case nil: break
+            }
+            if library.service.failed, library.service.model == selected?.id {
+                return "模型没能载入内存。先退出一些占内存的应用，再点「现在载入」；仍然不行就删除这个模型后重新下载。"
+            }
             if selected != nil { return "不占用内存。下次翻译时会自动载入，要等几秒到二十秒左右；也可以现在就载入。" }
             let current = switch model.features.translationSource {
             case .builtIn: "现在用 macOS 内置翻译。"

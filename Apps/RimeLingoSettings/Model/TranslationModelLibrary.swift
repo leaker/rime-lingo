@@ -28,6 +28,9 @@ final class TranslationModelLibrary {
     /// What the input method does with the selected model. Stopped as well while no input
     /// method runs: the model's process does not outlive it.
     private(set) var service = LocalTranslationStatus.stopped
+    /// Why the input method says nothing about it; nil while it answers.
+    private(set) var silence: Silence?
+    enum Silence { case notRunning, busy }
     @ObservationIgnored private var unanswered: Task<Void, Never>?
     /// The models to use once they are there, in the order they were asked for.
     @ObservationIgnored private var awaited: [String] = []
@@ -41,6 +44,7 @@ final class TranslationModelLibrary {
             guard let status = LocalTranslationStatus(userInfo: note.userInfo) else { return }
             MainActor.assumeIsolated {
                 self?.unanswered?.cancel()
+                self?.silence = nil
                 self?.service = status
             }
         }
@@ -56,7 +60,9 @@ final class TranslationModelLibrary {
         unanswered?.cancel()
         unanswered = Task {
             try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { service = .stopped }
+            guard !Task.isCancelled else { return }
+            service = .stopped
+            silence = SystemProcessControl().isRunning(bundleID: Locations.inputMethodBundleID) ? .busy : .notRunning
         }
         DistributedNotificationCenter.default().postNotificationName(
             LocalTranslationStatus.requestNotification, object: nil, userInfo: request.userInfo, deliverImmediately: true)

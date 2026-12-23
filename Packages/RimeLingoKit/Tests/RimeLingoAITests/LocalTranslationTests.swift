@@ -126,6 +126,21 @@ final class LocalTranslationHelperTests: Sendable {
         #expect(await changes.next() == .stopped)
     }
 
+    /// Settings says so instead of showing the same "stopped" as after 「停止」.
+    @Test func aModelThatDoesNotLoadIsReportedAsFailed() async throws {
+        let failed = LocalTranslationStatus(phase: .stopped, model: LocalTranslationModel.small.id, failed: true)
+        for executable in [directory.appendingPathComponent("missing"), URL(fileURLWithPath: "/usr/bin/false")] {
+            let helper = LocalTranslationHelper(executable: executable)
+            var changes = helper.statusChanges.makeAsyncIterator()
+            await helper.warmUp(.small, directory: log, prompt: "a")
+            var status = await changes.next()
+            // The reader may have seen "loading" first.
+            if status?.phase == .loading { status = await changes.next() }
+            #expect(status == failed)
+        }
+        #expect(LocalTranslationStatus(userInfo: failed.userInfo) == failed)
+    }
+
     @Test func warmsUpOncePerRequestText() async throws {
         let helper = LocalTranslationHelper(executable: script)
         for prompt in ["wait 1", "wait 1", "wait 2"] { await helper.warmUp(.small, directory: log, prompt: prompt) }
