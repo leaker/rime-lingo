@@ -20,15 +20,16 @@ public enum SecureContextPolicy {
         public var showsPausedHint: Bool { self == .secureEventInput || self == .unknownClient }
     }
 
-    /// The line at the top of the input menu while Chinese input is paused; nil otherwise.
+    /// The lines at the top of the input menu while Chinese input is paused: what is going on,
+    /// when it ends, and where to look. Empty otherwise.
     /// - Parameter frontWhenTurnedOn: name of the application the window server names for
     ///   Secure Event Input. It was in front when the flag went on and need not be the
     ///   process that turned it on, so the line does not say it did.
-    public static func menuNotice(for decision: Decision, frontWhenTurnedOn: String?) -> String? {
-        guard decision.showsPausedHint else { return nil }
-        guard decision == .secureEventInput else { return "无法识别当前应用，中文已暂停" }
-        let name = frontWhenTurnedOn.map { "（开启时前台是 \($0)）" } ?? ""
-        return "安全输入中：中文已暂停" + name
+    public static func menuNotice(for decision: Decision, frontWhenTurnedOn: String?) -> [String] {
+        guard decision.showsPausedHint else { return [] }
+        guard decision == .secureEventInput else { return ["无法识别当前应用，中文已暂停"] }
+        return ["安全输入中，中文已暂停", "离开密码框后自动恢复"]
+            + (frontWhenTurnedOn.map { ["系统记在「\($0)」名下，也可能是后台程序开的"] } ?? [])
     }
 
     /// Clients that are always secure, whatever the system-wide flag says: the flag may
