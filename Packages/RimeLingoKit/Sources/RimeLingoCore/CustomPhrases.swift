@@ -79,7 +79,16 @@ public struct CustomPhrases: Sendable, Equatable {
     }
 
     public static func load(from url: URL) -> CustomPhrases {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return CustomPhrases() }
+        (try? read(from: url)) ?? CustomPhrases()
+    }
+
+    /// The table in `url`; an empty one when there is no file. Throws when the file is there and
+    /// cannot be read, so that an editor never saves an empty table over it.
+    public static func read(from url: URL) throws -> CustomPhrases {
+        guard FileManager.default.fileExists(atPath: url.path) else { return CustomPhrases() }
+        guard let text = PhraseFile.text(in: try Data(contentsOf: url)) else {
+            throw CocoaError(.fileReadUnknownStringEncoding, userInfo: [NSURLErrorKey: url])
+        }
         return CustomPhrases(parsing: text)
     }
 
@@ -94,6 +103,12 @@ public struct CustomPhrases: Sendable, Equatable {
 
     public func save(to url: URL) throws {
         try serialized.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// A code as it is typed: half-width, lower case, nothing around it.
+    public static func normalizedCode(_ code: String) -> String {
+        (code.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? code)
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// Adds a phrase unless the same text/code pair already exists. Returns whether added.

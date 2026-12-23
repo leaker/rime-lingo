@@ -26,9 +26,52 @@ struct PhraseTableTests {
         let source = paths.userDataDir.appendingPathComponent("incoming.txt")
         try "# Rime table\n罗磊\tll\nRimeLingo\trimelingo\t9\nbad\thas\ttab\textra\n".write(to: source, atomically: true, encoding: .utf8)
         let result = try store.importPhrases(from: source, into: table)
-        #expect(result == PhraseMergeResult(added: 1, skipped: 1))
+        // Skipped: the one already there and the line that is no phrase.
+        #expect(result == PhraseMergeResult(added: 1, skipped: 2))
         #expect(CustomPhrases.load(from: store.phraseTableURL(table)).phrases.map(\.text) == ["罗磊", "RimeLingo"])
         let backups = (try? FileManager.default.contentsOfDirectory(atPath: paths.rimelingoDir.appendingPathComponent("backup").path)) ?? []
         #expect(backups.contains { $0.hasSuffix("custom_phrase_double.txt") })
+    }
+
+    @Test func readsSogouPhrasesAndPlainWords() {
+        let file = PhraseFile(parsing: """
+        ; 自定义短语说明
+        yx,1=me@example.com
+        yx,2=work@example.com
+        dz,1=第一行
+        第二行
+        第三行
+        qm,1=此致敬礼
+        """)
+        #expect(file.phrases.map(\.text) == ["me@example.com", "work@example.com", "此致敬礼"])
+        #expect(file.phrases[0].weight! > file.phrases[1].weight!)
+        #expect(file.skipped == 1)
+
+        let words = PhraseFile(parsing: "罗磊\n???\n灵译\tly\n", code: { $0 == "罗磊" ? "luolei" : nil })
+        #expect(words.phrases.map(\.code) == ["luolei", "ly"])
+        #expect(words.skipped == 1)
+    }
+
+    @Test func readsTheEncodingsOfExports() throws {
+        let line = "灵译输入法\tly\n"
+        let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        for data in [Data(line.utf8), Data([0xEF, 0xBB, 0xBF]) + Data(line.utf8), line.data(using: .utf16)!, line.data(using: gb18030)!] {
+            #expect(PhraseFile.text(in: data) == line)
+        }
+    }
+
+    /// An editor that took an unreadable table for an empty one would save over it.
+    @Test func aTableThatCannotBeReadIsNotAnEmptyOne() throws {
+        let url = paths.userDataDir.appendingPathComponent("custom_phrase.txt")
+        #expect(try CustomPhrases.read(from: url).phrases.isEmpty)
+        try Data([0xFF, 0xFE, 0x00, 0xD8, 0x41]).write(to: url)
+        #expect(throws: (any Error).self) { try CustomPhrases.read(from: url) }
+        try FileManager.default.removeItem(at: url)
+        try "灵译\tly\n".data(using: .utf16)!.write(to: url)
+        #expect(try CustomPhrases.read(from: url).phrases.map(\.text) == ["灵译"])
+    }
+
+    @Test func codesAreTypedCodes() {
+        #expect(CustomPhrases.normalizedCode(" ＬＹ1 \n") == "ly1")
     }
 }

@@ -68,12 +68,20 @@ extension SettingsStore {
         paths.userDataDir.appendingPathComponent(table.fileName)
     }
 
-    /// Merges phrases from `source` (a table file) into `table`, backing the table up first.
+    /// Merges phrases from `source` into `table`, backing the table up first. `code` gives a
+    /// word that comes without a code the one it is typed with.
     @discardableResult
-    public func importPhrases(from source: URL, into table: PhraseTable) throws -> PhraseMergeResult {
+    public func importPhrases(
+        from source: URL, into table: PhraseTable, code: (String) -> String? = { _ in nil }
+    ) throws -> PhraseMergeResult {
         let destination = phraseTableURL(table)
-        var current = CustomPhrases.load(from: destination)
-        let result = current.merge(CustomPhrases.load(from: source))
+        var current = try CustomPhrases.read(from: destination)
+        guard let text = PhraseFile.text(in: try Data(contentsOf: source)) else {
+            throw CocoaError(.fileReadUnknownStringEncoding, userInfo: [NSURLErrorKey: source])
+        }
+        let file = PhraseFile(parsing: text, code: code)
+        var result = current.merge(CustomPhrases(phrases: file.phrases))
+        result.skipped += file.skipped
         guard result.added > 0 else { return result }
         if FileManager.default.fileExists(atPath: destination.path) {
             let backup = paths.rimelingoDir.appendingPathComponent("backup/phrases-\(Int(Date().timeIntervalSince1970))-\(table.fileName)")
