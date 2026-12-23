@@ -188,6 +188,9 @@ final class SettingsModel {
         HotkeyFormatter.display(ShortcutBindings(features: features)[action])
     }
 
+    /// A scheme by the name it gives itself.
+    func schemaName(_ id: String) -> String { availableSchemas.first { $0.id == id }?.name ?? id }
+
     /// What the Shift key switches, by the scope in effect.
     var modeScopeDetail: String {
         guard let setting = setting("ascii_state.scope"), case let .string(scope)? = value(setting), scope != "global"
@@ -226,7 +229,7 @@ final class SettingsModel {
     func schemaSettingItself(_ setting: SettingCatalog.Setting) -> String? {
         _ = revision
         guard let schema = enabledSchemas.first, store.schemaSetsItself(setting, schemaID: schema) else { return nil }
-        return availableSchemas.first { $0.id == schema }?.name ?? schema
+        return schemaName(schema)
     }
 
     func setEnabledSchemas(_ ids: [String]) {
@@ -325,7 +328,7 @@ final class SettingsModel {
             hasPendingChanges = true
             lastError = nil
         } catch {
-            lastError = String(describing: error)
+            lastError = userText(error)
         }
         revision += 1
     }
@@ -514,7 +517,7 @@ final class SettingsModel {
             self?.deployStage = switch stage {
             case "frontend": "正在应用外观…"
             case "schemas" where total > 0: "正在编译 \(total) 个配置…"
-            default: "正在部署…"
+            default: "正在应用…"
             }
         }
         ticker.cancel()
@@ -700,7 +703,7 @@ final class SettingsModel {
             hasPendingChanges = true
         } catch {
             packageActivity[package.id] = nil
-            lastError = "\(package.title)：\(error)"
+            lastError = "\(package.title)：\(userText(error))"
         }
         revision += 1
     }
@@ -760,7 +763,7 @@ final class SettingsModel {
     var subscriptions: [VocabularySubscription] { _ = revision; return SubscriptionManager(paths: paths).subscriptions() }
 
     func setSubscriptionInterval(_ id: String, _ interval: VocabularySubscription.UpdateInterval) {
-        do { try SubscriptionManager(paths: paths).setInterval(id: id, interval) } catch { lastError = String(describing: error) }
+        do { try SubscriptionManager(paths: paths).setInterval(id: id, interval) } catch { lastError = userText(error) }
         revision += 1
     }
 
@@ -797,7 +800,7 @@ final class SettingsModel {
                 return false
             }
         } catch {
-            lastError = "订阅失败：\(error)"
+            lastError = "订阅失败：\(userText(error))"
             return false
         }
         lastError = nil
@@ -820,7 +823,7 @@ final class SettingsModel {
     }
 
     func removeSubscription(_ id: String) async {
-        do { try SubscriptionManager(paths: paths).remove(id: id) } catch { lastError = String(describing: error) }
+        do { try SubscriptionManager(paths: paths).remove(id: id) } catch { lastError = userText(error) }
         revision += 1
         await deploy()
     }
@@ -834,7 +837,7 @@ final class SettingsModel {
     func updateSnippets(_ body: (inout Snippets) -> Void) {
         var value = Snippets.load(paths)
         body(&value)
-        do { try value.save(paths) } catch { lastError = String(describing: error) }
+        do { try value.save(paths) } catch { lastError = userText(error) }
         revision += 1
     }
 
@@ -858,7 +861,7 @@ final class SettingsModel {
             DistributedNotificationCenter.default().postNotificationName(
                 RimeLingoFeatures.changedNotification, object: nil, userInfo: nil, deliverImmediately: true)
         } catch {
-            lastError = String(describing: error)
+            lastError = userText(error)
         }
         revision += 1
     }
@@ -888,7 +891,7 @@ final class SettingsModel {
     }
 
     func blockUsageWord(_ word: String) {
-        do { try statsStore.block(word) } catch { lastError = String(describing: error) }
+        do { try statsStore.block(word) } catch { lastError = userText(error) }
         revision += 1
     }
 
@@ -958,14 +961,14 @@ final class SettingsModel {
                 ? "已备份 \(manifest.files.count) 个文件到 \(url.lastPathComponent)"
                 : "已备份 \(manifest.files.count) 个文件到 \(url.lastPathComponent)，但词频同步失败，备份未包含最新词频"
         } catch {
-            lastError = "备份失败：\(error)"
+            lastError = "备份失败：\(userText(error))"
         }
     }
 
     /// Unpacks and verifies a backup; nothing changes until `restoreBackup`.
     func openBackup(_ url: URL) -> BackupManager.Opened? {
         do { return try backupManager.open(url) } catch {
-            lastError = "无法读取备份：\(error)"
+            lastError = "无法读取备份：\(userText(error))"
             return nil
         }
     }
@@ -979,7 +982,7 @@ final class SettingsModel {
             let safety = try backupManager.restore(opened)
             backupNotice = "已恢复。恢复前的配置已自动备份为「\(safety.lastPathComponent)」"
         } catch {
-            lastError = "恢复失败：\(error)"
+            lastError = "恢复失败：\(userText(error))"
             return
         }
         DistributedNotificationCenter.default().postNotificationName(

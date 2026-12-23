@@ -86,13 +86,13 @@ struct AdvancedView: View {
         do {
             _ = try ConfigValue.parse(yaml: submittedText)
         } catch {
-            validation = "YAML 语法错误：\(error)"
+            validation = "YAML 语法错误：\(userText(error))"
             return
         }
         do {
             backup = existed ? try String(contentsOf: importedURL, encoding: .utf8) : ""
         } catch {
-            validation = "读取原配置失败，未保存：\(error)"
+            validation = "读取原配置失败，未保存：\(userText(error))"
             return
         }
         validating = true

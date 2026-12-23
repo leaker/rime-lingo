@@ -41,8 +41,8 @@ struct RimeLingoSettingsApp: App {
         .commands {
             AboutCommands(selection: $selection)
             CommandGroup(replacing: .newItem) {}
-            CommandMenu("部署") {
-                Button("重新部署") { Task { await model.deploy() } }
+            CommandMenu("输入法") {
+                Button("重新应用全部设置") { Task { await model.deploy() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
             }
         }

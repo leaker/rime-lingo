@@ -54,8 +54,8 @@ struct OverviewView: View {
             Text("可视化管理方案、外观与词库")
                 .font(.title3).foregroundStyle(Theme.secondaryText)
             HStack(spacing: 8) {
-                Tag(text: "librime 1.17", symbol: "cpu")
-                Tag(text: model.enabledSchemas.first.map { "主方案 \($0)" } ?? "尚未部署", symbol: "character.book.closed")
+                Tag(text: "RIME 引擎 1.17", symbol: "cpu")
+                Tag(text: model.enabledSchemas.first.map { "主方案：\(model.schemaName($0))" } ?? "还没有输入方案", symbol: "character.book.closed")
             }
         }
         .fixedSize()
@@ -67,6 +67,11 @@ struct OverviewView: View {
             .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
     }
 
+    private var applyFailed: Bool {
+        if case .failed = model.deployState { return true }
+        return false
+    }
+
     private var statusGrid: some View {
         Grid(horizontalSpacing: 14, verticalSpacing: 14) {
             GridRow {
@@ -74,20 +79,20 @@ struct OverviewView: View {
                 StatusCard(
                     title: "输入法",
                     value: !model.isInstalled ? "未安装" : state == .ready ? "已启用" : state == .needsRelogin ? "还差一步" : "已安装",
-                    detail: !model.isInstalled ? "运行 scripts/install-dev.sh，或从发布页下载后双击安装"
+                    detail: !model.isInstalled ? "从 rimelingo.top 下载安装包，打开后双击安装"
                         : state == .ready ? "按 ⌃空格 切换到灵译输入法即可输入"
                         : state == .needsRelogin ? "注销或重启一次 Mac，灵译输入法才会出现在输入法列表里"
                         : "系统设置 › 键盘 › 输入法 中添加灵译输入法",
                     symbol: "keyboard.badge.ellipsis", ok: model.isInstalled && state == .ready
                 )
                 StatusCard(
-                    title: "部署", value: model.isDeployed ? "已部署" : "等待首次部署",
-                    detail: model.hasPendingChanges ? "正在应用更改…" : "配置与输入法一致",
-                    symbol: "shippingbox", ok: model.isDeployed && !model.hasPendingChanges
+                    title: "设置", value: applyFailed ? "应用失败" : !model.isDeployed ? "等待首次应用" : model.hasPendingChanges ? "正在应用…" : "已生效",
+                    detail: applyFailed ? "输入法仍在用之前的设置，点右上角「重试」" : "改动会自动应用到输入法",
+                    symbol: "checkmark.seal", ok: model.isDeployed && !model.hasPendingChanges && !applyFailed
                 )
                 StatusCard(
                     title: "输入方案", value: "\(model.enabledSchemas.count) 个启用",
-                    detail: model.enabledSchemas.prefix(3).joined(separator: " · "),
+                    detail: model.enabledSchemas.prefix(3).map(model.schemaName).joined(separator: " · "),
                     symbol: "character.book.closed", ok: !model.enabledSchemas.isEmpty
                 )
             }
@@ -128,7 +133,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("常用").font(.headline)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
-                ForEach([Pane.appearance, .schemas, .spelling, .dictionaries, .phrases, .ai]) { pane in
+                ForEach([Pane.translation, .appearance, .schemas, .spelling, .dictionaries, .phrases]) { pane in
                     Button { selection = pane } label: {
                         HStack(spacing: 10) {
                             Image(systemName: pane.symbol).frame(width: 22).foregroundStyle(Theme.accentText)

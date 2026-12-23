@@ -312,6 +312,7 @@ struct DictionariesView: View {
 
 private struct LanguageModelsSection: View {
     @Environment(SettingsModel.self) private var model
+    @State private var removing: String?
 
     var body: some View {
         let packages = model.registry.packages.filter { $0.kind == .model }
@@ -323,7 +324,13 @@ private struct LanguageModelsSection: View {
             // Installed earlier and no longer offered: still removable from here.
             ForEach(model.unlistedModelPackages, id: \.id) { record in
                 LabeledContent {
-                    Button("卸载", role: .destructive) { model.uninstall(id: record.id) }.controlSize(.small)
+                    Button("卸载…", role: .destructive) { removing = record.id }.controlSize(.small)
+                        .confirmationDialog("卸载这个语言模型？", isPresented: Binding(
+                            get: { removing == record.id }, set: { if !$0 { removing = nil } })) {
+                            Button("卸载", role: .destructive) { model.uninstall(id: record.id) }
+                        } message: {
+                            Text("它已不再提供下载，卸载后不能从这里重新安装。")
+                        }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.languageModelNames.joined(separator: "、")).font(.body.weight(.medium))
@@ -377,7 +384,7 @@ private struct SubscriptionsSection: View {
                     Button("订阅", action: add).buttonStyle(.borderedProminent).disabled(url.isEmpty || !model.canAddSubscription)
                 }
                 .controlSize(.small)
-                Text("支持 RIME dict.yaml、「词条⇥编码⇥权重」表格或每行一个词；拼音自动生成，全拼、小鹤双拼与自然码双拼均可打出。")
+                Text("支持 RIME dict.yaml、「词条⇥编码⇥权重」表格或每行一个词；拼音自动生成，全拼、小鹤双拼与自然码双拼均可打出。超过 32 个字的词条会跳过。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let activity = model.subscriptionActivity {
@@ -516,7 +523,7 @@ private struct SchemeCatalogSection: View {
             } header: {
                 Text("输入方案").id("schemes")
             } footer: {
-                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装时下载上游发布满 3 天的最新正式版本；已装的方案不会自动更新，有新版本时在「管理」里选择更新。安装或卸载后自动部署；被替换的同名文件会备份到 rimelingo/backup/。")
+                Text("日常用一个方案就够了。装好后点「设为主方案」，或在「输入方案」里调整顺序。安装时下载上游发布满 3 天的最新正式版本；已装的方案不会自动更新，有新版本时在「管理」里选择更新。安装或卸载后自动生效；被替换的同名文件会备份到 rimelingo/backup/。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !advanced.isEmpty {

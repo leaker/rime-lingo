@@ -210,7 +210,7 @@ struct DeployButton: View {
             } label: {
                 Label("重试", systemImage: "arrow.clockwise").labelStyle(.titleAndIcon)
             }
-            .help("完整重新部署（⇧⌘R）")
+            .help("重新应用全部设置（⇧⌘R）")
         }
     }
 }
