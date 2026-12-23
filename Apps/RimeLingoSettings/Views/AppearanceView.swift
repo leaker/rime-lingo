@@ -100,6 +100,8 @@ private struct SchemeGallery: View {
 
     var body: some View {
         let selected = model.selectedScheme(dark: dark)
+        let otherID = model.selectedScheme(dark: !dark)
+        let otherName = model.colorSchemes.first { $0.id == otherID }?.name ?? "默认配色"
         let entries = model.colorSchemes.map { Entry(id: $0.id, name: $0.name, theme: model.theme(dark: dark, scheme: $0.id)) }
         let lightOnes = entries.filter { !$0.theme.hasDarkBackground }
         let darkOnes = entries.filter(\.theme.hasDarkBackground)
@@ -124,6 +126,12 @@ private struct SchemeGallery: View {
                             }
                         }
                     }
+                }
+            }
+            if let selected, selected != otherID, let other = model.setting(dark ? "appearance.color_scheme" : "appearance.color_scheme_dark") {
+                HStack(spacing: 10) {
+                    Text("\(dark ? "浅色" : "深色")模式现在用的是「\(otherName)」。").font(.callout).foregroundStyle(.secondary)
+                    Button("\(dark ? "浅色" : "深色")模式也用这套") { model.set(.string(selected), for: other) }.controlSize(.small)
                 }
             }
             if selected == SettingsModel.customSchemeID {
