@@ -60,6 +60,16 @@ public enum SchemaDiscovery {
     }
 }
 
+extension SchemaInfo {
+    /// Under an enabled scheme whose file is gone. The last enabled one cannot be removed,
+    /// so that case says what to do first.
+    public static func missingFileNote(enabledCount: Int) -> String {
+        enabledCount > 1
+            ? "找不到这个方案的文件。可以点右边的减号从列表移除，或到「词库」页重新安装。"
+            : "找不到这个方案的文件。到「词库」页重新安装；或者先启用下面的另一个方案，再把它移除。"
+    }
+}
+
 extension SettingsStore {
     /// Writes a new `schema_list` into the generated default layer.
     public func setEnabledSchemas(_ ids: [String]) throws {

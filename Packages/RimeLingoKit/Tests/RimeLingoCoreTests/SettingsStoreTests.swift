@@ -204,3 +204,10 @@ struct SettingsStoreTests {
         #expect(try ConfigValue.parse(yaml: yaml) == value)
     }
 }
+
+@Suite struct MissingSchemeNoteTests {
+    @Test func onlySuggestsRemovingWhenAnotherSchemeStays() {
+        #expect(SchemaInfo.missingFileNote(enabledCount: 2).contains("从列表移除"))
+        #expect(SchemaInfo.missingFileNote(enabledCount: 1).contains("先启用下面的另一个方案"))
+    }
+}

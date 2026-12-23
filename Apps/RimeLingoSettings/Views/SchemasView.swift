@@ -27,7 +27,10 @@ struct SchemasView: View {
                     Text("尚未启用任何方案").foregroundStyle(.secondary)
                 }
                 ForEach(Array(enabled.enumerated()), id: \.element) { index, id in
-                    SchemaRow(info: byID[id], id: id, isDefault: index == 0) {
+                    SchemaRow(info: byID[id], id: id, isDefault: index == 0,
+                              // An empty list means discovery found nothing to judge by.
+                              problem: byID[id] == nil && !available.isEmpty
+                                  ? SchemaInfo.missingFileNote(enabledCount: enabled.count) : nil) {
                         HStack(spacing: 4) {
                             Button { move(id, by: -1) } label: { Image(systemName: "chevron.up") }
                                 .disabled(index == 0)
@@ -102,6 +105,7 @@ private struct SchemaRow<Trailing: View>: View {
     let info: SchemaInfo?
     let id: String
     let isDefault: Bool
+    var problem: String?
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
@@ -117,7 +121,9 @@ private struct SchemaRow<Trailing: View>: View {
                         Text("用户").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                if let note = info?.helperNote {
+                if let problem {
+                    Text(problem).font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                } else if let note = info?.helperNote {
                     Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else if let author = info?.author, !author.isEmpty {
                     Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
