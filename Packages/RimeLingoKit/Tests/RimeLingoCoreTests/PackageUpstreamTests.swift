@@ -162,6 +162,20 @@ extension PackageManagerTests {
         #expect(result.package == pinned)
     }
 
+    @Test func anInstalledPackageStaysWhenGitHubCannotBeAsked() async throws {
+        let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let v2 = try makeArchive("v2", files: ["demo.schema.yaml": "v2\n"])
+        let pinned = try releasePackage(archive: v1)
+        let manager = try manager([pinned], serving: [Self.download("1.0"): v1, Self.download("2.0"): v2])
+        _ = try await manager.installLatest("demo", upstream: upstream([Self.releasesURL: try releasesJSON([
+            try release(tag: "2.0", archive: v2), try release(tag: "1.0", archive: v1, published: "2026-11-01T00:00:00Z")
+        ])]))
+        let expected = PackageError.latestUnavailable(String(describing: PackageUpstream.UpstreamError.http(404)))
+        await #expect(throws: expected) { try await manager.installLatest("demo", upstream: upstream([:])) }
+        #expect(manager.installed("demo")?.version == "2.0")
+        #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("demo.schema.yaml"), encoding: .utf8) == "v2\n")
+    }
+
     @Test func installLatestFallsBackWhenTheNewestVersionDropsASchema() async throws {
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
         let v2 = try makeArchive("v2", files: ["demo_next.schema.yaml": "v2\n", "demo_next.dict.yaml": "dict\n"])

@@ -27,6 +27,7 @@ extension PackageError {
         case .extractionFailed: "下载的文件无法解压，没有安装。请稍后再试"
         case .notInstalled: "没有安装这个组件"
         case let .missingSchemas(ids): "下载的文件里没有需要的输入方案（\(ids.joined(separator: "、"))），没有安装"
+        case .latestUnavailable: "暂时查不到新版本，现在的版本保持不变，请稍后再试"
         }
     }
 }
