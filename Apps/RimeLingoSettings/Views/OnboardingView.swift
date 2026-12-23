@@ -1,4 +1,5 @@
 import AppKit
+import RimeLingoAI
 import RimeLingoCore
 import RimeLingoPanel
 import SwiftUI
@@ -639,6 +640,8 @@ private struct PracticeStep: View {
     @State private var done: Set<Int> = []
     /// What the input method reported while the current task was shown.
     @State private var reported: Set<Report> = []
+    /// Why Apple's model cannot translate on this Mac; nil while it can or is not known yet.
+    @State private var builtInProblem: String?
     @FocusState private var focused: Bool
     let samples: [(code: String, text: String, title: String)]
 
@@ -651,6 +654,7 @@ private struct PracticeStep: View {
         let hint: String
         /// Said once it is done, for what is left to do.
         var after: String?
+        var translates = false
         let check: (String, Set<Report>) -> Bool
     }
 
@@ -671,8 +675,8 @@ private struct PracticeStep: View {
             let toggle = HotkeyFormatter.display(bindings[.language(language)]), submit = model.keys(.submit)
             list.append(Task(keys: toggle, title: "边打字边翻译成\(language.displayName)",
                              hint: "按 \(toggle) 开启，打一句中文，译文出现后按 \(submit) 换成译文。"
-                                 + "第一次可能要等几秒；提示无法翻译时，先跳过这一项，之后在「翻译」里选翻译模型。",
-                             after: "再按一次 \(toggle) 关闭翻译") { _, reported in reported.contains(.translationSubmitted) })
+                                 + "第一次可能要等几秒；提示无法翻译时，可以先跳过这一项，之后在「翻译」里选翻译模型。",
+                             after: "再按一次 \(toggle) 关闭翻译", translates: true) { _, reported in reported.contains(.translationSubmitted) })
         }
         return list
     }
@@ -711,6 +715,7 @@ private struct PracticeStep: View {
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(done.contains(index) ? Theme.success : Theme.accent.opacity(0.5), lineWidth: done.contains(index) ? 2 : 1))
+                if task.translates, !done.contains(index), let translationProblem { downloadOffer(translationProblem) }
                 if done.contains(index) {
                     Label(index + 1 < all.count ? "完成，下一项…" : task.after.map { "完成。\($0)" } ?? "全部完成", systemImage: "checkmark.seal.fill")
                         .font(.callout.weight(.medium)).foregroundStyle(Theme.success)
@@ -728,6 +733,10 @@ private struct PracticeStep: View {
             }
             .font(.callout)
         }
+        .task(id: model.activationRevision) {
+            TranslationModelLibrary.shared.refresh()
+            builtInProblem = await FoundationModelsProvider().problem()
+        }
         // Each task has its own field (`.id(index)`), which exists only after its transition
         // has started: ask for focus once now and once when the field has settled.
         .task(id: index) {
@@ -743,6 +752,23 @@ private struct PracticeStep: View {
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.leelib.rimelingo.live.submitted"))) { _ in
             reported.insert(.translationSubmitted)
         }
+    }
+
+    /// The first translation is made here: a Mac whose system cannot translate gets the model
+    /// that can, right away.
+    private func downloadOffer(_ problem: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("这台 Mac 现在还不能翻译：\(problem)。下载翻译模型就能用，也可以先跳过，下载会继续。", systemImage: "arrow.down.circle")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            LocalModelRow(translationModel: .recommended())
+        }
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// Why nothing translates right now; nil while something does.
+    private var translationProblem: String? {
+        model.features.translationSource == .builtIn ? builtInProblem : nil
     }
 
     private func evaluate(_ value: String) {
@@ -773,7 +799,7 @@ private struct DoneStep: View {
         let bindings = ShortcutBindings(features: model.features)
         let language = bindings.languages.first { !bindings[.language($0)].isEmpty }
         let tips: [(String, String, String)] = [
-            ("⇧", "切换中英文", model.modeScopeDetail),
+            (model.modeKeyName.replacingOccurrences(of: " Shift", with: "⇧").replacingOccurrences(of: "Shift", with: "⇧"), "切换中英文", model.modeScopeDetail),
             (model.menuKeys, "快捷菜单", "\(model.features.menuHoldKey == .off ? "打字时按一下" : "打字时长按")：常用语、符号、高频词、翻译"),
             (model.keys(.aiActions), "AI 处理", "对选中或刚打的文字翻译、润色、简繁转换"),
             ("⌃⇧4", "简繁切换", "临时切换输出简体或繁体")

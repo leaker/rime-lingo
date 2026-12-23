@@ -99,8 +99,7 @@ struct TranslationView: View {
         .onChange(of: model.activationRevision) { TranslationModelLibrary.shared.refresh() }
         // Again when the user comes back: Apple Intelligence is turned on in System Settings.
         .task(id: model.activationRevision) {
-            let availability = await FoundationModelsProvider().availability()
-            builtInProblem = if case let .unavailable(reason) = availability { reason } else { nil }
+            builtInProblem = await FoundationModelsProvider().problem()
         }
     }
 
@@ -361,7 +360,7 @@ private struct ModelServiceRow: View {
     }
 }
 
-private struct LocalModelRow: View {
+struct LocalModelRow: View {
     @Environment(SettingsModel.self) private var model
     let translationModel: LocalTranslationModel
     @State private var confirmsDeletion = false
@@ -464,5 +463,12 @@ private struct LocalModelRow: View {
     private func delete() {
         // Another model translates only when this one is really gone.
         if library.delete(translationModel), isSelected { model.updateFeatures { $0.translationModel = "" } }
+    }
+}
+
+extension FoundationModelsProvider {
+    /// Why it cannot translate here right now; nil when it can.
+    func problem() async -> String? {
+        if case let .unavailable(reason) = await availability() { reason } else { nil }
     }
 }
