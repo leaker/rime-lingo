@@ -786,8 +786,10 @@ private struct PracticeStep: View {
         // Short phrase codes work the same in 全拼 and every 双拼 layout.
         var list: [Task] = []
         for sample in samples {
-            list.append(Task(keys: sample.code, title: "输入 \(sample.code)，得到\(sample.title)",
-                             hint: "短语排在第一位，按空格上屏：\(sample.text)") { text, _ in text.contains(sample.text) })
+            let phrase = PracticePhrase(code: sample.code, sample: sample.text, in: model.phrases)
+            list.append(Task(keys: phrase.code,
+                             title: "输入 \(phrase.code)，得到\(phrase.isSample ? sample.title : "你自己的短语")",
+                             hint: "短语排在第一位，按空格上屏：\(phrase.texts[0])") { text, _ in phrase.isDone(by: text) })
         }
         let holds = model.features.menuHoldKey != .off, menu = model.menuKeys
         list.append(Task(keys: menu, title: "\(holds ? "长按" : "按") \(menu) 打开快捷菜单",

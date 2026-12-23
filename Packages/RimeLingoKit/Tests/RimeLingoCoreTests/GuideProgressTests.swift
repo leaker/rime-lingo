@@ -26,6 +26,15 @@ import Testing
         #expect(choices.schemaToWrite(initial: initial) == nil)
     }
 
+    @Test func aCodeTheUserHasIsPractisedWithTheirPhrase() {
+        let table = CustomPhrases(phrases: [.init(text: "论文", code: "ly")])
+        let taken = PracticePhrase(code: "ly", sample: "灵译输入法", in: table)
+        #expect(!taken.isSample)
+        #expect(taken.isDone(by: "论文"))
+        let free = PracticePhrase(code: "wz", sample: "https://example.com", in: table)
+        #expect(free.isSample && free.texts == ["https://example.com"])
+    }
+
     @Test func progressComesBackUntilItIsCleared() throws {
         let name = "rimelingo-guide-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

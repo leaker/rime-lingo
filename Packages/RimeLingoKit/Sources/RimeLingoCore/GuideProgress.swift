@@ -91,3 +91,22 @@ public struct GuideProgress: Codable, Equatable, Sendable {
 
     public static func clear(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
 }
+
+/// One "type this code" task of the guide's practice step.
+public struct PracticePhrase: Equatable, Sendable {
+    public var code: String
+    /// Any of these finishes the task; the first is the one named.
+    public var texts: [String]
+    /// False when the user already has phrases under this code: theirs are practised.
+    public var isSample: Bool
+
+    public init(code: String, sample: String, in table: CustomPhrases) {
+        let own = table.phrases.filter { $0.code == code && $0.text != sample }.map(\.text)
+        let hasSample = table.phrases.contains { $0.code == code && $0.text == sample }
+        self.code = code
+        isSample = hasSample || own.isEmpty
+        texts = isSample ? [sample] : own
+    }
+
+    public func isDone(by typed: String) -> Bool { texts.contains(where: typed.contains) }
+}
