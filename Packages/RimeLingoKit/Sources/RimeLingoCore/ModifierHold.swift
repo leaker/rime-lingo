@@ -27,6 +27,22 @@ public struct ModifierHold: Sendable, Equatable {
             }
         }
 
+        /// The key as hints name it, "左⌥" when only one side counts. Nil when off.
+        public var displayName: String? {
+            switch self {
+            case .option: "⌥"
+            case .optionLeft: "左⌥"
+            case .optionRight: "右⌥"
+            case .control: "⌃"
+            case .controlLeft: "左⌃"
+            case .controlRight: "右⌃"
+            case .command: "⌘"
+            case .commandLeft: "左⌘"
+            case .commandRight: "右⌘"
+            case .off: nil
+            }
+        }
+
         /// Device-dependent bit for the required side (`NX_DEVICELALTKEYMASK` etc.).
         /// `nil` means either side counts. Bit layout per IOLLEvent.h:
         /// LControl 1<<0, RControl 1<<13, LShift 1<<1, RShift 1<<2,

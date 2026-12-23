@@ -787,18 +787,8 @@ final class RimeLingoInputController: IMKInputController {
     /// The hint under a pending draft, led by a 中 / 英 chip: in English mode keys join
     /// the draft as letters, which must not look like a composition that lost its candidates.
     private var draftHint: PanelState {
-        let hold: String = switch engine.features.menuHoldKey {
-        case .option: "长按 ⌥ 动作"
-        case .optionLeft: "长按左⌥ 动作"
-        case .optionRight: "长按右⌥ 动作"
-        case .control: "长按 ⌃ 动作"
-        case .controlLeft: "长按左⌃ 动作"
-        case .controlRight: "长按右⌃ 动作"
-        case .command: "长按 ⌘ 动作"
-        case .commandLeft: "长按左⌘ 动作"
-        case .commandRight: "长按右⌘ 动作"
-        case .off: "\(HotkeyFormatter.display(engine.shortcutBindings[.quickMenu])) 动作"
-        }
+        let hold = engine.features.menuHoldKey.displayName.map { "长按\($0.count == 1 ? " " : "")\($0) 动作" }
+            ?? "\(HotkeyFormatter.display(engine.shortcutBindings[.quickMenu])) 动作"
         var state = PanelState(status: "↩ 上屏   \(hold)")
         state.statusBadge = liveSession?.option("ascii_mode") == true ? "英" : "中"
         return state

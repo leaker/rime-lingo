@@ -178,6 +178,9 @@ extension RimeLingoInputController {
         DebugLog.write("live submit length=\(text.count)")
         replaceDraft(with: text, client: target)
         repositionLivePreview(client: target)
+        // Lets the first-run guide check off its translation. An event only, no content.
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.leelib.rimelingo.live.submitted"), object: nil, userInfo: nil, deliverImmediately: true)
     }
 
     // MARK: - Preview panel

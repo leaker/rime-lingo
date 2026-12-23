@@ -87,6 +87,33 @@ final class SettingsModel {
         // must not leave this app running old code unnoticed.
         observeUpdates()
         compareWithInstalledVersion()
+        // The guide was left before its end last time.
+        removeSamplePhrases()
+    }
+
+    // MARK: - Practice phrases of the first-run guide
+
+    private static let practiceKey = "onboarding.practiceCodes"
+
+    /// Adds the phrases the guide practises with, and remembers which ones it added: a code
+    /// the user has already keeps the user's phrase.
+    func addSamplePhrases(_ samples: [(code: String, text: String, title: String)]) {
+        let existing = Set(phrases.phrases.map(\.code))
+        let missing = samples.filter { !existing.contains($0.code) }
+        guard !missing.isEmpty,
+              updatePhrases({ phrases in for sample in missing { _ = phrases.add(.init(text: sample.text, code: sample.code)) } })
+        else { return }
+        UserDefaults.standard.set(missing.map { [$0.code, $0.text] }, forKey: Self.practiceKey)
+    }
+
+    /// Their short codes are also the initials of everyday words, which they would go on
+    /// outranking. One the user has changed meanwhile stays.
+    func removeSamplePhrases() {
+        guard let added = UserDefaults.standard.array(forKey: Self.practiceKey) as? [[String]],
+              updatePhrases({ phrases in
+                  for sample in added where sample.count == 2 { _ = phrases.remove(text: sample[1], code: sample[0]) }
+              }) else { return }
+        UserDefaults.standard.removeObject(forKey: Self.practiceKey)
     }
 
     // MARK: - Status
@@ -160,6 +187,16 @@ final class SettingsModel {
     func keys(_ action: ShortcutAction) -> String {
         HotkeyFormatter.display(ShortcutBindings(features: features)[action])
     }
+
+    /// What the Shift key switches, by the scope in effect.
+    var modeScopeDetail: String {
+        guard let setting = setting("ascii_state.scope"), case let .string(scope)? = value(setting), scope != "global"
+        else { return "单按 Shift；所有应用共用同一个状态，默认英文的应用除外" }
+        return scope == "app" ? "单按 Shift；每个应用记住自己的状态" : "单按 Shift；每个输入框记住自己的状态"
+    }
+
+    /// How the quick menu is opened from the keyboard, as the user set it up.
+    var menuKeys: String { features.menuHoldKey.displayName ?? keys(.quickMenu) }
 
     /// The catalog's hotkey settings as stored, for duplicate detection.
     var catalogHotkeys: [(shortcut: String, title: String)] {

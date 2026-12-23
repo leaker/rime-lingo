@@ -40,7 +40,7 @@ struct OnboardingView: View {
             case .scheme: "选你习惯的方式，之后随时可以在「输入方案」里改。"
             case .habits: "三个最常调整的选项，下面是实时预览。"
             case .apps: "看看你装了哪些应用：写代码时默认英文，聊天和写作时默认中文。每个都可以改。"
-            case .smart: "都是可选的，之后可以随时在设置里改。数据只留在你的 Mac 上。"
+            case .smart: "都是可选的，之后可以随时在设置里改。默认都在这台 Mac 上处理；填了自己的接口，翻译和润色的文字才会发给它。"
             case .practice: "切换到灵译输入法，在下面的输入框里跟着做。"
             case .done: "设置都已生效。常用的操作记在这里。"
             }
@@ -59,7 +59,7 @@ struct OnboardingView: View {
         var importSquirrel = false
     }
 
-    /// Sample phrases the practice step teaches with (added to the phrase table in use).
+    /// Sample phrases the practice step teaches with (in the phrase table until the guide ends).
     static let samples: [(code: String, text: String, title: String)] = [
         ("ly", "灵译输入法", "产品名"),
         ("wz", "https://example.com", "网址"),
@@ -167,9 +167,14 @@ struct OnboardingView: View {
             if model.appScanPhase == .review { model.applyAppSuggestions() }
             go(1)
         case .smart: Task { await apply() }
-        case .done: finish()
+        case .done: end()
         default: go(1)
         }
+    }
+
+    private func end() {
+        model.removeSamplePhrases()
+        finish()
     }
 
     private func go(_ delta: Int) {
@@ -180,7 +185,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private func content(for step: Step) -> some View {
         switch step {
-        case .welcome: WelcomeStep { go(1) }
+        case .welcome: WelcomeStep(start: { go(1) }, skip: end)
         default:
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -243,13 +248,7 @@ struct OnboardingView: View {
             $0.aiPolish = wanted.aiActions
             $0.usageStats = wanted.stats
         }
-        if choices.samplePhrases {
-            let existing = Set(model.phrases.phrases.map(\.code))
-            let missing = Self.samples.filter { !existing.contains($0.code) }
-            if !missing.isEmpty {
-                model.updatePhrases { phrases in for sample in missing { _ = phrases.add(.init(text: sample.text, code: sample.code)) } }
-            }
-        }
+        if choices.samplePhrases { model.addSamplePhrases(Self.samples) }
         go(1)
     }
 }
@@ -260,6 +259,7 @@ private struct WelcomeStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     let start: () -> Void
+    let skip: () -> Void
 
     var body: some View {
         VStack(spacing: 26) {
@@ -288,6 +288,10 @@ private struct WelcomeStep: View {
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .opacity(shown ? 1 : 0)
+            Button("跳过引导，直接打开设置", action: skip)
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .help("之后可以在「高级」里重新运行")
+                .opacity(shown ? 1 : 0)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -453,11 +457,11 @@ private struct SmartStep: View {
     var body: some View {
         VStack(spacing: 10) {
             FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 翻译与润色",
-                          detail: "长按 ⌥ 或按 \(model.keys(.aiActions))，对选中或刚打的文字翻译、润色。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。想翻译得更准，之后在「翻译」里下载 Hy-MT3 模型。")
+                          detail: "打字时长按 \(model.menuKeys) 或按 \(model.keys(.aiActions))，对选中或刚打的文字翻译、润色。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。想翻译得更准，之后在「翻译」里下载 Hy-MT3 模型。")
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
                           detail: "每天打了多少字、在哪些应用、2–8 字的高频词。不记句子，只存在本机，可随时清空。")
-            FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "添加示例短语",
-                          detail: "打 ly 出「灵译输入法」、wz 出网址、yx 出邮箱，下一步就用它们演示；随时可在「自定义短语」删除。")
+            FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "用示例短语练习",
+                          detail: "下一步打 ly 出「灵译输入法」、wz 出网址、yx 出邮箱。引导结束后会自动删除，自己的短语在「自定义短语」里添加。")
         }
     }
 }
@@ -633,15 +637,21 @@ private struct PracticeStep: View {
     @State private var index = 0
     @State private var text = ""
     @State private var done: Set<Int> = []
-    @State private var menuOpened = false
+    /// What the input method reported while the current task was shown.
+    @State private var reported: Set<Report> = []
     @FocusState private var focused: Bool
     let samples: [(code: String, text: String, title: String)]
+
+    /// Things the text in the field does not tell.
+    private enum Report { case menuOpened, translationSubmitted }
 
     private struct Task {
         let keys: String
         let title: String
         let hint: String
-        let check: (String, Bool) -> Bool
+        /// Said once it is done, for what is left to do.
+        var after: String?
+        let check: (String, Set<Report>) -> Bool
     }
 
     private var tasks: [Task] {
@@ -651,8 +661,19 @@ private struct PracticeStep: View {
             list.append(Task(keys: sample.code, title: "输入 \(sample.code)，得到\(sample.title)",
                              hint: "短语排在第一位，按空格上屏：\(sample.text)") { text, _ in text.contains(sample.text) })
         }
-        list.append(Task(keys: "⌥", title: "长按 ⌥ 打开快捷菜单",
-                         hint: "先打几个拼音，再单独按住 ⌥ 约半秒。菜单里按空格进入 AI，数字进入常用语、符号、高频词。") { _, opened in opened })
+        let holds = model.features.menuHoldKey != .off, menu = model.menuKeys
+        list.append(Task(keys: menu, title: "\(holds ? "长按" : "按") \(menu) 打开快捷菜单",
+                         hint: "先打几个拼音，再\(holds ? "单独按住 \(menu)，不到半秒菜单就会出现" : "按 \(menu)")。菜单里用数字选常用语、符号等，esc 关闭。") { _, reported in
+            reported.contains(.menuOpened)
+        })
+        let bindings = ShortcutBindings(features: model.features)
+        if model.features.liveTranslation, let language = bindings.languages.first(where: { !bindings[.language($0)].isEmpty }) {
+            let toggle = HotkeyFormatter.display(bindings[.language(language)]), submit = model.keys(.submit)
+            list.append(Task(keys: toggle, title: "边打字边翻译成\(language.displayName)",
+                             hint: "按 \(toggle) 开启，打一句中文，译文出现后按 \(submit) 换成译文。"
+                                 + "第一次可能要等几秒；提示无法翻译时，先跳过这一项，之后在「翻译」里选翻译模型。",
+                             after: "再按一次 \(toggle) 关闭翻译") { _, reported in reported.contains(.translationSubmitted) })
+        }
         return list
     }
 
@@ -691,7 +712,7 @@ private struct PracticeStep: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(done.contains(index) ? Theme.success : Theme.accent.opacity(0.5), lineWidth: done.contains(index) ? 2 : 1))
                 if done.contains(index) {
-                    Label(index + 1 < all.count ? "完成，下一项…" : "全部完成", systemImage: "checkmark.seal.fill")
+                    Label(index + 1 < all.count ? "完成，下一项…" : task.after.map { "完成。\($0)" } ?? "全部完成", systemImage: "checkmark.seal.fill")
                         .font(.callout.weight(.medium)).foregroundStyle(Theme.success)
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
@@ -715,15 +736,18 @@ private struct PracticeStep: View {
             focused = true
         }
         .onChange(of: text) { _, value in evaluate(value) }
-        .onChange(of: menuOpened) { _, opened in if opened { evaluate(text) } }
+        .onChange(of: reported) { evaluate(text) }
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.leelib.rimelingo.menu.opened"))) { _ in
-            menuOpened = true
+            reported.insert(.menuOpened)
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.leelib.rimelingo.live.submitted"))) { _ in
+            reported.insert(.translationSubmitted)
         }
     }
 
     private func evaluate(_ value: String) {
         let all = tasks
-        guard all.indices.contains(index), !done.contains(index), all[index].check(value, menuOpened) else { return }
+        guard all.indices.contains(index), !done.contains(index), all[index].check(value, reported) else { return }
         withAnimation(.snappy) { _ = done.insert(index) }
         let finished = index
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
@@ -737,7 +761,7 @@ private struct PracticeStep: View {
             index = target
             text = ""
         }
-        if target == tasks.count - 1 { menuOpened = false } // the hold must happen on this task
+        reported = [] // it has to happen on this task
         DispatchQueue.main.async { focused = true }
     }
 }
@@ -746,12 +770,16 @@ private struct DoneStep: View {
     @Environment(SettingsModel.self) private var model
 
     var body: some View {
+        let bindings = ShortcutBindings(features: model.features)
+        let language = bindings.languages.first { !bindings[.language($0)].isEmpty }
         let tips: [(String, String, String)] = [
-            ("⇧", "切换中英文", "单按 Shift；每个应用会记住自己的状态"),
-            ("⌥", "快捷菜单", "打字时长按：常用语、符号、高频词，空格进入 AI"),
+            ("⇧", "切换中英文", model.modeScopeDetail),
+            (model.menuKeys, "快捷菜单", "\(model.features.menuHoldKey == .off ? "打字时按一下" : "打字时长按")：常用语、符号、高频词、翻译"),
             (model.keys(.aiActions), "AI 处理", "对选中或刚打的文字翻译、润色、简繁转换"),
             ("⌃⇧4", "简繁切换", "临时切换输出简体或繁体")
-        ]
+        ] + (model.features.liveTranslation ? language.map {
+            [(HotkeyFormatter.display(bindings[.language($0)]), "边打字边翻译", "再按一次关闭；选中文字时按它，翻译选中的部分")]
+        } ?? [] : [])
         VStack(spacing: 10) {
             ForEach(tips, id: \.0) { key, title, detail in
                 HStack(spacing: 14) {
