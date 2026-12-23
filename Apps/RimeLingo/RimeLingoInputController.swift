@@ -65,7 +65,7 @@ final class RimeLingoInputController: IMKInputController {
     private var heldDraft = HeldDraft()
     /// A full session draft refused text; said once the panel has been redrawn.
     private var liveDraftFull = false
-    private static let liveDraftFullNotice = "原文最多 \(DraftBuffer.maxLength) 字：上屏原文（↩）或译文后再接着打"
+    private static let liveDraftFullNotice = "原文最多 \(DraftBuffer.maxLength) 字，先上屏原文（↩）或译文，再接着打"
     /// At most one "Chinese input is paused" hint per activation.
     private var secureHint = SecureInputHint()
     /// A composition was dropped in a secure context without a librime call; the
