@@ -12,6 +12,15 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
         self.name = name
         self.schemas = schemas
     }
+
+    /// The double pinyin layout of the first scheme reading the table; nil for full pinyin.
+    public var layout: DoublePinyin? { schemas.first.flatMap(DoublePinyin.layout(forSchema:)) }
+
+    /// The code a word gets here, as that scheme types it.
+    public func code(for word: String) -> String? {
+        guard let pinyin = VocabularyParser.pinyin(for: word) else { return nil }
+        return layout?.code(forPinyin: pinyin) ?? pinyin.replacingOccurrences(of: " ", with: "")
+    }
 }
 
 public struct PhraseMergeResult: Sendable, Equatable {

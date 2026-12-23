@@ -118,6 +118,7 @@ struct UsageStatsView: View {
         .formStyle(.cards)
         .onAppear {
             model.refreshStats()
+            model.openPrimaryPhraseTable()
             // Screenshot automation: `--scroll-to habits|words`.
             if let target = LaunchOptions.argument("--scroll-to") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(target, anchor: .top) }
@@ -142,7 +143,7 @@ struct UsageStatsView: View {
                 ForEach(Array(top.enumerated()), id: \.element.id) { index, word in
                     WordRow(rank: index + 1, word: word, fraction: Double(word.count) / Double(maxCount),
                             pinned: model.isPinned(word.text)) {
-                        if let code = model.pinUsageWord(word.text) { notice = "已置顶「\(word.text)」，编码 \(code)，正在自动应用" }
+                        if let code = model.pinUsageWord(word.text) { notice = "已置顶「\(word.text)」，打 \(code) 就能出来" }
                     } unpin: {
                         notice = model.unpinUsageWord(word.text)
                             ? "已取消置顶「\(word.text)」，正在自动应用"
@@ -182,7 +183,7 @@ struct UsageStatsView: View {
             }
             .id("words")
         } footer: {
-            Text("点图钉把词置顶为候选第一位（写入自定义短语表「\(model.phraseTable.name)」），再点一次取消；点眼睛图标不再统计这个词。").font(.caption).foregroundStyle(.secondary)
+            Text("点图钉把词置顶为候选第一位，再点一次取消；置顶的词在「自定义短语」页。点眼睛图标不再统计这个词。").font(.caption).foregroundStyle(.secondary)
         }
     }
 

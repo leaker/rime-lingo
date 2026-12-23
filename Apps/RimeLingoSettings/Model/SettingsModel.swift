@@ -1054,15 +1054,18 @@ final class SettingsModel {
         revision += 1
     }
 
-    /// The code a word gets in the active phrase table: 双拼 tables use 双拼 codes, so
-    /// pinned words and AI-extracted terms are typeable in the schema that reads them.
-    func phraseCode(_ word: String) -> String? {
-        guard let pinyin = VocabularyParser.pinyin(for: word) else { return nil }
-        let layout = phraseTable.schemas.lazy.compactMap(DoublePinyin.layout(forSchema:)).first
-        return layout?.code(forPinyin: pinyin) ?? pinyin.replacingOccurrences(of: " ", with: "")
+    /// The code a word gets in the open phrase table: 双拼 tables use 双拼 codes.
+    func phraseCode(_ word: String) -> String? { phraseTable.code(for: word) }
+
+    /// Opens the table the main scheme reads: the phrases page starts there, and pinned and
+    /// AI-found words go there.
+    func openPrimaryPhraseTable() {
+        let table = store.primaryPhraseTable()
+        if table.name == phraseTable.name { phraseTable = table } else { selectPhraseTable(table) }
     }
 
     func pinUsageWord(_ word: String) -> String? {
+        openPrimaryPhraseTable()
         guard let code = phraseCode(word) else { return nil }
         guard updatePhrases({ _ = $0.add(.init(text: word, code: code)) }) else {
             if lastError == nil { lastError = "没有置顶：自定义短语表读不了，请到「自定义短语」页查看" }
@@ -1077,6 +1080,7 @@ final class SettingsModel {
     /// Removes the entry pinning added. A phrase the user wrote by hand under another
     /// code is left alone (returns false so the view can point to 自定义短语).
     func unpinUsageWord(_ word: String) -> Bool {
+        openPrimaryPhraseTable()
         guard let code = phraseCode(word), phrases.phrases.contains(where: { $0.text == word && $0.code == code }) else { return false }
         guard updatePhrases({ $0.remove(text: word, code: code) }) else { return false }
         revision += 1

@@ -518,13 +518,20 @@ struct AIAssistantView: View {
                     HStack {
                         Spacer()
                         Button("加入自定义短语（\(chosen.count)）") {
+                            model.openPrimaryPhraseTable()
+                            let added = terms.filter { chosen.contains($0.id) }
+                                .map { (text: $0.text, code: model.phraseCode($0.text) ?? $0.code) }
                             guard model.updatePhrases({ phrases in
-                                for term in terms where chosen.contains(term.id) { phrases.add(.init(text: term.text, code: model.phraseCode(term.text) ?? term.code)) }
+                                for word in added { phrases.add(.init(text: word.text, code: word.code)) }
                             }) else {
                                 message = "没有加入：自定义短语表写不进去，请到「自定义短语」页查看"
                                 return
                             }
-                            message = "已加入 \(chosen.count) 个词，正在自动应用"
+                            message = if added.count == 1, let word = added.first {
+                                "已加入「\(word.text)」，打 \(word.code) 就能出来"
+                            } else {
+                                "已加入 \(added.count) 个词，打各自的编码就能出来，编码在「自定义短语」页"
+                            }
                             terms = []
                             chosen = []
                         }
@@ -535,6 +542,7 @@ struct AIAssistantView: View {
             }
         }
         .formStyle(.cards)
+        .onAppear { model.openPrimaryPhraseTable() }
     }
 
     private func propose() async {
