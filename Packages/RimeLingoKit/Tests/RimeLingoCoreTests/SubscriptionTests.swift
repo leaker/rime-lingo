@@ -815,3 +815,19 @@ extension SubscriptionTests {
         #expect(try String(contentsOf: words.cacheURL(good.id), encoding: .utf8) == "氛围编程\n")
     }
 }
+
+extension SubscriptionTests {
+    @Test func subscribingTwiceSaysSoAndChecksAgain() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("feed.txt")
+        try "氛围编程\n".write(to: source, atomically: true, encoding: .utf8)
+        let manager = SubscriptionManager(paths: paths)
+        let first = try await manager.subscribe(url: source.absoluteString, name: "词")
+        #expect(!first.alreadySubscribed && first.contentChanged && first.item.lastError == nil)
+
+        try "氛围编程\n具身智能\n".write(to: source, atomically: true, encoding: .utf8)
+        let again = try await manager.subscribe(url: source.absoluteString, name: nil)
+        #expect(again.alreadySubscribed && again.contentChanged && again.item.entryCount == 2 && again.item.name == "词")
+        #expect(manager.subscriptions().count == 1)
+    }
+}

@@ -277,8 +277,21 @@ public struct SubscriptionManager: Sendable {
         return url
     }
 
+    public struct Addition: Sendable {
+        public var item: VocabularySubscription
+        /// The address was subscribed to already; it has been checked again.
+        public var alreadySubscribed: Bool
+        public var contentChanged: Bool
+    }
+
     @discardableResult
     public func add(url string: String, name: String?) async throws -> VocabularySubscription {
+        try await subscribe(url: string, name: name, recheck: false).item
+    }
+
+    /// Subscribes to an address and downloads it. One subscribed to already is checked again
+    /// with `recheck`, and left as it is without.
+    public func subscribe(url string: String, name: String?, recheck: Bool = true) async throws -> Addition {
         guard let url = Self.normalize(string) else { throw SubscriptionError.invalidURL }
         let (subscription, inserted) = try withSubscriptionLock {
             var list = try readSubscriptions()
@@ -293,8 +306,10 @@ public struct SubscriptionManager: Sendable {
             try save(list)
             return (subscription, true)
         }
-        guard inserted else { return subscription }
-        return try await update(id: subscription.id, force: true)?.item ?? subscription
+        guard inserted || recheck else { return Addition(item: subscription, alreadySubscribed: true, contentChanged: false) }
+        let result = try await update(id: subscription.id, force: true)
+        return Addition(item: result?.item ?? subscription, alreadySubscribed: !inserted,
+                        contentChanged: result?.contentChanged ?? false)
     }
 
     public func remove(id: String) throws {

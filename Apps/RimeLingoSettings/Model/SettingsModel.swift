@@ -904,20 +904,24 @@ final class SettingsModel {
         subscriptionNotice = nil
         defer { subscriptionActivity = nil; revision += 1 }
         let manager = SubscriptionManager(paths: paths)
-        let existingIDs = Set(manager.subscriptions().map(\.id))
+        let addition: SubscriptionManager.Addition
         do {
-            let item = try await manager.add(url: url, name: name)
-            if let error = item.lastError {
-                if !existingIDs.contains(item.id) { try? manager.remove(id: item.id) }
-                lastError = "订阅失败：\(error)"
-                return false
-            }
+            addition = try await manager.subscribe(url: url, name: name)
         } catch {
             lastError = "订阅失败：\(userText(error))"
             return false
         }
+        let item = addition.item
+        if addition.alreadySubscribed {
+            subscriptionNotice = item.lastError.map { "已经订阅过这个地址。刚刚重新检查「\(item.name)」没有成功：\($0)" }
+                ?? "已经订阅过这个地址，刚刚重新检查了「\(item.name)」。"
+        } else if let error = item.lastError {
+            try? manager.remove(id: item.id)
+            lastError = "订阅失败：\(error)"
+            return false
+        }
         lastError = nil
-        await deploy()
+        if !addition.alreadySubscribed || addition.contentChanged { await deploy() }
         return true
     }
 
