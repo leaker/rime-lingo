@@ -5,6 +5,7 @@ import SwiftUI
 /// The user's own AI actions: a name for the menu and a prompt. Presets fill both in.
 private struct CustomActionsSection: View {
     @Environment(SettingsModel.self) private var model
+    @State private var deleting: RimeLingoFeatures.AIAction?
 
     static let presets: [(name: String, prompt: String)] = [
         ("更口语", "把这段话改得更口语、自然，像平时聊天那样，保持原意。"),
@@ -27,9 +28,12 @@ private struct CustomActionsSection: View {
                         .frame(width: 220)
                         Spacer()
                         Button(role: .destructive) {
-                            model.updateFeatures { $0.aiActions.removeAll { $0.id == action.id } }
+                            // A prompt the user wrote is gone for good; an empty one is no loss.
+                            if action.prompt.isEmpty { delete(action) } else { deleting = action }
                         } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
+                            .help("删除这个动作")
+                            .accessibilityLabel("删除动作「\(action.name)」")
                     }
                     CommitTextField(value: action.prompt, placeholder: "提示词：告诉 AI 怎么处理这段文字", maxWidth: .infinity) { prompt in
                         model.updateFeatures { features in
@@ -52,22 +56,29 @@ private struct CustomActionsSection: View {
         } header: {
             Text("自定义动作")
         } footer: {
-            Text("自定义动作会出现在快捷菜单的「AI 处理」里，排在「翻译」「润色」之后，用数字键选择。")
+            Text("自定义动作会出现在快捷菜单的「AI 处理」里，排在「翻译」「润色」「简繁转换」之后，用数字键选择。")
         }
+        .confirmationDialog("删除动作「\(deleting?.name ?? "")」？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { action in
+            Button("删除", role: .destructive) { delete(action) }
+        } message: { _ in Text("它的提示词会一起删除。") }
+    }
+
+    private func delete(_ action: RimeLingoFeatures.AIAction) {
+        model.updateFeatures { $0.aiActions.removeAll { $0.id == action.id } }
     }
 }
 
 struct AIAssistantView: View {
     @Environment(SettingsModel.self) private var model
-    @AppStorage("ai.provider") private var providerID = "apple"
-    @AppStorage("ai.baseURL") private var baseURL = "https://api.openai.com/v1"
-    @AppStorage("ai.model") private var modelName = "gpt-5-mini"
-    /// Extra JSON object merged into every chat/completions request body.
-    @AppStorage("ai.extraJSON") private var extraJSON = ""
     @State private var apiKey = ""
     @State private var availability: AIAvailability?
     /// Outcome of the last connection check (OpenAI-compatible endpoint).
     @State private var check: ConnectionCheck = .idle
+
+    /// What was typed as the address is no web address; it is not saved.
+    @State private var addressIsWrong = false
+    @State private var confirmsKeyRemoval = false
 
     enum ConnectionCheck: Equatable {
         case idle, running
@@ -84,7 +95,23 @@ struct AIAssistantView: View {
     @State private var chosen = Set<String>()
     @State private var message: String?
 
+    // rimelingo/features.json is the only place these are kept: the input method reads it, and
+    // a restored backup or a synced file has to show here.
+    private var usesEndpoint: Bool { model.features.aiProvider == "openai" }
+    private var baseURL: String { model.features.aiBaseURL }
+    private var modelName: String { model.features.aiModel }
+    private var extraJSON: String { model.features.aiExtraJSON }
+    private var endpoint: URL? { OpenAICompatibleProvider.normalizedAddress(baseURL).flatMap { URL(string: $0) } }
+    private var host: String { endpoint?.host() ?? baseURL }
+    private var keyIsOptional: Bool { endpoint.map(OpenAICompatibleProvider.worksWithoutKey) ?? false }
     private var hasSavedKey: Bool { _ = availability; return CredentialStore(account: "openai-compatible").read() != nil }
+    /// Why the tools on this page cannot run now, nil when they can.
+    private var blockedReason: String? {
+        if usesEndpoint, !model.features.aiRemoteAllowed { return "要先在上面允许把文字发送到 \(host)。" }
+        if case let .unavailable(reason) = availability { return reason }
+        return nil
+    }
+    private var canRun: Bool { blockedReason == nil && availability?.isAvailable == true && !working }
 
     /// Result of the last check, in words: which model answered and how fast, or why not.
     @ViewBuilder private var connectionStatus: some View {
@@ -99,7 +126,8 @@ struct AIAssistantView: View {
             Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         case .idle:
-            Text(hasSavedKey ? "已保存 Key，尚未验证" : "尚未配置 API Key").foregroundStyle(.secondary)
+            Text(hasSavedKey ? "已保存 Key，尚未验证" : keyIsOptional ? "本机或局域网接口可以不填 Key，尚未验证" : "尚未配置 API Key")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -152,51 +180,63 @@ struct AIAssistantView: View {
         for (key, value) in fields { object[key] = value }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
               let text = String(data: data, encoding: .utf8) else { return }
-        extraJSON = text
+        model.updateFeatures { $0.aiExtraJSON = text }
+    }
+
+    private func saveAddress(_ text: String) {
+        guard let address = OpenAICompatibleProvider.normalizedAddress(text) else {
+            addressIsWrong = true
+            return
+        }
+        addressIsWrong = false
+        model.updateFeatures { $0.aiBaseURL = address }
     }
 
     private func saveKeyAndVerify() {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        CredentialStore(account: "openai-compatible").write(key)
+        guard CredentialStore(account: "openai-compatible").write(key) else {
+            check = .failed("Key 没有保存成功，检查磁盘空间后再试")
+            return
+        }
         apiKey = ""
         Task {
-            availability = await provider.availability()
             await verify()
+            availability = await provider.availability()
         }
+    }
+
+    private func removeKey() {
+        CredentialStore(account: "openai-compatible").write(nil)
+        check = .idle
+        Task { availability = await provider.availability() }
     }
 
     /// One small request with the saved address, model and key.
     private func verify() async {
-        guard let url = URL(string: baseURL), url.scheme?.hasPrefix("http") == true else {
+        // A field still being edited counts as it stands.
+        NotificationCenter.default.post(name: .finishEditing, object: nil)
+        guard !addressIsWrong, let endpoint else {
             check = .failed("接口地址不是有效的网址")
             return
         }
         check = .running
+        let asked = [baseURL, modelName, extraJSON]
+        let outcome: ConnectionCheck
         do {
-            check = .passed(try await OpenAICompatibleProvider(baseURL: url, model: modelName, extraFieldsJSON: extraJSON).verify())
+            outcome = .passed(try await OpenAICompatibleProvider(baseURL: endpoint, model: modelName, extraFieldsJSON: extraJSON).verify())
         } catch let error as AIError {
-            check = .failed(error.description)
+            outcome = .failed(error.description)
         } catch {
-            check = .failed(error.localizedDescription)
+            outcome = .failed(error.localizedDescription)
         }
-    }
-
-    private static let providerIDs: Set<String> = ["apple", "openai"]
-
-    /// Pushes the model settings of this pane to the features file.
-    private func writeFeatures(provider: String) {
-        model.updateFeatures {
-            $0.aiProvider = provider
-            $0.aiBaseURL = baseURL
-            $0.aiModel = modelName
-            $0.aiExtraJSON = extraJSON
-        }
+        // Changed meanwhile: the answer is about something else.
+        check = asked == [baseURL, modelName, extraJSON] ? outcome : .idle
     }
 
     private var provider: any AIProvider {
-        if providerID == "openai", let url = URL(string: baseURL) {
-            return OpenAICompatibleProvider(baseURL: url, model: modelName, extraFieldsJSON: extraJSON)
+        if usesEndpoint, let endpoint {
+            return OpenAICompatibleProvider(baseURL: endpoint, model: modelName, extraFieldsJSON: extraJSON)
         }
         return FoundationModelsProvider()
     }
@@ -224,32 +264,54 @@ struct AIAssistantView: View {
             }
 
             Section("模型") {
-                Picker("提供方", selection: $providerID) {
+                Picker("提供方", selection: Binding(
+                    get: { usesEndpoint ? "openai" : "apple" }, set: { value in model.updateFeatures { $0.aiProvider = value } })) {
                     Text(onDeviceModelSupported ? "Apple 端侧模型（本机，推荐）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
                     Text("OpenAI 兼容接口（自备 Key）").tag("openai")
                 }
-                if providerID == "openai" {
+                if usesEndpoint {
                     LabeledContent("接口地址") {
-                        TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
-                            .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 320)
+                        CommitTextField(value: baseURL, placeholder: "https://api.openai.com/v1", maxWidth: 320, commit: saveAddress)
+                            .multilineTextAlignment(.trailing).frame(width: 320)
+                    }
+                    if addressIsWrong {
+                        Label("这不是有效的网址，没有保存。应当像 https://api.openai.com/v1，或本机的 http://localhost:11434/v1。",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(Theme.warning)
                     }
                     LabeledContent("模型") {
-                        TextField("", text: $modelName, prompt: Text("gpt-5-mini"))
-                            .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 320)
+                        CommitTextField(value: modelName, placeholder: "gpt-5-mini", maxWidth: 320) { name in
+                            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            model.updateFeatures { $0.aiModel = name.isEmpty ? RimeLingoFeatures().aiModel : name }
+                        }
+                        .multilineTextAlignment(.trailing).frame(width: 320)
                     }
                     HStack {
                         Text("API Key").frame(maxWidth: .infinity, alignment: .leading)
-                        SecureField("", text: $apiKey, prompt: Text(hasSavedKey ? "已保存，输入新的可替换" : "粘贴 API Key"))
+                        SecureField("", text: $apiKey, prompt: Text(hasSavedKey ? "已保存，输入新的可替换" : keyIsOptional ? "可以不填" : "粘贴 API Key"))
                             .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 250)
                             .onSubmit(saveKeyAndVerify)
                         Button("保存并验证", action: saveKeyAndVerify)
                             .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if hasSavedKey {
+                            Button("删除 Key…", role: .destructive) { confirmsKeyRemoval = true }
+                        }
+                    }
+                    .confirmationDialog("删除保存在这台 Mac 上的 API Key？", isPresented: $confirmsKeyRemoval) {
+                        Button("删除", role: .destructive, action: removeKey)
+                    } message: { Text("之后要用这个接口，需要重新填写。服务商那边的 Key 不受影响。") }
+                    Toggle(isOn: Binding(get: { model.features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("允许把要处理的文字发送到 \(host)")
+                            Text("AI 处理、实时翻译（选了自备接口时）和本页的工具都由它决定能不能发送。关闭时，用到这个接口的功能会停用。换一个接口地址后需要重新打开。")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("自定义请求体")
                         Text("顶层字段合并进每次请求的 body，可覆盖 temperature、max_tokens 等；model、messages、stream 由程序控制。")
                             .font(.caption).foregroundStyle(.secondary)
-                        TextEditor(text: $extraJSON)
+                        TextEditor(text: Binding(get: { extraJSON }, set: { text in model.updateFeatures { $0.aiExtraJSON = text } }))
                             .font(.caption.monospaced())
                             .frame(minHeight: 60, maxHeight: 140)
                             .overlay(alignment: .topLeading) {
@@ -281,11 +343,11 @@ struct AIAssistantView: View {
                     .font(.caption)
                 }
                 LabeledContent("状态") {
-                    if providerID == "openai" {
+                    if usesEndpoint {
                         HStack(spacing: 10) {
                             connectionStatus
                             Button("验证") { Task { await verify() } }
-                                .disabled(check == .running || !hasSavedKey)
+                                .disabled(check == .running || !(hasSavedKey || keyIsOptional))
                         }
                     } else {
                         switch availability {
@@ -296,43 +358,28 @@ struct AIAssistantView: View {
                     }
                 }
             }
-            .task(id: providerID) { availability = await provider.availability() }
+            .task(id: [model.features.aiProvider, baseURL]) { availability = await provider.availability() }
             // Address or model changed: the previous check no longer says anything.
             .onChange(of: [baseURL, modelName, extraJSON]) { check = .idle }
-            .onAppear {
-                // The input method reads rimelingo/features.json. A provider there that differs
-                // from the one stored here is taken over, never overwritten: opening this pane
-                // must not revert a choice.
-                let used = model.features.aiProvider
-                let current = Self.providerIDs.contains(used) ? used : providerID
-                if providerID != current { providerID = current }
-                writeFeatures(provider: current)
-            }
-            .onChange(of: [providerID, baseURL, modelName, extraJSON]) { writeFeatures(provider: providerID) }
 
             Section {
                 let features = model.features
                 Toggle(isOn: Binding(get: { features.aiPolish }, set: { on in model.updateFeatures { $0.aiPolish = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text("AI 处理：翻译、润色、自定义")
+                            Text("AI 处理：翻译、润色、简繁转换、自定义")
                             Text(model.keys(.aiActions)).font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                         }
-                        Text("按 \(model.keys(.aiActions))，或长按呼出键打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
+                        Text("按 \(model.keys(.aiActions))，或长按呼出键打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色、3 简繁转换，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if features.aiPolish, providerID == "openai" {
-                    Toggle(isOn: Binding(get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("允许把要处理的文字发送到自备接口")
-                            Text("执行动作时会把那段文字发送到 \(URL(string: baseURL)?.host() ?? baseURL)（模型 \(modelName)）。关闭后只能使用 Apple 端侧模型。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                if features.aiPolish, usesEndpoint, !features.aiRemoteAllowed {
+                    Label("还没有允许把文字发送到 \(host)，按 \(model.keys(.aiActions)) 会提示原因；在上面的「模型」里打开。", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(Theme.warning)
                 }
-                if features.aiPolish, providerID == "apple", availability?.isAvailable == false {
+                if features.aiPolish, !usesEndpoint, availability?.isAvailable == false {
                     Label("Apple 端侧模型当前不可用，按 \(model.keys(.aiActions)) 会提示原因；可改用自备接口。", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(Theme.warning)
                 }
@@ -377,11 +424,12 @@ struct AIAssistantView: View {
                 TextField("例如：候选改成 7 个，开启 zh/z 模糊音", text: $request, axis: .vertical)
                     .lineLimit(2...4)
                 HStack {
+                    if let blockedReason { Text(blockedReason).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button {
                         Task { await propose() }
                     } label: { working ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("生成修改", systemImage: "sparkles")) }
-                        .disabled(request.isEmpty || working || availability?.isAvailable != true)
+                        .disabled(request.isEmpty || !canRun)
                 }
                 if let result {
                     if !result.explanation.isEmpty { Text(result.explanation).font(.callout).foregroundStyle(.secondary) }
@@ -418,10 +466,10 @@ struct AIAssistantView: View {
                         if sourceText.isEmpty { Text("粘贴一段文章、会议纪要或聊天记录…").foregroundStyle(.tertiary).padding(6).allowsHitTesting(false) }
                     }
                 HStack {
-                    if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    if let message = message ?? blockedReason { Text(message).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button { Task { await extract() } } label: { Label("找出新词", systemImage: "text.magnifyingglass") }
-                        .disabled(sourceText.isEmpty || working || availability?.isAvailable != true)
+                        .disabled(sourceText.isEmpty || !canRun)
                 }
                 ForEach(terms) { term in
                     Toggle(isOn: Binding(get: { chosen.contains(term.id) }, set: { on in

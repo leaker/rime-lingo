@@ -11,7 +11,8 @@ final class BodyCapturingProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        if let stream = request.httpBodyStream,
+        // Other tests run at the same time and ask other hosts.
+        if request.url?.host() == "example.invalid", let stream = request.httpBodyStream,
            let data = try? Data(reading: stream) {
             Self.lastBody = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         }
@@ -194,6 +195,37 @@ struct CredentialAndErrorTests {
         #expect((sentBody?["messages"] as? [[String: String]])?.first?["role"] == "user")
         #expect(sentBody?["stream"] == nil)
         #expect(sentBody?["temperature"] as? Double == 0.9)
+    }
+
+    @Test(arguments: [
+        ("http://localhost:11434/v1", true), ("http://127.0.0.1:1234/v1", true), ("http://10.0.0.5/v1", true),
+        ("http://172.16.0.2/v1", true), ("http://192.168.1.9:8000/v1", true), ("http://studio.local:1234/v1", true),
+        ("http://studio:1234/v1", true), ("http://[::1]:1234/v1", true),
+        ("https://api.openai.com/v1", false), ("http://172.32.0.2/v1", false), ("http://203.0.113.9/v1", false),
+        ("https://localhost.example.com/v1", false), ("https://10.0.0.example.com/v1", false), ("http://[2001:db8::1]/v1", false)
+    ])
+    func onlyLocalServersNeedNoKey(_ address: String, _ local: Bool) throws {
+        #expect(OpenAICompatibleProvider.worksWithoutKey(try #require(URL(string: address))) == local)
+    }
+
+    @Test(arguments: [
+        ("  https://api.openai.com/v1/ \n", "https://api.openai.com/v1"), ("api.deepseek.com/v1", "https://api.deepseek.com/v1"),
+        ("https://example.com/v1/chat/completions", "https://example.com/v1"), ("localhost:11434/v1", "http://localhost:11434/v1"),
+        ("https：//example.com/v1", "https://example.com/v1"), ("", nil), ("ftp://example.com", nil), ("https://", nil)
+    ] as [(String, String?)])
+    func addressesAreReadAsMeant(_ typed: String, _ address: String?) {
+        #expect(OpenAICompatibleProvider.normalizedAddress(typed) == address)
+    }
+
+    @Test func aLocalServerIsAskedWithoutAKey() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cred-\(UUID().uuidString)/credentials.json")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BodyCapturingProtocol.self]
+        let provider = OpenAICompatibleProvider(baseURL: URL(string: "http://localhost:11434/v1")!, model: "m",
+                                                credentials: CredentialStore(account: "none", fileURL: url),
+                                                session: URLSession(configuration: config))
+        #expect(await provider.availability().isAvailable)
+        #expect(try await provider.verify().reply == "OK")
     }
 
     @Test func missingKeyFailsBeforeAnyRequest() async {

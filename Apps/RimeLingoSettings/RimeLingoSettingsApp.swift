@@ -10,6 +10,9 @@ struct RimeLingoSettingsApp: App {
     @State private var selection: Pane? = LaunchOptions.pane ?? .overview
 
     init() {
+        // The text areas hold JSON and YAML, where “curly” quotes and long dashes break the file.
+        UserDefaults.standard.set(false, forKey: "NSAutomaticQuoteSubstitutionEnabled")
+        UserDefaults.standard.set(false, forKey: "NSAutomaticDashSubstitutionEnabled")
         Self.recoverInterruptedUpdate()
         // The API key used to live in the login Keychain, which made macOS ask for the
         // password when the input method read it. It now lives in an owner-only file.

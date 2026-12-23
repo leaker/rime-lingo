@@ -24,7 +24,40 @@ public struct OpenAICompatibleProvider: AIProvider {
     }
 
     public func availability() async -> AIAvailability {
-        credentials.read() == nil ? .unavailable(reason: "尚未配置 API Key") : .available
+        credentials.read() == nil && !Self.worksWithoutKey(baseURL) ? .unavailable(reason: "尚未配置 API Key") : .available
+    }
+
+    /// Model servers on this Mac or in the local network (Ollama, LM Studio…) ask for no key.
+    public static func worksWithoutKey(_ url: URL) -> Bool {
+        guard let host = url.host()?.lowercased(), !host.isEmpty else { return false }
+        if host == "localhost" || host == "::1" || host.hasSuffix(".local") || host.hasSuffix(".localhost") { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        // A name without a dot is one of the local network.
+        guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else {
+            return !host.contains(".") && !host.contains(":")
+        }
+        return switch first {
+        case 127, 10: true
+        case 172: (16...31).contains(second)
+        case 192: second == 168
+        case 169: second == 254
+        default: false
+        }
+    }
+
+    /// The address as the user means it: nothing around it, a scheme, and without the path
+    /// every request adds. Nil when it is no web address.
+    public static func normalizedAddress(_ text: String) -> String? {
+        var address = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !address.contains("://") {
+            guard let guess = URL(string: "http://\(address)") else { return nil }
+            address = (worksWithoutKey(guess) ? "http://" : "https://") + address
+        }
+        while address.hasSuffix("/") { address.removeLast() }
+        if address.lowercased().hasSuffix("/chat/completions") { address.removeLast("/chat/completions".count) }
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host()?.isEmpty == false else { return nil }
+        return address
     }
 
     public func complete(instructions: String, prompt: String) async throws -> String {
@@ -50,12 +83,13 @@ public struct OpenAICompatibleProvider: AIProvider {
 
     private func send(messages: [[String: String]], temperature: Double, maxTokens: Int?, timeout: TimeInterval) async throws
         -> (content: String, model: String?) {
-        guard let key = credentials.read(), !key.isEmpty else { throw AIError.missingAPIKey }
+        let key = credentials.read()
+        guard key != nil || Self.worksWithoutKey(baseURL) else { throw AIError.missingAPIKey }
         var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         var body: [String: Any] = ["model": model, "temperature": temperature, "messages": messages]
         if let maxTokens { body["max_tokens"] = maxTokens }
         for (key, value) in Self.extraFields(from: extraFieldsJSON) where !Self.reservedKeys.contains(key) {
@@ -111,7 +145,7 @@ public struct OpenAICompatibleProvider: AIProvider {
         switch error.code {
         case .timedOut: "连接 \(host) 超时"
         case .cannotFindHost, .dnsLookupFailed: "找不到主机 \(host)，检查接口地址"
-        case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet: "无法连接 \(host)，检查网络"
+        case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet: "无法连接 \(host)，检查网络，或那边的服务有没有启动"
         case .secureConnectionFailed, .serverCertificateUntrusted: "与 \(host) 的安全连接失败"
         case .cancelled: "已取消"
         default: "网络错误（\(error.code.rawValue)）"

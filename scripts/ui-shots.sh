@@ -22,10 +22,11 @@ CREDENTIALS="$STATS/credentials.json"
 printf '%s\n' '{"openai-compatible":"ui-fixture-no-api-key"}' > "$CREDENTIALS"
 chmod 600 "$CREDENTIALS"
 trap 'rm -rf "$SANDBOX" "$STATS"' EXIT
-# Preferences live in the app's defaults, not the sandboxed workspace: override the AI
-# endpoint for this launch only (argument domain, nothing is written) so screenshots
-# never show the user's own provider.
-SAFE_DEFAULTS=(-ai.provider apple -ai.baseURL https://api.openai.com/v1 -ai.model gpt-5-mini)
+# The AI endpoint is part of the copied workspace: screenshots never show the user's own.
+FEATURES="$SANDBOX/rimelingo/features.json"
+if [[ -f "$FEATURES" ]]; then
+  for key in aiProvider aiBaseURL aiModel aiExtraJSON aiRemoteAllowed; do plutil -remove "$key" "$FEATURES" >/dev/null 2>&1 || true; done
+fi
 PANES=("$@"); [[ ${#PANES[@]} -gt 0 ]] || PANES=(overview appearance schemas spelling dictionaries phrases snippets stats ai advanced)
 WINDOW_ID_SCRIPT="$(mktemp -t winid).swift"
 cat > "$WINDOW_ID_SCRIPT" <<'SWIFT'
@@ -46,7 +47,7 @@ for mode in light dark; do
   for pane in "${PANES[@]}"; do
     pkill -f "$APP/Contents/MacOS/" 2>/dev/null || true
     sleep 0.5
-    open -n --env RIMELINGO_USER_DIR="$SANDBOX" --env RIMELINGO_STATS_DIR="$STATS" --env RIMELINGO_CREDENTIALS_FILE="$CREDENTIALS" "$APP" --args --pane "$pane" --appearance "$mode" "${SAFE_DEFAULTS[@]}" ${RIMELINGO_UI_ARGS:-}
+    open -n --env RIMELINGO_USER_DIR="$SANDBOX" --env RIMELINGO_STATS_DIR="$STATS" --env RIMELINGO_CREDENTIALS_FILE="$CREDENTIALS" "$APP" --args --pane "$pane" --appearance "$mode" ${RIMELINGO_UI_ARGS:-}
     # Wait for the window instead of a fixed delay (first launch of a new build is slow).
     wid=""
     for _ in $(seq 1 15); do
@@ -59,7 +60,7 @@ for mode in light dark; do
       # The first launch of a freshly signed build sometimes comes up without its window.
       pkill -f "$APP/Contents/MacOS/" 2>/dev/null || true
       sleep 1
-      open -n --env RIMELINGO_USER_DIR="$SANDBOX" --env RIMELINGO_STATS_DIR="$STATS" --env RIMELINGO_CREDENTIALS_FILE="$CREDENTIALS" "$APP" --args --pane "$pane" --appearance "$mode" "${SAFE_DEFAULTS[@]}" ${RIMELINGO_UI_ARGS:-}
+      open -n --env RIMELINGO_USER_DIR="$SANDBOX" --env RIMELINGO_STATS_DIR="$STATS" --env RIMELINGO_CREDENTIALS_FILE="$CREDENTIALS" "$APP" --args --pane "$pane" --appearance "$mode" ${RIMELINGO_UI_ARGS:-}
       for _ in $(seq 1 15); do
         sleep 1
         pid="$(pgrep -n -f "$APP/Contents/MacOS/" || true)"

@@ -52,6 +52,10 @@ targets:
         CFBundleDisplayName: RimeLingo
         CFBundleName: RimeLingo
         NSHumanReadableCopyright: "基于 AIME © 2026 ZOOL LLC（MIT）；发行包 GPL-3.0。"
+        # A model server on this Mac or in the local network (Ollama, LM Studio…) speaks plain http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "连接你在「AI 助手」里填写的局域网模型接口。"
         LSUIElement: true
         LSBackgroundOnly: false
         NSPrincipalClass: NSApplication
@@ -127,6 +131,10 @@ targets:
           - CFBundleURLName: com.leelib.rimelingo.theme
             CFBundleURLSchemes: [rimelingo-ime]
             CFBundleTypeRole: Viewer
+        # A model server on this Mac or in the local network (Ollama, LM Studio…) speaks plain http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "连接你在「AI 助手」里填写的局域网模型接口。"
         NSPrincipalClass: NSApplication
     settings:
       base:

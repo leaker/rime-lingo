@@ -70,8 +70,15 @@
 	<false/>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>基于 AIME © 2026 ZOOL LLC（MIT）；发行包 GPL-3.0。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>连接你在「AI 助手」里填写的局域网模型接口。</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>TICapsLockLanguageSwitchCapable</key>
