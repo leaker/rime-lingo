@@ -193,6 +193,13 @@ struct QuickMenuTests {
         #expect(menu.handle(.confirm) == .perform(.openSettings(pane: "stats")))
     }
 
+    @Test func emptySnippetsLeadToTheirPage() {
+        var menu = QuickMenu(content: QuickMenu.Content())
+        _ = menu.handle(.digit(1))
+        #expect(menu.page.title == "常用语" && menu.page.items.isEmpty)
+        #expect(menu.handle(.confirm) == .perform(.openSettings(pane: "snippets")))
+    }
+
     @Test func shippedSymbolsDecode() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

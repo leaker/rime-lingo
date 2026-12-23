@@ -311,7 +311,7 @@ public struct QuickMenu: Sendable, Equatable {
             return Page(id: id, title: "AI 处理   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
         case .phrases:
             // The user's categories first, then the custom phrase table as a last tab.
-            var page = Page(id: id, title: "常用语", layout: .list, items: [], emptyMessage: "还没有常用语：在设置 › 常用语 里添加分类和内容")
+            var page = Page(id: id, title: "常用语", layout: .list, items: [], emptyMessage: "还没有常用语：按回车打开设置，添加分类和内容")
             var categories = content.snippets.filter { !$0.items.isEmpty }
             if !content.phrases.isEmpty {
                 categories.append(.init(id: "phrases", title: "短语", symbol: nil, items: content.phrases.map(\.text)))
@@ -463,6 +463,7 @@ public struct QuickMenu: Sendable, Equatable {
             if visibleCount == 0 {
                 // Empty 高频词 with statistics off: Return leads to the setting.
                 if current.id == .frequentWords, !content.usageStatsEnabled { return .perform(.openSettings(pane: "stats")) }
+                if current.id == .phrases { return .perform(.openSettings(pane: "snippets")) }
                 return .show
             }
             stack[stack.count - 1] = current
