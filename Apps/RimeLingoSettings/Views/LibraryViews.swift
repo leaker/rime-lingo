@@ -407,6 +407,12 @@ private struct SubscriptionsSection: View {
             if let setting = model.setting("vocabulary.subscription_priority") {
                 SettingRow(setting: setting)
             }
+            if !model.subscriptionsReadable {
+                Label("读不了 subscriptions.json，为免覆盖原来的内容，词库订阅暂时不能修改。请修好或移走这个文件，再重新打开设置。",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(Theme.warning)
+                Button("打开文件夹") { NSWorkspace.shared.open(model.paths.rimelingoDir) }
+            }
             ForEach(model.subscriptions) { item in SubscriptionRow(item: item) }
             if adding {
                 HStack {
@@ -448,7 +454,7 @@ private struct SubscriptionsSection: View {
                 }
             }
         } footer: {
-            if model.subscriptions.isEmpty && !adding {
+            if model.subscriptionsReadable && model.subscriptions.isEmpty && !adding {
                 Text("粘贴词库文件的链接即可添加词库。每个词库可设为每天、每周自动更新或仅手动；新词在你停止打字后自动生效。")
                     .font(.caption).foregroundStyle(.secondary)
             }

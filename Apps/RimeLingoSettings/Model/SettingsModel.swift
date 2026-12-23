@@ -864,8 +864,14 @@ final class SettingsModel {
 
     var baseDictionaryMetadata: DictionaryMetadata? { DictionaryMetadata.load(paths) }
 
+    /// False while the list's file cannot be read: nothing is written over it then.
+    var subscriptionsReadable: Bool {
+        _ = revision
+        return (try? SubscriptionManager(paths: paths).readSubscriptions()) != nil
+    }
+
     var canAddSubscription: Bool {
-        subscriptions.count < SubscriptionManager.maxSubscriptions && subscriptionActivity == nil
+        subscriptionsReadable && subscriptions.count < SubscriptionManager.maxSubscriptions && subscriptionActivity == nil
     }
 
     /// Adds a feed, downloads it and redeploys so the words are typable right away.
@@ -917,6 +923,8 @@ final class SettingsModel {
     // MARK: - 常用语 (snippets)
 
     var snippets: Snippets { _ = revision; return Snippets.load(paths) }
+    /// False while the file cannot be read: nothing is written over it then.
+    var snippetsReadable: Bool { _ = revision; return (try? Snippets.read(paths)) != nil }
 
     /// Saves right away; the input method reads the file when the quick menu opens, so
     /// no deploy is needed.

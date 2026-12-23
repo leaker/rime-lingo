@@ -1,3 +1,4 @@
+import AppKit
 import RimeLingoCore
 import SwiftUI
 
@@ -20,7 +21,14 @@ struct SnippetsView: View {
                            symbol: "list.bullet.rectangle")
             }
 
-            if snippets.categories.isEmpty {
+            if !model.snippetsReadable {
+                Section {
+                    Label("读不了 snippets.json，为免覆盖原来的内容，这里暂时不能修改。请修好或移走这个文件，再重新打开设置。",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(Theme.warning)
+                    Button("打开文件夹") { NSWorkspace.shared.open(model.paths.rimelingoDir) }
+                }
+            } else if snippets.categories.isEmpty {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("还没有分类").font(.body.weight(.medium))
@@ -112,6 +120,7 @@ struct SnippetsView: View {
                     Label("添加分类", systemImage: "folder.badge.plus")
                 }
                 .fixedSize()
+                .disabled(!model.snippetsReadable)
             } footer: {
                 Text("常用语只保存在这台 Mac 上（rimelingo/snippets.json，仅本人可读），不上传、不进词库、不提供给 AI。「自定义短语」里的内容会作为最后一个分类「短语」一起显示。")
             }

@@ -773,3 +773,19 @@ extension SubscriptionTests {
         #expect(updated?.entryCount == 2 && updated?.lastError == nil && updated?.contentChanged == true)
     }
 }
+
+extension SubscriptionTests {
+    @Test func aListThatCannotBeReadIsNeverSavedOver() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = SubscriptionManager(paths: paths)
+        #expect(try manager.readSubscriptions().isEmpty)
+        try FileManager.default.createDirectory(at: paths.rimelingoDir, withIntermediateDirectories: true)
+        try "[ broken".write(to: manager.listURL, atomically: true, encoding: .utf8)
+        #expect(throws: SubscriptionError.self) { try manager.readSubscriptions() }
+        await #expect(throws: SubscriptionError.self) { try await manager.add(url: "https://example.invalid/a.txt", name: nil) }
+        #expect(throws: SubscriptionError.self) { try manager.remove(id: "a") }
+        #expect(throws: SubscriptionError.self) { try manager.setInterval(id: "a", .weekly) }
+        #expect(throws: SubscriptionError.self) { try manager.save([]) }
+        #expect(try String(contentsOf: manager.listURL, encoding: .utf8) == "[ broken")
+    }
+}

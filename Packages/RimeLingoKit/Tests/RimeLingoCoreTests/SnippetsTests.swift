@@ -17,4 +17,18 @@ struct SnippetsTests {
         #expect(loaded.menuCategories.map(\.items) == [["138 0000 0000"], ["x"]])
         #expect(loaded.menuCategories.map(\.title) == ["手机号", "未命名"])
     }
+
+    @Test func aFileThatCannotBeReadIsNeverSavedOver() throws {
+        let paths = RimeLingoPaths(userDataDir: FileManager.default.temporaryDirectory
+            .appendingPathComponent("rimelingo-snippets-\(UUID().uuidString)"), sharedDataDir: nil)
+        defer { try? FileManager.default.removeItem(at: paths.userDataDir) }
+        #expect(try Snippets.read(paths).categories.isEmpty)
+        try FileManager.default.createDirectory(at: paths.rimelingoDir, withIntermediateDirectories: true)
+        let file = paths.rimelingoDir.appendingPathComponent("snippets.json")
+        try "{ broken".write(to: file, atomically: true, encoding: .utf8)
+        #expect(throws: Snippets.UnreadableFile.self) { try Snippets.read(paths) }
+        #expect(Snippets.load(paths).categories.isEmpty)
+        #expect(throws: Snippets.UnreadableFile.self) { try Snippets(categories: [.init(name: "邮箱")]).save(paths) }
+        #expect(try String(contentsOf: file, encoding: .utf8) == "{ broken")
+    }
 }

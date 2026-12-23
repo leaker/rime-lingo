@@ -25,12 +25,29 @@ public struct Snippets: Sendable, Codable, Equatable {
 
     static func url(_ paths: RimeLingoPaths) -> URL { paths.rimelingoDir.appendingPathComponent("snippets.json") }
 
+    /// The saved snippets; empty ones when the file cannot be read, for showing and picking.
     public static func load(_ paths: RimeLingoPaths) -> Snippets {
-        guard let data = try? Data(contentsOf: url(paths)) else { return Snippets() }
-        return (try? JSONDecoder().decode(Snippets.self, from: data)) ?? Snippets()
+        (try? read(paths)) ?? Snippets()
     }
 
+    /// The saved snippets; empty ones when there is no file. Throws when the file is there and
+    /// cannot be read, so that nothing saves an empty list over it.
+    public static func read(_ paths: RimeLingoPaths) throws -> Snippets {
+        guard FileManager.default.fileExists(atPath: url(paths).path) else { return Snippets() }
+        do {
+            return try JSONDecoder().decode(Snippets.self, from: Data(contentsOf: url(paths)))
+        } catch {
+            throw UnreadableFile()
+        }
+    }
+
+    public struct UnreadableFile: Error, CustomStringConvertible {
+        public var description: String { "读不了 snippets.json，为免覆盖原来的内容，常用语没有保存" }
+    }
+
+    /// Throws without writing when the file there cannot be read.
     public func save(_ paths: RimeLingoPaths) throws {
+        _ = try Self.read(paths)
         try FileManager.default.createDirectory(at: paths.rimelingoDir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -150,6 +150,7 @@ public enum SubscriptionError: Error, CustomStringConvertible {
     case empty
     case http(Int)
     case limitReached(Int)
+    case unreadableList
 
     public var description: String {
         switch self {
@@ -158,6 +159,7 @@ public enum SubscriptionError: Error, CustomStringConvertible {
         case .empty: "没有解析到词条（支持 RIME dict.yaml、词条<Tab>编码 或 每行一个词）"
         case let .http(code): "下载失败（HTTP \(code)）"
         case let .limitReached(limit): "最多订阅 \(limit) 个词库，请先移除不再使用的订阅"
+        case .unreadableList: "读不了 subscriptions.json，为免覆盖原来的内容，词库订阅暂时不能修改"
         }
     }
 }
@@ -222,14 +224,26 @@ public struct SubscriptionManager: Sendable {
     var listURL: URL { paths.rimelingoDir.appendingPathComponent("subscriptions.json") }
     func cacheURL(_ id: String) -> URL { paths.rimelingoDir.appendingPathComponent("subscriptions/\(id).txt") }
 
+    /// The subscriptions; none when the list cannot be read, for showing and building tables.
     public func subscriptions() -> [VocabularySubscription] {
-        guard let data = try? Data(contentsOf: listURL) else { return [] }
+        (try? readSubscriptions()) ?? []
+    }
+
+    /// The subscriptions; none when there is no list. Throws when the list is there and cannot
+    /// be read, so that nothing saves a shorter one over it.
+    public func readSubscriptions() throws -> [VocabularySubscription] {
+        guard FileManager.default.fileExists(atPath: listURL.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([VocabularySubscription].self, from: data)) ?? []
+        do {
+            return try decoder.decode([VocabularySubscription].self, from: Data(contentsOf: listURL))
+        } catch {
+            throw SubscriptionError.unreadableList
+        }
     }
 
     func save(_ list: [VocabularySubscription]) throws {
+        _ = try readSubscriptions()
         try FileManager.default.createDirectory(at: paths.rimelingoDir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -264,7 +278,7 @@ public struct SubscriptionManager: Sendable {
     public func add(url string: String, name: String?) async throws -> VocabularySubscription {
         guard let url = Self.normalize(string) else { throw SubscriptionError.invalidURL }
         let (subscription, inserted) = try withSubscriptionLock {
-            var list = subscriptions()
+            var list = try readSubscriptions()
             if let existing = list.first(where: { $0.url == url }) { return (existing, false) }
             guard list.count < Self.maxSubscriptions else { throw SubscriptionError.limitReached(Self.maxSubscriptions) }
             let base = url.deletingPathExtension().lastPathComponent.lowercased().filter { $0.isLetter || $0.isNumber }
@@ -282,14 +296,14 @@ public struct SubscriptionManager: Sendable {
 
     public func remove(id: String) throws {
         try withSubscriptionLock {
-            try save(subscriptions().filter { $0.id != id })
+            try save(readSubscriptions().filter { $0.id != id })
             try? FileManager.default.removeItem(at: cacheURL(id))
         }
     }
 
     public func setInterval(id: String, _ interval: VocabularySubscription.UpdateInterval) throws {
         try withSubscriptionLock {
-            var list = subscriptions()
+            var list = try readSubscriptions()
             guard let index = list.firstIndex(where: { $0.id == id }) else { return }
             list[index].interval = interval
             try save(list)
@@ -325,7 +339,7 @@ public struct SubscriptionManager: Sendable {
         return try withSubscriptionLock {
             // No lock is held over either await. Re-read and commit under the shared
             // lock so removal, source edits and newer completed checks stay intact.
-            var list = subscriptions()
+            var list = try readSubscriptions()
             guard let index = list.firstIndex(where: { $0.id == id }),
                   list[index].url == requested.url else { return nil }
             guard list[index].lastChecked == requested.lastChecked else {
