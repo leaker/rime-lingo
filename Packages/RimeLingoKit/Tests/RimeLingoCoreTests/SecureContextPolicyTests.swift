@@ -119,4 +119,13 @@ struct SecureContextPolicyTests {
         ]
         #expect(shown == [false, false, true])
     }
+
+    @Test func theInputMenuSaysWhyChineseIsPaused() {
+        typealias Policy = SecureContextPolicy
+        #expect(Policy.menuNotice(for: .eligible, frontWhenTurnedOn: "Example") == nil)
+        #expect(Policy.menuNotice(for: .secureClient, frontWhenTurnedOn: "Example") == nil)
+        #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: "Example") == "安全输入中：中文已暂停（开启时前台是 Example）")
+        #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: nil) == "安全输入中：中文已暂停")
+        #expect(Policy.menuNotice(for: .unknownClient, frontWhenTurnedOn: nil) == "无法识别当前应用，中文已暂停")
+    }
 }

@@ -19,6 +19,12 @@ enum SecureInput {
         applies(to: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     }
 
+    /// The name, as shown to the user, of the application the window server names for
+    /// Secure Event Input; see `ownerDescription` for what that naming means.
+    static var ownerName: String? {
+        ownerPID().flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }
+    }
+
     /// For the debug log: the bundle identifier the window server names for Secure Event
     /// Input, "pid <n>" for a process without one, "none" when it names none. It names the
     /// frontmost application, not necessarily the process that turned the flag on (a

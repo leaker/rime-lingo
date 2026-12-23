@@ -1098,6 +1098,13 @@ final class RimeLingoInputController: IMKInputController {
             item.target = self
             return item
         }
+        // Why there is no Chinese right now. Asked each time the menu is opened.
+        if let notice = SecureContextPolicy.menuNotice(for: secureContext(), frontWhenTurnedOn: SecureInput.ownerName) {
+            let line = NSMenuItem(title: notice, action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            menu.addItem(line)
+            menu.addItem(.separator())
+        }
         // No key equivalent: input menu shortcuts are live in every app, so ⌘, here would
         // shadow each app's own Settings shortcut (#6).
         menu.addItem(item(String(localized: "灵译输入法设置…"), #selector(openSettings(_:))))
