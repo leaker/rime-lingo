@@ -98,6 +98,7 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
     /// itself once it was asked, so a few seconds are enough.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         NotificationCenter.default.post(name: .finishEditing, object: nil)
+        model?.abandonValidation()
         guard let model, model.hasPendingChanges else { return .terminateNow }
         var answered = false
         let answer = {

@@ -498,14 +498,27 @@ final class SettingsModel {
     /// Coalesces bursts of edits (slider drags, several toggles) into one deploy.
     private var autoDeployPauses = 0
 
+    /// Takes back the change being validated.
+    @ObservationIgnored private var takeBack: (() -> Void)?
+
+    /// Quitting before the validation is over: the change must neither be applied nor stay in
+    /// the files. The editor keeps its text.
+    func abandonValidation() {
+        takeBack?()
+        takeBack = nil
+    }
+
     /// Holds automatic deploys while a change is still being validated (advanced YAML).
-    func pauseAutoDeploy() {
+    /// `takeBack` puts back what was there before.
+    func pauseAutoDeploy(takeBack: @escaping () -> Void) {
+        self.takeBack = takeBack
         autoDeployPauses += 1
         autoDeployTask?.cancel()
     }
 
     func resumeAutoDeploy() {
         autoDeployPauses = max(0, autoDeployPauses - 1)
+        takeBack = nil
         if autoDeployPauses == 0, hasPendingChanges { scheduleAutoDeploy() }
     }
 

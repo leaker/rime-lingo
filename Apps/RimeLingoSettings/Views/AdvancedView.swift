@@ -96,7 +96,15 @@ struct AdvancedView: View {
         }
         validating = true
         // Nothing reaches the input method until the dry run has passed.
-        model.pauseAutoDeploy()
+        let putBack = {
+            if existed {
+                try model.store.layers.writeImported(savedTarget, yaml: backup)
+            } else {
+                try FileManager.default.removeItem(at: importedURL)
+                try model.store.layers.installShim(savedTarget)
+            }
+        }
+        model.pauseAutoDeploy { try? putBack() }
         defer {
             validating = false
             model.resumeAutoDeploy()
@@ -114,14 +122,7 @@ struct AdvancedView: View {
         } else {
             // Roll back so a broken patch never reaches the input method. A layer that did
             // not exist before is removed rather than replaced by the editor placeholder.
-            model.perform {
-                if existed {
-                    try model.store.layers.writeImported(savedTarget, yaml: backup)
-                } else {
-                    try FileManager.default.removeItem(at: importedURL)
-                    try model.store.layers.installShim(savedTarget)
-                }
-            }
+            model.perform(putBack)
             if let error = model.lastError {
                 validation = "部署校验失败，回滚失败：\(error)"
                 return
