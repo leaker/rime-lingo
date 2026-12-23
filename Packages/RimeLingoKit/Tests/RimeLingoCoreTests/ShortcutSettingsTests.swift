@@ -681,6 +681,14 @@ struct ShortcutSettingsTests {
         #expect(customised.selectionFootnote(canReplace: false, canRetry: false) == "esc 关闭")
     }
 
+    @Test func theSelectionFootnotePointsToLanguagesWithoutAShortcut() {
+        let korean = bindings { $0.translationLanguages = [.init(code: "en", shortcut: "Control+Alt+Super+e"), .init(code: "ko", shortcut: "")] }
+        #expect(korean.selectionFootnote(canReplace: true, canRetry: false, target: .english)
+            == "⌥↩ 替换选区   ⌃⌥⌘A 换其他语言   esc 关闭")
+        // Every other language has its key.
+        #expect(bindings().selectionFootnote(canReplace: true, canRetry: false, target: .english) == "⌥↩ 替换选区   esc 关闭")
+    }
+
     // MARK: - Session keys
 
     @Test func sessionKeysFollowTheConfiguredSubmitShortcut() {

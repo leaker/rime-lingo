@@ -389,13 +389,18 @@ public struct ShortcutBindings: Sendable, Equatable {
         }
     }
 
-    /// The line of keys under a selection preview.
-    public func selectionFootnote(canReplace: Bool, canRetry: Bool) -> String {
+    /// The line of keys under a selection preview. A language without a shortcut cannot be
+    /// asked for by key: the line then names the way to the list of all of them, 「AI 处理」.
+    /// `target`: the language the preview shows.
+    public func selectionFootnote(canReplace: Bool, canRetry: Bool, target: TranslationTarget? = nil) -> String {
         var keys: [String] = []
         if canReplace {
             keys.append("\(submitKey) 替换选区")
         } else if canRetry {
             keys.append("\(submitKey) 重试")
+        }
+        if let target, languages.contains(where: { $0 != target && shownKeys(for: $0).isEmpty }) {
+            keys.append("\(HotkeyFormatter.display(self[.aiActions])) 换其他语言")
         }
         keys.append("esc 关闭")
         return keys.joined(separator: Self.hintSeparator)

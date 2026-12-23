@@ -137,6 +137,8 @@ extension RimeLingoInputController {
         }
 
         engine.cancelStatus()
+        // Another language for the same selection: these results replace its preview.
+        if translates { engine.closeSelectionPreview() }
         var request = PolishSession(target: target, title: action.title, usesTranslationModel: provider == nil)
         showPolishProgress(request, client: client, transition: .push)
         request.task = Task { @MainActor [weak self] in
