@@ -520,7 +520,9 @@ struct AIAssistantView: View {
                     })) {
                         HStack {
                             Text(term.text)
-                            Text(model.phraseCode(term.text) ?? term.code).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            if model.noPinyinCodeReason == nil {
+                                Text(model.phraseCode(term.text) ?? term.code).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
                             if !term.note.isEmpty { Text(term.note).font(.caption2).foregroundStyle(.tertiary) }
                         }
                     }
@@ -531,6 +533,11 @@ struct AIAssistantView: View {
                         Spacer()
                         Button("加入自定义短语（\(chosen.count)）") {
                             model.openPrimaryPhraseTable()
+                            if let reason = model.noPinyinCodeReason {
+                                message = "没有加入：\(reason)"
+                                messageFollowsApply = false
+                                return
+                            }
                             let added = terms.filter { chosen.contains($0.id) }
                                 .map { (text: $0.text, code: model.phraseCode($0.text) ?? $0.code) }
                             guard model.updatePhrases({ phrases in

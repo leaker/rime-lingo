@@ -1000,7 +1000,8 @@ extension PhrasesView {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.plainText, .tabSeparatedText]
         panel.prompt = "导入"
-        panel.message = "可以是搜狗导出的自定义短语、Rime 短语表，或一行一个词的文本。重复的会跳过，没有编码的词自动配上拼音。"
+        panel.message = "可以是搜狗导出的自定义短语、Rime 短语表，或一行一个词的文本。重复的会跳过，"
+            + (model.noPinyinCodeReason == nil ? "没有编码的词自动配上拼音。" : "当前方案不是拼音方案，请在文件里写上每个词的编码。")
         if panel.runModal() == .OK, let url = panel.url { model.importPhrases(from: url) }
     }
 }

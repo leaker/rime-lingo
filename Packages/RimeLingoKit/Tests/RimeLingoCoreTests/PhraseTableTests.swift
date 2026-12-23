@@ -183,4 +183,15 @@ struct PhraseTableTests {
     @Test func aMultiLineSogouPhraseIsCountedAsSuch() {
         #expect(PhraseFile(parsing: "dz,1=\nline one\nline two").multiline == 1)
     }
+
+    @Test func aSchemeThatIsNotPinyinGetsNoPinyinCode() {
+        let shape = PhraseTable(name: "custom_phrase", schemas: ["wubi86", "rime_ice"])
+        #expect(!shape.takesPinyinCodes)
+        #expect(shape.code(for: "测试") == nil)
+        let written = CustomPhrases.Phrase(text: "测试", code: "ceshi")
+        #expect(shape.adopting(written) == written)
+        for schema in ["rime_ice", "double_pinyin_flypy"] {
+            #expect(PhraseTable(name: "custom_phrase", schemas: [schema]).code(for: "测试") != nil)
+        }
+    }
 }

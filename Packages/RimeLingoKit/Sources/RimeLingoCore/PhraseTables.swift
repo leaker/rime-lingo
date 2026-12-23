@@ -16,13 +16,17 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
     /// The double pinyin layout of the first scheme reading the table; nil for full pinyin.
     public var layout: DoublePinyin? { schemas.first.flatMap(DoublePinyin.layout(forSchema:)) }
 
+    /// Whether a code can be worked out from the pinyin of a word: not for a table of a
+    /// shape-based or other scheme (五笔, 仓颉…), whose codes only the user knows.
+    public var takesPinyinCodes: Bool { schemas.first.map(SubscriptionManager.canMount) ?? true }
+
     /// The code a word gets here, as that scheme types it.
     public func code(for word: String) -> String? { codes(for: word).first }
 
     /// Every code that types the word here, the usual one first: a double pinyin scheme takes
     /// more than one spelling for some syllables ("ju" and "jv" in 小鹤).
     public func codes(for word: String) -> [String] {
-        guard let pinyin = VocabularyParser.pinyin(for: word) else { return [] }
+        guard takesPinyinCodes, let pinyin = VocabularyParser.pinyin(for: word) else { return [] }
         let codes = layout?.codes(forPinyin: pinyin) ?? []
         return codes.isEmpty ? [pinyin.replacingOccurrences(of: " ", with: "")] : codes
     }

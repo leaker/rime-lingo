@@ -680,7 +680,7 @@ final class SettingsModel {
             phraseNotice = if result.added > 0 {
                 PhraseNotice(text: "已导入 \(result.added) 条" + (result.skipped > 0 ? "，跳过 \(result.skipped) 条（\(skipped)）" : ""))
             } else if result.skipped > 0 {
-                PhraseNotice(text: "没有导入新词条：\(skipped)", isWarning: true)
+                PhraseNotice(text: "没有导入新词条：\(skipped)" + (noPinyinCodeReason == nil ? "" : "。这个方案要在文件里写上每个词的编码"), isWarning: true)
             } else {
                 PhraseNotice(text: "文件里没有词条", isWarning: true)
             }
@@ -1101,6 +1101,12 @@ final class SettingsModel {
     /// The code a word gets in the open phrase table: 双拼 tables use 双拼 codes.
     func phraseCode(_ word: String) -> String? { phraseTable.code(for: word) }
 
+    /// Why words are not given a code in the open table; nil for the pinyin schemes.
+    var noPinyinCodeReason: String? {
+        guard !phraseTable.takesPinyinCodes, let schema = phraseTable.schemas.first else { return nil }
+        return "「\(schemaName(schema))」不是拼音方案，拼音编码打不出词；请到「自定义短语」页按它的编码添加"
+    }
+
     /// Opens the table the main scheme reads: the phrases page starts there, and pinned and
     /// AI-found words go there.
     func openPrimaryPhraseTable() {
@@ -1110,6 +1116,10 @@ final class SettingsModel {
 
     func pinUsageWord(_ word: String) -> String? {
         openPrimaryPhraseTable()
+        if let noPinyinCodeReason {
+            lastError = "没有置顶：\(noPinyinCodeReason)"
+            return nil
+        }
         guard let code = phraseCode(word) else { return nil }
         guard updatePhrases({ _ = $0.add(.init(text: word, code: code)) }) else {
             if lastError == nil { lastError = "没有置顶：自定义短语表读不了，请到「自定义短语」页查看" }
