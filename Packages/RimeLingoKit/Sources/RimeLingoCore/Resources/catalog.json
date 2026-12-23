@@ -240,7 +240,7 @@
       "id": "grammar.language",
       "group": "general",
       "title": "整句语言模型",
-      "description": "在本机运行的模型，让长句选词更准，不发送输入内容。需要先把 .gram 模型文件放进配置文件夹，再在这里选用。",
+      "description": "在本机运行的模型，让长句选词更准，不发送输入内容。需要先自己找到 RIME 用的 .gram 模型文件，放进配置文件夹，再在这里选用。",
       "file": "schema",
       "keypath": "grammar/language",
       "type": "gramModel",
@@ -319,30 +319,30 @@
       "id": "ascii_composer.caps_lock",
       "group": "switching",
       "title": "按 Caps Lock",
-      "description": "正在打拼音时按下 Caps Lock，已经打的字母怎么处理。",
+      "description": "按下后切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Caps_Lock",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时输入英文，回车后回中文"
+          "title": "接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选上屏，切到英文"
+          "title": "候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "字母上屏，切到英文"
+          "title": "已打的字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空拼音，切到英文"
+          "title": "清空已打的字母"
         },
         {
           "value": "noop",
-          "title": "不处理（交还系统）"
+          "title": "不切换中英文"
         }
       ],
       "default": "clear",
@@ -352,30 +352,30 @@
       "id": "ascii_composer.shift_l",
       "group": "switching",
       "title": "单按左 Shift",
-      "description": "单独按一下左 Shift 时做什么；和其他键一起按时照常输入大写或符号。",
+      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_L",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时输入英文，回车后回中文"
+          "title": "接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选上屏，切到英文"
+          "title": "候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "字母上屏，切到英文"
+          "title": "已打的字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空拼音，切到英文"
+          "title": "清空已打的字母"
         },
         {
           "value": "noop",
-          "title": "不处理"
+          "title": "不切换中英文"
         }
       ],
       "default": "inline_ascii",
@@ -385,30 +385,30 @@
       "id": "ascii_composer.shift_r",
       "group": "switching",
       "title": "单按右 Shift",
-      "description": "单独按一下右 Shift 时做什么；和其他键一起按时照常输入大写或符号。",
+      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_R",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时输入英文，回车后回中文"
+          "title": "接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选上屏，切到英文"
+          "title": "候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "字母上屏，切到英文"
+          "title": "已打的字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空拼音，切到英文"
+          "title": "清空已打的字母"
         },
         {
           "value": "noop",
-          "title": "不处理"
+          "title": "不切换中英文"
         }
       ],
       "default": "commit_text",
@@ -418,30 +418,30 @@
       "id": "ascii_composer.control_l",
       "group": "switching",
       "title": "单按左 Control",
-      "description": "单按左 Control 时做什么。通常不处理，避免和其他快捷键冲突。",
+      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。通常不用，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_L",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时输入英文，回车后回中文"
+          "title": "接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选上屏，切到英文"
+          "title": "候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "字母上屏，切到英文"
+          "title": "已打的字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空拼音，切到英文"
+          "title": "清空已打的字母"
         },
         {
           "value": "noop",
-          "title": "不处理"
+          "title": "不切换中英文"
         }
       ],
       "default": "noop",
@@ -451,30 +451,30 @@
       "id": "ascii_composer.control_r",
       "group": "switching",
       "title": "单按右 Control",
-      "description": "单按右 Control 时做什么。通常不处理，避免和其他快捷键冲突。",
+      "description": "单独按一下就切换中英文。这里选正在打拼音时按它，已经打的字母怎么处理。通常不用，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_R",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时输入英文，回车后回中文"
+          "title": "接着打英文，上屏后回中文"
         },
         {
           "value": "commit_text",
-          "title": "候选上屏，切到英文"
+          "title": "候选词上屏"
         },
         {
           "value": "commit_code",
-          "title": "字母上屏，切到英文"
+          "title": "已打的字母上屏"
         },
         {
           "value": "clear",
-          "title": "清空拼音，切到英文"
+          "title": "清空已打的字母"
         },
         {
           "value": "noop",
-          "title": "不处理"
+          "title": "不切换中英文"
         }
       ],
       "default": "noop",

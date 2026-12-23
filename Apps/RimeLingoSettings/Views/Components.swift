@@ -68,9 +68,9 @@ struct CatalogPane: View {
                 OtherShortcutsSection()
             } else {
                 Section {
-                    ForEach(settings.filter { !CatalogPane.rarelyChanged.contains($0.id) }) { SettingRow(setting: $0) }
+                    ForEach(settings.filter { !isRarelyChanged($0) }) { SettingRow(setting: $0) }
                 }
-                let rare = settings.filter { CatalogPane.rarelyChanged.contains($0.id) }
+                let rare = settings.filter(isRarelyChanged)
                 if !rare.isEmpty {
                     Section {
                         DisclosureGroup("细调选项（一般用不到）") {
@@ -87,6 +87,11 @@ struct CatalogPane: View {
     private func schemaHas(_ setting: SettingCatalog.Setting) -> Bool {
         guard setting.group == "general", setting.id.hasPrefix("switches.") else { return true }
         return model.availableSwitches.contains { "switches.\($0.name)" == setting.id }
+    }
+
+    /// Without a model file there is nothing to choose.
+    private func isRarelyChanged(_ setting: SettingCatalog.Setting) -> Bool {
+        CatalogPane.rarelyChanged.contains(setting.id) || setting.type == .gramModel && model.gramModels.isEmpty
     }
 
     /// Fine tuning that is folded away.
@@ -162,6 +167,12 @@ private struct OtherShortcutsSection: View {
 private struct PunctuationSection: View {
     @Environment(SettingsModel.self) private var model
 
+    /// Whether 「重启后保持的开关」 lists the punctuation switch.
+    private var keepsPunctuation: Bool {
+        let kept = model.setting("switcher.save_options").flatMap(model.value)?.listValue ?? []
+        return kept.contains(.string("ascii_punct"))
+    }
+
     var body: some View {
         Section {
             LabeledContent {
@@ -176,7 +187,7 @@ private struct PunctuationSection: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("中文输入时的标点")
-                    Text("所有 App 共用：打字时按 ⌃⇧3 切换，其他 App 也跟着变。输入法启动时用这里的选择；「重启后保持的开关」里勾选了英文标点时，沿用上次的状态。")
+                    Text("所有 App 共用。打字时按 ⌃⇧3 也能切换，其他 App 跟着变；\(keepsPunctuation ? "切换后一直保持，重启也不变。" : "重启后回到这里的选择。")")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -211,7 +222,7 @@ private struct ScriptSection: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("默认输出")
-                    Text("打字时按 ⌃⇧4 临时切换。已经打出的文字：选中或刚打完后按 \(model.keys(.aiActions))，选「简繁转换」，在本机转换，不经过 AI。")
+                    Text("打字时按 ⌃⇧4 临时切换，换一个输入框就回到这里的选择。已经打出的文字：选中或刚打完后按 \(model.keys(.aiActions))，选「简繁转换」，在本机转换，不经过 AI。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -333,7 +344,8 @@ struct SettingRow: View {
         case .switchList:
             SwitchListControl(
                 selected: (current?.listValue ?? []).compactMap(\.stringValue),
-                available: model.availableSwitches
+                // 繁体 has its own default output above, which every session starts with.
+                available: model.availableSwitches.filter { $0.name != "traditionalization" }
             ) { model.set(.list($0.map(ConfigValue.string)), for: setting) }
         case .gramModel:
             let selected = current?.stringValue ?? ""
