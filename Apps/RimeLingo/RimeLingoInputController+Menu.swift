@@ -108,6 +108,7 @@ extension RimeLingoInputController {
         })
         if engine.features.liveTranslation, engine.liveTarget != nil || !content.languages.isEmpty {
             content.liveTranslationOn = engine.liveTarget != nil
+            content.activeLanguage = engine.liveTarget
         }
         quickMenu = QuickMenu(content: content)
         cancelPolish()

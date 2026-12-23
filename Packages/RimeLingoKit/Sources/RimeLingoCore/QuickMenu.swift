@@ -232,6 +232,8 @@ public struct QuickMenu: Sendable, Equatable {
         public var hasActionTarget = true
         /// Whether live translation is on; nil when it is switched off in Settings.
         public var liveTranslationOn: Bool?
+        /// The language being translated into while live translation is on.
+        public var activeLanguage: TranslationTarget?
         /// The languages the user translates into.
         public var languages: [TranslationTarget] = []
         /// The key of each language that has one, as shown, by language code.
@@ -279,9 +281,13 @@ public struct QuickMenu: Sendable, Equatable {
                 Item("表情", symbol: "face.smiling", action: .open(.emojis)),
                 Item("设置", symbol: "gearshape", selectionKey: 0, action: .openSettings(pane: nil))
             ]
-            // Off is one key. On asks for the language when the user has several.
+            // Off asks for the language when the user has several. On, turning off is one
+            // key and changing the language is the item after it.
             if content.liveTranslationOn == true {
                 items.insert(Item("关闭翻译", symbol: "character.bubble", action: .liveTranslation(nil)), at: 4)
+                if content.languages.contains(where: { $0 != content.activeLanguage }) {
+                    items.insert(Item("换语言", symbol: "arrow.left.arrow.right", action: .open(.live)), at: 5)
+                }
             } else if content.liveTranslationOn == false, let first = content.languages.first {
                 let action: Action = content.languages.count > 1 ? .open(.live) : .liveTranslation(first)
                 items.insert(Item("实时翻译", symbol: "character.bubble", action: action), at: 4)
@@ -316,9 +322,12 @@ public struct QuickMenu: Sendable, Equatable {
             items.append(Item("添加自定义动作…", symbol: "plus", action: .openSettings(pane: "ai")))
             return Page(id: id, title: "AI 处理   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
         case .live:
-            let items = content.languages.map {
-                Item("译成\($0.displayName)", detail: content.languageKeys[$0.code] ?? "", symbol: "character.bubble",
-                     action: .liveTranslation($0))
+            let items = content.languages.map { language in
+                let inUse = content.liveTranslationOn == true && language == content.activeLanguage
+                let detail = [inUse ? "正在使用" : "", content.languageKeys[language.code] ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: "  ")
+                return Item("译成\(language.displayName)", detail: detail, symbol: "character.bubble",
+                            action: .liveTranslation(language))
             }
             return Page(id: id, title: "实时翻译   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
         case .phrases:

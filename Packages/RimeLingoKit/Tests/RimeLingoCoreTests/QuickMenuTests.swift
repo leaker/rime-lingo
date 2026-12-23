@@ -150,8 +150,9 @@ struct QuickMenuTests {
         #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(.english)))
         #expect(menu.handle(.digit(0)) == .perform(.openSettings(pane: nil)))
         content.liveTranslationOn = true
+        content.activeLanguage = .english
         menu = QuickMenu(content: content)
-        #expect(menu.page.items[4].title == "关闭翻译")
+        #expect(menu.page.items.map(\.title) == ["常用语", "符号", "高频词", "表情", "关闭翻译", "设置"])
         #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(nil)))
     }
 
@@ -171,8 +172,17 @@ struct QuickMenuTests {
         #expect(menu.handle(.back) == .show)
         #expect(menu.page.id == .root)
         content.liveTranslationOn = true
+        content.activeLanguage = .japanese
         menu = QuickMenu(content: content)
+        #expect(menu.page.items.map(\.title) == ["常用语", "符号", "高频词", "表情", "关闭翻译", "换语言", "设置"])
+        #expect((0..<7).map { menu.page.selectionKey(visibleIndex: $0) } == [1, 2, 3, 4, 5, 6, 0])
         #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(nil)))
+        #expect(menu.handle(.digit(6)) == .show)
+        #expect(menu.page.id == .live)
+        #expect(menu.page.items.map(\.detail) == ["⌃⌥⌘E", "正在使用  ⌃⌥⌘J", ""])
+        #expect(menu.handle(.digit(3)) == .perform(.liveTranslation(korean)))
+        // The one in use stays on: the same language is asked for again, never off.
+        #expect(menu.handle(.digit(2)) == .perform(.liveTranslation(.japanese)))
     }
 
     @Test func aSentenceStaysLongerThanAWord() {
