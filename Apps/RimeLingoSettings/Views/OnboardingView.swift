@@ -493,6 +493,8 @@ private struct HabitsStep: View {
 private struct SmartStep: View {
     @Environment(SettingsModel.self) private var model
     @Binding var choices: OnboardingView.Choices
+    /// Why Apple's on-device model cannot run AI actions here; nil while it can.
+    @State private var builtInProblem: String?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -500,11 +502,19 @@ private struct SmartStep: View {
                 .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 润色与自定义动作",
                           detail: "打字时\(model.menuGesture) 或按 \(model.keys(.aiActions))，对选中或刚打的文字润色，或运行你自己写的动作。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。翻译是单独的功能，不受这个开关影响。")
+            if choices.aiActions, model.features.aiProvider != "openai", let builtInProblem {
+                Label("这台 Mac 上的 Apple 端侧模型现在用不了：\(builtInProblem)。引导结束后到「AI 助手」选「OpenAI 兼容接口」，填自己的接口就能用。",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
                           detail: "每天打了多少字、在哪些应用、2–8 字的高频词。不记句子，只存在本机，可随时清空。")
             FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "用示例短语练习",
                           detail: "下一步打 ly 出「灵译输入法」、wz 出网址、yx 出邮箱。引导结束后会自动删除，自己的短语在「自定义短语」里添加。")
         }
+        // Asked again when the user returns from System Settings.
+        .task(id: model.activationRevision) { builtInProblem = await FoundationModelsProvider().problem() }
     }
 }
 
