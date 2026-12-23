@@ -57,6 +57,10 @@ public struct SettingCatalog: Sendable, Decodable {
             return value.stringValue ?? "—"
         }
 
+        /// Saved in a scheme's own file: with several schemes enabled, a change reaches the
+        /// primary one only.
+        public var isPerScheme: Bool { file == "schema" }
+
         public func target(schemaID: String?) -> ConfigTarget? {
             ConfigTarget(file: file, schemaID: schemaID)
         }
@@ -122,5 +126,16 @@ extension ConfigValue: Encodable {
         case let .map(entries):
             try container.encode(Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last }))
         }
+    }
+}
+
+/// What a pane says, with several schemes enabled, about the settings it holds that are
+/// saved per scheme. Nil when there is nothing to say.
+public enum MainSchemeNote {
+    public static func text(for settings: [SettingCatalog.Setting], primary: String?, enabledCount: Int) -> String? {
+        guard let primary, enabledCount > 1, settings.contains(where: \.isPerScheme) else { return nil }
+        return settings.allSatisfy(\.isPerScheme)
+            ? "只对主方案「\(primary)」起作用。"
+            : "标着「主方案」的设置只对主方案「\(primary)」起作用，其他方案不变。"
     }
 }

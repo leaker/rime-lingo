@@ -91,3 +91,15 @@ extension CatalogTests {
         #expect(frontendKeys.allSatisfy { !unsupported.contains($0) })
     }
 }
+
+@Suite struct MainSchemeNoteTests {
+    @Test func namesThePrimarySchemeOnlyWhenAChangeCouldMissAnother() {
+        let catalog = SettingCatalog.bundled
+        let spelling = catalog.settings(in: "spelling"), general = catalog.settings(in: "general")
+        #expect(MainSchemeNote.text(for: spelling, primary: "雾凇拼音", enabledCount: 2) == "只对主方案「雾凇拼音」起作用。")
+        #expect(MainSchemeNote.text(for: general, primary: "雾凇拼音", enabledCount: 2)?.hasPrefix("标着「主方案」") == true)
+        #expect(MainSchemeNote.text(for: spelling, primary: "雾凇拼音", enabledCount: 1) == nil)
+        #expect(MainSchemeNote.text(for: catalog.settings(in: "switching"), primary: "雾凇拼音", enabledCount: 2) == nil)
+        #expect(MainSchemeNote.text(for: spelling, primary: nil, enabledCount: 0) == nil)
+    }
+}

@@ -48,9 +48,10 @@ struct CatalogPane: View {
         Form {
             Section { PaneHeader(title: pane.title, subtitle: subtitle, symbol: pane.symbol) }
 
-            if pane == .spelling, let schema = model.enabledSchemas.first {
+            if let note = MainSchemeNote.text(for: settings, primary: model.enabledSchemas.first.map { model.schemaName($0) },
+                                              enabledCount: model.enabledSchemas.count) {
                 Section {
-                    Label("只对主方案「\(model.schemaName(schema))」起作用。", systemImage: "info.circle").foregroundStyle(.secondary).font(.callout)
+                    Label(note, systemImage: "info.circle").foregroundStyle(.secondary).font(.callout)
                 }
             }
             if pane == .general {
@@ -269,6 +270,11 @@ struct SettingRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(setting.title)
+                    // The spelling page says it once for all of its rows.
+                    if setting.isPerScheme, setting.group == "general", model.enabledSchemas.count > 1 {
+                        Text("主方案").font(.caption2).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 1).overlay(Capsule().stroke(.quaternary))
+                    }
                     if customized {
                         Circle().fill(Theme.accent).frame(width: 6, height: 6).help("已自定义")
                     }
