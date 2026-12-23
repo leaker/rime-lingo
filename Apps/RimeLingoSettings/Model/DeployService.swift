@@ -132,7 +132,7 @@ final class DeployService {
     /// Runs the bundled `rimelingo` CLI off the main thread.
     func run(_ arguments: [String]) async -> CommandResult {
         guard let cli = Locations.cli else {
-            return CommandResult(ok: false, output: "未找到 RimeLingo 输入法（/Library/Input Methods/RimeLingo.app），请先安装。")
+            return CommandResult(ok: false, output: "没有找到灵译输入法，请到 rimelingo.top 下载安装包并安装。")
         }
         let userDir = paths.userDataDir.path
         return await Task.detached(priority: .userInitiated) {

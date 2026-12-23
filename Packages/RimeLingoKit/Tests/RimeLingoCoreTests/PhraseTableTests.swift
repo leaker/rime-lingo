@@ -52,6 +52,12 @@ struct PhraseTableTests {
         #expect(words.skipped == 1)
     }
 
+    @Test func aWordTooLongForACodeIsCountedApart() {
+        let file = PhraseFile(parsing: String(repeating: "长", count: 41) + "\n???\n", code: { _ in nil })
+        #expect(file.skipped == 2)
+        #expect(file.tooLong == 1)
+    }
+
     /// A phrase whose text starts on the next line takes nothing with it, and other kinds of
     /// line may follow Sogou's.
     @Test func aSogouPhraseOfSeveralLinesCostsOnlyItself() {

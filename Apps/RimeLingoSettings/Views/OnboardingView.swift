@@ -899,7 +899,7 @@ private struct DoneStep: View {
         } ?? [] : [])
         VStack(spacing: 10) {
             result
-            ForEach(tips + [("菜单栏", "打开设置", "用着灵译输入法时，点菜单栏里的输入法图标，选「设置…」")], id: \.0) { key, title, detail in
+            ForEach(tips + [("菜单栏", "打开设置", "用着灵译输入法时，点菜单栏里的输入法图标，选「灵译输入法设置…」")], id: \.0) { key, title, detail in
                 HStack(spacing: 14) {
                     Text(key).font(.system(.body, design: .rounded).weight(.semibold))
                         .frame(minWidth: 56)

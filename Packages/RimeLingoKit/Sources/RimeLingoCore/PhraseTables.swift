@@ -49,6 +49,14 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
 public struct PhraseMergeResult: Sendable, Equatable {
     public var added: Int
     public var skipped: Int
+    /// Those of the skipped that were words without a code, too long to be given one.
+    public var tooLong = 0
+
+    public init(added: Int, skipped: Int, tooLong: Int = 0) {
+        self.added = added
+        self.skipped = skipped
+        self.tooLong = tooLong
+    }
 }
 
 extension CustomPhrases {
@@ -146,6 +154,7 @@ extension SettingsStore {
         let file = PhraseFile(parsing: text, code: code)
         var result = current.merge(CustomPhrases(phrases: file.phrases))
         result.skipped += file.skipped
+        result.tooLong = file.tooLong
         guard result.added > 0 else { return result }
         if FileManager.default.fileExists(atPath: destination.path) {
             let backup = paths.rimelingoDir.appendingPathComponent("backup/phrases-\(Int(Date().timeIntervalSince1970))-\(table.fileName)")

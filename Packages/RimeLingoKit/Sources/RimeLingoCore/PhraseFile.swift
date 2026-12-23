@@ -8,6 +8,9 @@ public struct PhraseFile: Sendable, Equatable {
     public private(set) var phrases: [CustomPhrases.Phrase] = []
     /// Lines nothing could be made of, and phrases of several lines, which a table cannot hold.
     public private(set) var skipped = 0
+    /// Those of the skipped that were words without a code, over `maxWordLength` characters.
+    public private(set) var tooLong = 0
+    public static let maxWordLength = 40
 
     public init(parsing text: String, code: (String) -> String? = { _ in nil }) {
         // A line after a Sogou phrase that starts no new one belongs to it.
@@ -45,6 +48,7 @@ public struct PhraseFile: Sendable, Equatable {
                 phrases.append(phrase)
             } else {
                 skipped += 1
+                if !line.contains("\t"), trimmed.count > Self.maxWordLength { tooLong += 1 }
             }
         }
     }
@@ -68,7 +72,7 @@ public struct PhraseFile: Sendable, Equatable {
     }
 
     private static func word(_ line: String, code: (String) -> String?) -> CustomPhrases.Phrase? {
-        guard !line.contains("\t"), line.count <= 40, let code = code(line), !code.isEmpty else { return nil }
+        guard !line.contains("\t"), line.count <= maxWordLength, let code = code(line), !code.isEmpty else { return nil }
         return .init(text: line, code: code)
     }
 }
