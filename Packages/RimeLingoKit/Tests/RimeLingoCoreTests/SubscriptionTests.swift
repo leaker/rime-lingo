@@ -313,6 +313,24 @@ extension SubscriptionTests {
         #expect(await notDue.updateDue(now: due.addingTimeInterval(30 * 24 * 3600)) == false)
     }
 
+    /// A Mac that was offline when a feed was due must not wait another whole day.
+    @Test func aCheckWithoutANetworkStaysDue() async throws {
+        let manager = stubManager()
+        let added = try await manager.add(url: "https://example.invalid/feed.txt", name: nil)
+        let due = added.lastChecked!.addingTimeInterval(25 * 3600)
+        let checked = manager.subscriptions().first?.lastChecked
+        let offline = SubscriptionManager(paths: paths, fetch: { _, _ in throw URLError(.notConnectedToInternet) })
+        #expect(await offline.updateDue(now: due) == false)
+        #expect(manager.subscriptions().first?.lastChecked == checked)
+        #expect(manager.subscriptions().first?.lastError == nil)
+        // Asked for by hand, it is said.
+        #expect(await offline.refresh(mode: .manual, now: due).errors.count == 1)
+        // A server that answers with an error was reached: that counts as checked.
+        let broken = SubscriptionManager(paths: paths, fetch: { _, _ in throw SubscriptionError.http(500) })
+        #expect(await broken.updateDue(now: due.addingTimeInterval(25 * 3600)) == false)
+        #expect(manager.subscriptions().first?.lastError == "下载失败（HTTP 500）")
+    }
+
     @Test(arguments: ["新词\txin ci\t50\n", "原词\tyuan ci\t80\n", "原词\tyuan qi\t50\n"])
     func updateDueDetectsEqualCountContentChanges(content: String) async throws {
         let manager = stubManager()

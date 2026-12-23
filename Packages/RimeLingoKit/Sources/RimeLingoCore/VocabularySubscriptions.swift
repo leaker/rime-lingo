@@ -332,6 +332,11 @@ public struct SubscriptionManager: Sendable {
                 return UpdateResult(item: list[index], contentChanged: false)
             }
             var item = list[index]
+            // Nothing was asked of the feed while the network was away: it is still due, and
+            // the next pass tries again instead of a day or a week later.
+            if case let .failure(error) = fetched, !force, Self.isOffline(error) {
+                return UpdateResult(item: item, contentChanged: false)
+            }
             item.lastChecked = now
             var contentChanged = false
             do {
@@ -363,11 +368,18 @@ public struct SubscriptionManager: Sendable {
                 item.remoteUpdated = commitDate ?? response.lastModified ?? item.remoteUpdated
                 item.lastError = nil
             } catch {
-                item.lastError = String(describing: error)
+                item.lastError = userText(error)
             }
             list[index] = item
             try save(list)
             return UpdateResult(item: item, contentChanged: contentChanged)
+        }
+    }
+
+    private static func isOffline(_ error: any Error) -> Bool {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dnsLookupFailed, .cannotFindHost, .timedOut: true
+        default: false
         }
     }
 
@@ -396,7 +408,7 @@ public struct SubscriptionManager: Sendable {
                     result.errors[item.id] = error
                 }
             } catch {
-                result.errors[item.id] = String(describing: error)
+                result.errors[item.id] = userText(error)
             }
             result.checkedIDs.append(item.id)
             let after = try? PackageManager.sha256(of: cacheURL(item.id))
