@@ -107,4 +107,21 @@ struct PhraseTableTests {
     @Test func codesAreTypedCodes() {
         #expect(CustomPhrases.normalizedCode(" ＬＹ1 \n") == "ly1")
     }
+
+    @Test func aChangeGoesOntoWhatIsOnDiskNow() {
+        let shown = CustomPhrases(parsing: "甲\ta\n乙\tb\t3\n")
+        // Another program raised 乙 and added 丙.
+        var current = CustomPhrases(parsing: "丙\tc\n甲\ta\n乙\tb\t9\n").keepingIDs(of: shown)
+        #expect(current.phrases[1].id == shown.phrases[0].id && current.phrases[2].id == shown.phrases[1].id)
+        #expect(current.phrases[0].id != shown.phrases[0].id && current.phrases[0].id != shown.phrases[1].id)
+        let removed = current.remove(ids: [shown.phrases[0].id])
+        #expect(current.phrases.map(\.text) == ["丙", "乙"] && current.phrases[1].weight == 9)
+
+        // Undoing keeps what was added since, and adds nothing twice.
+        var later = CustomPhrases(parsing: "丙\tc\n乙\tb\t9\n丁\td\n")
+        later.restore(removed)
+        #expect(later.phrases.map(\.text) == ["丙", "甲", "乙", "丁"])
+        later.restore(removed)
+        #expect(later.phrases.count == 4)
+    }
 }

@@ -45,8 +45,8 @@ final class SettingsModel {
     private(set) var phrases = CustomPhrases()
     /// False while the table's file cannot be read: nothing is written over it then.
     private(set) var phrasesReadable = true
-    /// The phrases before the last deletion, until the next edit.
-    private(set) var phrasesBeforeDeletion: [CustomPhrases.Phrase]?
+    /// The phrases deleted last, until the next edit.
+    private(set) var deletedPhrases: [CustomPhrases.Removed]?
     /// Which phrase table the phrases page edits (全拼 custom_phrase / 双拼 custom_phrase_double…).
     private(set) var phraseTable = PhraseTable(name: "custom_phrase", schemas: [])
     private(set) var phraseNotice: PhraseNotice?
@@ -697,7 +697,7 @@ final class SettingsModel {
     // MARK: - Phrases
 
     private func loadPhrases() {
-        phrasesBeforeDeletion = nil
+        deletedPhrases = nil
         do {
             phrases = try CustomPhrases.read(from: store.phraseTableURL(phraseTable))
             phrasesReadable = true
@@ -707,14 +707,35 @@ final class SettingsModel {
         }
     }
 
+    /// The current table as it is on disk now; nil, and the table locked, when it cannot be read.
+    private func phrasesOnDisk() -> CustomPhrases? {
+        do {
+            return try CustomPhrases.read(from: store.phraseTableURL(phraseTable)).keepingIDs(of: phrases)
+        } catch {
+            phrases = CustomPhrases()
+            phrasesReadable = false
+            return nil
+        }
+    }
+
+    /// Shows what other programs changed in the table meanwhile.
+    private func refreshPhrases() {
+        guard phrasesReadable else { return loadPhrases() }
+        guard let current = phrasesOnDisk(), current != phrases else { return }
+        phrases = current
+    }
+
     /// Changes the current table and saves it. False when nothing could be written.
     @discardableResult
     func updatePhrases(_ body: (inout CustomPhrases) -> Void) -> Bool {
-        guard phrasesReadable else { return false }
-        var changed = phrases
+        guard phrasesReadable, let current = phrasesOnDisk() else { return false }
+        var changed = current
         body(&changed)
-        phrasesBeforeDeletion = nil
-        guard changed != phrases else { return true }
+        deletedPhrases = nil
+        guard changed != current else {
+            phrases = current
+            return true
+        }
         do {
             try changed.save(to: store.phraseTableURL(phraseTable))
         } catch {
@@ -737,15 +758,15 @@ final class SettingsModel {
     }
 
     func deletePhrases(_ ids: Set<CustomPhrases.Phrase.ID>) {
-        let before = phrases.phrases
-        guard updatePhrases({ $0.phrases.removeAll { ids.contains($0.id) } }), phrases.phrases.count < before.count else { return }
-        phrasesBeforeDeletion = before
-        phraseNotice = PhraseNotice(text: "已删除 \(before.count - phrases.phrases.count) 条")
+        var removed: [CustomPhrases.Removed] = []
+        guard updatePhrases({ removed = $0.remove(ids: ids) }), !removed.isEmpty else { return }
+        deletedPhrases = removed
+        phraseNotice = PhraseNotice(text: "已删除 \(removed.count) 条")
     }
 
     func undoPhraseDeletion() {
-        guard let before = phrasesBeforeDeletion else { return }
-        updatePhrases { $0.phrases = before }
+        guard let removed = deletedPhrases else { return }
+        updatePhrases { $0.restore(removed) }
         phraseNotice = nil
     }
 
@@ -1231,6 +1252,7 @@ final class SettingsModel {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.compareWithInstalledVersion()
+                self?.refreshPhrases()
                 self?.activationRevision += 1
             }
         }

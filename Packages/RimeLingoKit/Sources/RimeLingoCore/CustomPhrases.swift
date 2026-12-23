@@ -127,3 +127,53 @@ public struct CustomPhrases: Sendable, Equatable {
         return phrases.count != before
     }
 }
+
+/// Editing a table other programs write too: what is on disk now is read again, and only the
+/// user's change is applied to it.
+extension CustomPhrases {
+    /// A table just read, its phrases keeping the ids they had in `previous`, so that a change
+    /// aimed at a phrase on screen still finds it. One whose priority was changed meanwhile is
+    /// the same phrase.
+    public func keepingIDs(of previous: CustomPhrases) -> CustomPhrases {
+        var result = self
+        var matched = Set<Int>()
+        var taken = Set<Phrase.ID>()
+        func match(_ key: (Phrase) -> String) {
+            var ids: [String: [Phrase.ID]] = [:]
+            for phrase in previous.phrases where !taken.contains(phrase.id) { ids[key(phrase), default: []].append(phrase.id) }
+            for index in result.phrases.indices where !matched.contains(index) {
+                let name = key(result.phrases[index])
+                guard let id = ids[name]?.first else { continue }
+                ids[name]?.removeFirst()
+                result.phrases[index].id = id
+                matched.insert(index)
+                taken.insert(id)
+            }
+        }
+        match { "\($0.text)\t\($0.code)\t\($0.weight.map(String.init) ?? "")" }
+        match { "\($0.text)\t\($0.code)" }
+        return result
+    }
+
+    /// A phrase that was deleted, and where it stood.
+    public struct Removed: Sendable, Equatable {
+        public var index: Int
+        public var phrase: Phrase
+    }
+
+    /// Deletes the phrases with `ids` and returns them, for `restore`.
+    public mutating func remove(ids: Set<Phrase.ID>) -> [Removed] {
+        let removed = phrases.enumerated().filter { ids.contains($0.element.id) }
+            .map { Removed(index: $0.offset, phrase: $0.element) }
+        phrases.removeAll { ids.contains($0.id) }
+        return removed
+    }
+
+    /// Puts deleted phrases back where they stood; one that is there again is left as it is.
+    public mutating func restore(_ removed: [Removed]) {
+        let present = Set(phrases.map { "\($0.text)\t\($0.code)" })
+        for item in removed where !present.contains("\(item.phrase.text)\t\(item.phrase.code)") {
+            phrases.insert(item.phrase, at: min(item.index, phrases.count))
+        }
+    }
+}

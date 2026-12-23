@@ -826,7 +826,7 @@ struct PhrasesView: View {
                 HStack(spacing: 10) {
                     Label(notice.text, systemImage: notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
                         .foregroundStyle(notice.isWarning ? Theme.warning : Theme.success)
-                    if model.phrasesBeforeDeletion != nil {
+                    if model.deletedPhrases != nil {
                         Button("撤销") { model.undoPhraseDeletion() }.buttonStyle(.link)
                     }
                 }
@@ -942,9 +942,14 @@ extension PhrasesView {
             return
         }
         editProblem = nil
-        model.updatePhrases { phrases in
-            if let index = phrases.phrases.firstIndex(where: { $0.id == phrase.id }) { phrases.phrases[index] = changed }
+        var found = false
+        let saved = model.updatePhrases { phrases in
+            guard let index = phrases.phrases.firstIndex(where: { $0.id == phrase.id }) else { return }
+            // Onto the phrase as it is now: what was not edited here keeps its newest value.
+            body(&phrases.phrases[index])
+            found = true
         }
+        if saved, !found { editProblem = "没有保存这次修改：这一条刚被别的程序改过或删掉了，列表已经更新。" }
     }
 
     private func deleteSelection() {
