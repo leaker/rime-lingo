@@ -317,7 +317,7 @@ struct DictionariesView: View {
                         Text("雾凇拼音 · 基础词库").font(.body.weight(.medium))
                         Text("常用字词、全拼与双拼方案 · GPL-3.0").font(.caption).foregroundStyle(.secondary)
                         if let metadata = model.baseDictionaryMetadata {
-                            Text("\(metadata.rawRows.formatted()) 条原始记录（未去重）")
+                            Text("\(metadata.rawRows.formatted()) 条词")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
@@ -334,7 +334,8 @@ struct DictionariesView: View {
                     }
                 }
             } header: { Text("自动学词") }
-            LanguageModelsSection()
+            // Nothing to show until a model is offered or put there by hand.
+            if model.hasLanguageModels { LanguageModelsSection() }
             SubscriptionsSection()
             SchemeCatalogSection()
         }
@@ -375,12 +376,12 @@ private struct LanguageModelsSection: View {
             // No model is offered for download: say what is on disk and where a file goes.
             if packages.isEmpty {
                 LabeledContent {
-                    Button { NSWorkspace.shared.open(model.paths.userDataDir) } label: { Label("打开用户目录", systemImage: "folder") }
+                    Button { NSWorkspace.shared.open(model.paths.userDataDir) } label: { Label("打开配置文件夹", systemImage: "folder") }
                         .controlSize(.small)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(found.isEmpty ? "尚未放入语言模型" : "已找到 \(found.count) 个语言模型").font(.body.weight(.medium))
-                        Text(found.isEmpty ? "RimeLingo 不提供模型下载；可自行获取 RIME 的 .gram 语言模型文件。" : found.joined(separator: "、"))
+                        Text(found.isEmpty ? "灵译不提供下载；可以自己找 RIME 用的 .gram 语言模型文件。" : found.joined(separator: "、"))
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -389,7 +390,7 @@ private struct LanguageModelsSection: View {
             Text("整句语言模型 · 可选")
         } footer: {
             Text(packages.isEmpty
-                 ? "把 .gram 文件放进用户目录后，在「输入习惯 → 整句语言模型」中选用。整句选词在本机完成；默认关闭。"
+                 ? "把 .gram 文件放进配置文件夹后，在「输入习惯 → 整句语言模型」中选用。整句选词在本机完成；默认关闭。"
                  : "下载后在「输入习惯 → 整句语言模型」中选用。整句选词在本机完成；默认关闭。")
         }
     }
@@ -773,6 +774,8 @@ struct PhrasesView: View {
     @State private var search = ""
     @State private var newText = ""
     @State private var newCode = ""
+    /// Why the last change in the table was not taken.
+    @State private var editProblem: String?
     @State private var selection = Set<CustomPhrases.Phrase.ID>()
 
     var body: some View {
@@ -782,15 +785,17 @@ struct PhrasesView: View {
         VStack(alignment: .leading, spacing: 14) {
             PaneHeader(title: "自定义短语", subtitle: "打几个字母就出整段内容：打 yx 出邮箱、打 dz 出地址，编码随你定。多行的、想从菜单里挑的，放到「常用语」。", symbol: "text.quote")
             HStack(spacing: 10) {
-                Picker("短语表", selection: Binding(
-                    get: { model.phraseTable },
-                    set: { model.selectPhraseTable($0) }
-                )) {
-                    ForEach(model.phraseTables) { table in
-                        Text(tableTitle(table)).tag(table)
+                if model.phraseTables.count > 1 {
+                    Picker("短语表", selection: Binding(
+                        get: { model.phraseTable },
+                        set: { model.selectPhraseTable($0) }
+                    )) {
+                        ForEach(model.phraseTables) { table in
+                            Text(tableTitle(table)).tag(table)
+                        }
                     }
+                    .frame(maxWidth: 360)
                 }
-                .frame(maxWidth: 360)
                 Spacer()
                 Menu {
                     Button("从鼠须管导入（合并）") {
@@ -821,6 +826,9 @@ struct PhrasesView: View {
                 }
                 .font(.callout)
             }
+            if let editProblem {
+                Label(editProblem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Theme.warning)
+            }
             Group { editor(filtered) }.disabled(!model.phrasesReadable)
         }
         .paneColumn()
@@ -850,7 +858,7 @@ struct PhrasesView: View {
                 PhraseCell(value: phrase.code, monospaced: true) { code in edit(phrase) { $0.code = CustomPhrases.normalizedCode(code) } }
             }
             .width(140)
-            TableColumn("排序") { phrase in
+            TableColumn("优先级") { phrase in
                 PhraseCell(value: phrase.weight.map(String.init) ?? "", prompt: "—") { weight in
                     let digits = weight.trimmingCharacters(in: .whitespaces)
                     if digits.isEmpty || Int(digits) != nil { edit(phrase) { $0.weight = Int(digits) } }
@@ -863,7 +871,7 @@ struct PhrasesView: View {
         }
         .onDeleteCommand { deleteSelection() }
         HStack {
-            Text("\(model.phrases.phrases.count) 条 · 点词条、编码或排序可以直接修改，改动自动保存。编码相同时，排序数字大的在前。")
+            Text("\(model.phrases.phrases.count) 条 · 点词条、编码或优先级可以直接修改，改动自动保存。编码相同时，优先级数字大的在前。")
                 .font(.caption).foregroundStyle(.secondary)
                 .help(model.store.phraseTableURL(model.phraseTable).path)
             Spacer()
@@ -923,7 +931,11 @@ extension PhrasesView {
     private func edit(_ phrase: CustomPhrases.Phrase, _ body: (inout CustomPhrases.Phrase) -> Void) {
         var changed = phrase
         body(&changed)
-        guard changed.isValid else { return }
+        guard changed.isValid else {
+            editProblem = "没有保存这次修改：词条和编码都要填，词条只能是一行。要去掉这一条，请选中后点「删除所选」。"
+            return
+        }
+        editProblem = nil
         model.updatePhrases { phrases in
             if let index = phrases.phrases.firstIndex(where: { $0.id == phrase.id }) { phrases.phrases[index] = changed }
         }
@@ -943,8 +955,8 @@ extension PhrasesView {
 
     func tableTitle(_ table: PhraseTable) -> String {
         let kind = table.name.contains("double") ? "双拼" : table.name == "custom_phrase" ? "全拼" : table.name
-        let schemas = table.schemas.isEmpty ? "" : " · \(table.schemas.joined(separator: "、"))"
-        return "\(kind)（\(table.fileName)）\(schemas)"
+        let schemas = table.schemas.isEmpty ? "" : " · \(table.schemas.map(model.schemaName).joined(separator: "、"))"
+        return kind + schemas
     }
 
     func choosePhraseFile() {
@@ -987,7 +999,7 @@ struct SyncView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("立即同步").font(.body.weight(.medium))
-                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。").font(.caption).foregroundStyle(.secondary)
+                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。不会自动同步，每台 Mac 都要点一次；短语、常用语和设置用下面的备份带过去。").font(.caption).foregroundStyle(.secondary)
                         if let date = model.lastSync {
                             Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                         }

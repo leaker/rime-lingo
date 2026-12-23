@@ -291,6 +291,10 @@ final class SettingsModel {
         return Array(Set(names)).sorted()
     }
 
+    var hasLanguageModels: Bool {
+        !gramModels.isEmpty || !unlistedModelPackages.isEmpty || registry.packages.contains { $0.kind == .model }
+    }
+
     var appOptions: [SettingsStore.AppOption] { _ = revision; return store.appOptions() }
 
     func setAppOption(_ option: SettingsStore.AppOption) { perform { try store.setAppOption(option) } }

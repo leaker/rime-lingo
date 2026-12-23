@@ -73,9 +73,8 @@ struct TranslationView: View {
             } header: {
                 Text("目标语言")
             } footer: {
-                Text("快捷菜单里也能翻译成这里的每种语言，没有快捷键也行。输入法菜单里的「开启实时翻译」用排在第一的语言。设置快捷键时，请避开其他应用和系统正在用的。")
+                Text("快捷菜单里也能翻译成这里的每种语言，没有快捷键、关闭了实时翻译也行。输入法菜单里的「开启实时翻译」用排在第一的语言。设置快捷键时，请避开其他应用和系统正在用的。")
             }
-            .disabled(!features.liveTranslation)
 
             Section {
                 // Not clearable: it is the way to insert a translation.

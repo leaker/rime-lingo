@@ -65,8 +65,8 @@ enum Pane: String, CaseIterable, Identifiable, Hashable {
         ("智能", [.ai, .translation, .stats]),
         ("输入", [.schemas, .general, .switching, .spelling, .keys]),
         ("个性化", [.appearance, .apps]),
-        ("词库", [.dictionaries, .phrases, .snippets, .sync]),
-        ("系统", [.advanced, .about])
+        ("词库", [.dictionaries, .phrases, .snippets]),
+        ("系统", [.sync, .advanced, .about])
     ]
 }
 
