@@ -344,4 +344,37 @@ struct BackupTests {
         try BackupManager.ditto(["-c", "-k", "--keepParent", content.path, archive.path])
         return archive
     }
+
+    @Test func frequenciesComeFromAndGoBackToTheChosenSyncFolder() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let shared = root.appendingPathComponent("Cloud/sync")
+        let own = shared.appendingPathComponent("x/rime_ice.userdb.txt"), other = shared.appendingPathComponent("y/rime_ice.userdb.txt")
+        for file in [own, other] {
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "old".write(to: file, atomically: true, encoding: .utf8)
+        }
+        try SettingsStore(paths: paths).setSyncDir(shared.path)
+        try "installation_id: x\nsync_dir: \(shared.path)\n".write(
+            to: paths.userDataDir.appendingPathComponent("installation.yaml"), atomically: true, encoding: .utf8)
+        let included = manager.plan(includeStats: false).map(\.0).filter { $0.hasPrefix("rime/sync/") }
+        #expect(included.sorted() == ["rime/sync/x/rime_ice.userdb.txt", "rime/sync/y/rime_ice.userdb.txt"])
+        let archive = root.appendingPathComponent(BackupManager.suggestedName())
+        try manager.create(at: archive, includeStats: false)
+
+        // Both Macs have synced since.
+        for file in [own, other] {
+            try "new".write(to: file, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: file.path)
+        }
+        try manager.restore(manager.open(archive))
+        #expect(try String(contentsOf: own, encoding: .utf8) == "old")
+        #expect(try String(contentsOf: other, encoding: .utf8) == "new")
+
+        // On a Mac whose chosen folder is gone, they go to the default one.
+        try fm.removeItem(at: shared)
+        try manager.restore(manager.open(archive))
+        #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("sync/y/rime_ice.userdb.txt"), encoding: .utf8) == "old")
+        #expect(!fm.fileExists(atPath: shared.path))
+    }
 }

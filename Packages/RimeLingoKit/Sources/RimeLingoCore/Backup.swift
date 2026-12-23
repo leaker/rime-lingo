@@ -103,8 +103,9 @@ public struct BackupManager: Sendable {
             }
         }
 
-        // Learned frequencies: the RIME sync snapshots (`*.userdb.txt`) of every device.
-        let sync = paths.userDataDir.appendingPathComponent("sync")
+        // Learned frequencies: the RIME sync snapshots (`*.userdb.txt`) of every device, from
+        // the folder syncing writes to.
+        let sync = customSyncDirectory?.resolvingSymlinksInPath() ?? paths.userDataDir.appendingPathComponent("sync")
         let syncType = (try? fm.attributesOfItem(atPath: sync.path))?[.type] as? FileAttributeType
         for device in syncType == .typeDirectory ? ((try? fm.contentsOfDirectory(at: sync, includingPropertiesForKeys: nil)) ?? []) : [] {
             guard (try? fm.attributesOfItem(atPath: device.path))?[.type] as? FileAttributeType == .typeDirectory else { continue }
@@ -115,6 +116,42 @@ public struct BackupManager: Sendable {
         }
         if includeStats { addTree(statsDirectory, as: "stats") }
         return result.filter { Self.isAllowedFile($0.0) }
+    }
+
+    /// The sync folder the user chose (`installation.yaml` `sync_dir`); nil for the default one.
+    private var customSyncDirectory: URL? {
+        guard let path = SettingsStore(paths: paths).syncDir, !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    /// Where a restored snapshot goes: the folder syncing reads, so that it is merged. The
+    /// default one when the chosen folder is not there (e.g. a drive not plugged in).
+    private var restoreSyncDirectory: URL {
+        var isDirectory: ObjCBool = false // follows a link: the user may have chosen one
+        if let custom = customSyncDirectory, FileManager.default.fileExists(atPath: custom.path, isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            return custom
+        }
+        return paths.userDataDir.appendingPathComponent("sync")
+    }
+
+    /// The trusted folder a restored file belongs in.
+    private func restoreRoot(_ relative: String) -> URL {
+        if relative.hasPrefix("stats/") { return statsDirectory }
+        return relative.hasPrefix("rime/sync/") ? restoreSyncDirectory : paths.userDataDir
+    }
+
+    /// A chosen sync folder is shared with other Macs: a newer snapshot of one of them is not
+    /// put back to the backup's. This Mac's own is, and syncing writes it anew after the merge.
+    private func keepsNewerSnapshot(_ relative: String, at target: URL, than source: URL) -> Bool {
+        let parts = relative.split(separator: "/").map(String.init)
+        guard parts.count == 4, parts[1] == "sync", customSyncDirectory != nil,
+              parts[2] != SettingsStore(paths: paths).installationInfo()["installation_id"]?.stringValue else { return false }
+        func modified(_ url: URL) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        guard let kept = modified(target), let restored = modified(source) else { return false }
+        return kept > restored
     }
 
     // MARK: - Backup
@@ -266,15 +303,17 @@ public struct BackupManager: Sendable {
                 try fm.createDirectory(at: layer, withIntermediateDirectories: false)
             }
             for (relative, target) in removed where !directories.contains(where: { relative.hasPrefix($0 + "/") }) {
-                try preserve(target, inside: relative.hasPrefix("stats/") ? statsDirectory : paths.userDataDir)
+                try preserve(target, inside: restoreRoot(relative))
             }
             for (relative, target) in targets {
                 _ = try restoreTarget(relative)
+                let source = opened.content.appendingPathComponent(relative)
+                if keepsNewerSnapshot(relative, at: target, than: source) { continue }
                 if !directories.contains(where: { relative.hasPrefix($0 + "/") }) {
-                    try preserve(target, inside: relative.hasPrefix("stats/") ? statsDirectory : paths.userDataDir)
+                    try preserve(target, inside: restoreRoot(relative))
                 }
                 try createParents(of: target)
-                try fm.copyItem(at: opened.content.appendingPathComponent(relative), to: target)
+                try fm.copyItem(at: source, to: target)
             }
         } catch {
             for original in originals.reversed() {
@@ -358,9 +397,10 @@ public struct BackupManager: Sendable {
 
     func restoreTarget(_ relative: String) throws -> URL {
         guard Self.isAllowedFile(relative) else { throw BackupError.unsafePath(relative) }
-        let isStats = relative.hasPrefix("stats/")
-        let root = isStats ? statsDirectory : paths.userDataDir
-        let target = root.appendingPathComponent(String(relative.dropFirst(isStats ? 6 : 5)))
+        let root = restoreRoot(relative)
+        // The archive names them `stats/…`, `rime/sync/…` and `rime/…`; each root has its own.
+        let prefix = relative.hasPrefix("stats/") ? "stats/" : relative.hasPrefix("rime/sync/") ? "rime/sync/" : "rime/"
+        let target = root.appendingPathComponent(String(relative.dropFirst(prefix.count)))
         try validateTarget(target, inside: root)
         return target
     }
