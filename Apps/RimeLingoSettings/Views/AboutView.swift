@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AboutView: View {
     @Environment(SettingsModel.self) private var model
+    @State private var showsFeedback = false
 
     // The build phase stamps UTC into the signed bundle; opening this page never changes it.
     private let buildDate: Date? = {
@@ -18,6 +19,7 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: 28) {
                 brand
                 version
+                help
                 projectLinks
                 licenses
                 Text("RimeLingo 基于 AIME 开发，输入引擎为 RIME。AIME © 2026 ZOOL LLC（MIT）。感谢 AIME、RIME 与开源社区。")
@@ -110,6 +112,30 @@ struct AboutView: View {
         #else
         !model.isDistributionBuild
         #endif
+    }
+
+    private var help: some View {
+        Card {
+            projectLink("使用说明与常见问题", address: "rimelingo.top", destination: "https://rimelingo.top/#faq") {
+                Image(systemName: "questionmark.circle").font(.title2)
+            }
+            Rectangle().fill(Theme.divider).frame(height: 1).padding(.horizontal, 20)
+            HStack(spacing: 12) {
+                Image(systemName: "envelope").font(.title2)
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(Theme.text)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("反馈问题").font(.body.weight(.medium)).foregroundStyle(Theme.text)
+                    Text("写下遇到的情况，连同最近 7 天的诊断日志发给开发者。日志里没有你打的字。")
+                        .font(.callout).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button("反馈…") { showsFeedback = true }
+            }
+            .padding(20)
+        }
+        .sheet(isPresented: $showsFeedback) { SendDiagnosticsSheet() }
     }
 
     private var projectLinks: some View {

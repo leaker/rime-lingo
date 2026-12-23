@@ -42,7 +42,7 @@ struct SendDiagnosticsSheet: View {
                     if note.count > Diagnostics.maximumNoteLength { note = String(note.prefix(Diagnostics.maximumNoteLength)) }
                 }
         }
-        Text(Diagnostics.disclosure + "服务器保存 30 天后自动删除；上面写的问题描述会同时通过 Telegram 通知开发者。想先看看内容，可以用「导出诊断信息…」。")
+        Text(Diagnostics.disclosure + "服务器保存 30 天后自动删除；上面写的问题描述会同时通过 Telegram 通知开发者。想先看看内容，可以用「概览」页底部的「导出诊断信息…」。")
             .font(.callout).foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
         if let failure {
