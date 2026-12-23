@@ -1108,6 +1108,17 @@ final class RimeLingoInputController: IMKInputController {
             menu.addItem(update)
         }
         menu.addItem(.separator())
+        // Switching schemes without the selector's shortcut.
+        let current = ensureSession()?.currentSchema
+        let schemes = current == nil ? [] : SchemeMenuEntry.entries(
+            enabled: RimeEngine.shared.schemaList().map { ($0.id, $0.name) }, current: current)
+        for entry in schemes {
+            let line = item(entry.title, #selector(schemeFromMenu(_:)))
+            line.state = entry.checked ? .on : .off
+            line.representedObject = entry.id
+            menu.addItem(line)
+        }
+        if !schemes.isEmpty { menu.addItem(.separator()) }
         // The way to live translation without a shortcut: one line for each language, and
         // while it is on, off first and then the other languages.
         let live = engine.features.liveTranslation ? engine.shortcutBindings.liveMenuEntries(active: engine.liveTarget) : []
@@ -1147,13 +1158,27 @@ final class RimeLingoInputController: IMKInputController {
         }
     }
 
+    /// IMK hands over a dictionary with the chosen item in it.
+    private static func chosenValue(_ sender: Any?) -> String? {
+        ((sender as? [String: Any])?[kIMKCommandMenuItemName] as? NSMenuItem ?? sender as? NSMenuItem)?
+            .representedObject as? String
+    }
+
+    /// As choosing it in the scheme selector: what is being typed goes in first, and new
+    /// text fields start with this scheme too.
+    @objc func schemeFromMenu(_ sender: Any?) {
+        guard let id = Self.chosenValue(sender), !blockedBySecureContext(),
+              let session = ensureSession(), session.currentSchema != id else { return }
+        _ = commitForAction(client: nil)
+        guard session.selectSchema(id) else { return }
+        RimeEngine.shared.rememberSelectedSchema(id)
+    }
+
     /// What the line that turns live translation off carries in place of a language code.
     private static let liveOff = "off"
 
-    /// IMK hands over a dictionary with the chosen item in it; the item says which language.
     @objc func liveTranslationFromMenu(_ sender: Any?) {
-        let chosen = ((sender as? [String: Any])?[kIMKCommandMenuItemName] as? NSMenuItem ?? sender as? NSMenuItem)?
-            .representedObject as? String
+        let chosen = Self.chosenValue(sender)
         if chosen == Self.liveOff { return setLiveTranslation(nil, client: nil) }
         if let target = chosen.flatMap(TranslationTarget.init(code:)) { return setLiveTranslation(target, client: nil) }
         // Not told which line: what the single line of earlier versions did.
