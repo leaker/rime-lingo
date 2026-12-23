@@ -1071,6 +1071,7 @@ private struct BackupSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("备份到文件").font(.body.weight(.medium))
                     Text("设置与手写配置、常用语与短语、词库订阅、自己的方案与词典、学到的词频。").font(.caption).foregroundStyle(.secondary)
+                    Text("翻译模型和接口密钥不在里面，换电脑后要重新下载、重新填写。").font(.caption).foregroundStyle(.secondary)
                     Toggle("同时备份输入统计", isOn: $includeStats).toggleStyle(.checkbox).font(.caption).labeledContentStyle(.automatic)
                 }
                 Spacer()
@@ -1088,7 +1089,9 @@ private struct BackupSection: View {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(activity).font(.caption).foregroundStyle(.secondary) }
             } else if let notice = model.backupNotice {
                 HStack {
-                    Label(notice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)
+                    Label(notice, systemImage: model.backupNoticeIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(model.backupNoticeIsWarning ? Theme.warning : Theme.success)
+                        .fixedSize(horizontal: false, vertical: true)
                     if model.backupBeforeRestore != nil {
                         Spacer()
                         Button("退回恢复前") { Task { await model.undoRestore() } }.controlSize(.small)

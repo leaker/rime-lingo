@@ -519,3 +519,23 @@ public struct BackupManager: Sendable {
         }
     }
 }
+
+/// The line shown after a backup: what it holds, and whether the word frequencies are current.
+public struct BackupResultLine: Equatable, Sendable {
+    public let text: String
+    public let isWarning: Bool
+
+    /// - `refreshed`: the sync that writes the frequency snapshots succeeded just before.
+    /// - `lastSync`: when this Mac last wrote them, already formatted.
+    public init(fileName: String, manifest: BackupManager.Manifest, refreshed: Bool, lastSync: String?) {
+        let head = "已备份到「\(fileName)」（\(manifest.files.count) 个文件）"
+        let hasFrequencies = manifest.frequencyCount > 0
+        isWarning = !refreshed
+        text = switch (refreshed, hasFrequencies) {
+        case (true, true): head + "，含最新词频"
+        case (true, false): head + "。还没有学到词频"
+        case (false, true): head + "。词频是上次同步时的" + (lastSync.map { "（\($0)）" } ?? "") + "，这次没能更新"
+        case (false, false): head + "。里面没有词频：这次同步没有成功"
+        }
+    }
+}

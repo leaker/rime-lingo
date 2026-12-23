@@ -1145,6 +1145,8 @@ final class SettingsModel {
 
     private(set) var backupActivity: String?
     private(set) var backupNotice: String?
+    /// The notice says something is missing: shown in amber.
+    private(set) var backupNoticeIsWarning = false
     /// The copy saved before the last restore, for going back in one click.
     private(set) var backupBeforeRestore: URL?
     /// What that restore added, for the same.
@@ -1161,9 +1163,10 @@ final class SettingsModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         do {
             let manifest = try await Task.detached { try manager.create(at: url, includeStats: includeStats, appVersion: version) }.value
-            backupNotice = synced
-                ? "已备份 \(manifest.files.count) 个文件到 \(url.lastPathComponent)"
-                : "已备份 \(manifest.files.count) 个文件到 \(url.lastPathComponent)，但词频同步失败，备份未包含最新词频"
+            let line = BackupResultLine(fileName: url.lastPathComponent, manifest: manifest, refreshed: synced,
+                                        lastSync: lastSync?.formatted(date: .abbreviated, time: .shortened))
+            backupNotice = line.text
+            backupNoticeIsWarning = line.isWarning
         } catch {
             lastError = "备份失败：\(userText(error))"
         }
@@ -1187,6 +1190,7 @@ final class SettingsModel {
             let added = backupManager.additions(of: opened)
             let safety = try backupManager.restore(opened, removing: removing)
             addedByRestore = added
+            backupNoticeIsWarning = false
             backupNotice = "已恢复。恢复前的配置已自动备份为「\(safety.lastPathComponent)」"
             backupBeforeRestore = safety
             // Models are gigabytes and stay out of the backup.
