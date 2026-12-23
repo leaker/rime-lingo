@@ -7,6 +7,15 @@ public struct SchemaInfo: Sendable, Hashable, Identifiable {
     public let author: String
     public let summary: String
     public let fromUserDir: Bool
+
+    /// What a shipped scheme nobody types with by itself is for; nil for an ordinary one.
+    public var helperNote: String? { Self.helperNotes[id] }
+
+    private static let helperNotes = [
+        "melt_eng": "中英文混着打时出英文单词。主方案会自动调用，不启用也能用。",
+        "radical_pinyin": "输入 uU 加部件的拼音，打出不认识的字。主方案会自动调用，不启用也能用。",
+        "t9": "给手机九宫格键盘用的。用电脑键盘打字，不启用也一样。"
+    ]
 }
 
 public enum SchemaDiscovery {

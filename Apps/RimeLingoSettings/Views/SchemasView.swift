@@ -17,6 +17,8 @@ struct SchemasView: View {
         let available = model.availableSchemas
         let extras = model.typingExtras
         let byID = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+        let idle = available.filter { !enabled.contains($0.id) }
+        let helpers = idle.filter { $0.helperNote != nil }
         Form {
             Section { PaneHeader(title: "输入方案", subtitle: subtitle, symbol: "character.book.closed") }
 
@@ -61,7 +63,7 @@ struct SchemasView: View {
             }
 
             Section {
-                ForEach(available.filter { !enabled.contains($0.id) }) { info in
+                ForEach(idle.filter { $0.helperNote == nil }) { info in
                     SchemaRow(info: info, id: info.id, isDefault: false) {
                         Button("启用") { model.setEnabledSchemas(enabled + [info.id]) }
                     }
@@ -73,6 +75,16 @@ struct SchemasView: View {
                 Text("可用方案")
             } footer: {
                 Text("自带和可下载的都是全拼或双拼。五笔、仓颉等方案：把方案文件放进配置文件夹（在「高级」页打开），重新打开设置后就会出现在这里。")
+            }
+
+            if !helpers.isEmpty {
+                Section("辅助方案") {
+                    ForEach(helpers) { info in
+                        SchemaRow(info: info, id: info.id, isDefault: false) {
+                            Button("启用") { model.setEnabledSchemas(enabled + [info.id]) }
+                        }
+                    }
+                }
             }
         }
         .formStyle(.cards)
@@ -105,7 +117,9 @@ private struct SchemaRow<Trailing: View>: View {
                         Text("用户").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                if let author = info?.author, !author.isEmpty {
+                if let note = info?.helperNote {
+                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if let author = info?.author, !author.isEmpty {
                     Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
