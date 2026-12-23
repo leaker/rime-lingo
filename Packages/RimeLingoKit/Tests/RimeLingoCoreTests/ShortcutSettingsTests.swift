@@ -792,3 +792,13 @@ extension ShortcutAction {
     static var english: Self { .language(.english) }
     static var japanese: Self { .language(.japanese) }
 }
+
+struct DraftCaretShortcutTests {
+    @Test func theKeysThatMoveTheCaretInADraftCannotBeRecorded() {
+        let bindings = ShortcutBindings(features: RimeLingoFeatures())
+        for key in ["Control+a", "Control+e", "Command+Left", "Command+Right"] {
+            #expect(bindings.issue(recording: key, for: .quickMenu) == .editsDraft, "\(key)")
+        }
+        #expect(bindings.issue(recording: "Control+Shift+a", for: .quickMenu) == nil)
+    }
+}

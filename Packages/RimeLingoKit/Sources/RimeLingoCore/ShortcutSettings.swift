@@ -125,6 +125,8 @@ public enum ShortcutIssue: Sendable, Equatable {
     case producesCharacter
     /// A key typing needs, given to picking a character out of a word.
     case neededForTyping
+    /// A key that moves the caret in a draft.
+    case editsDraft
     case duplicate(ShortcutAction)
     /// Held by another hotkey setting of the input method, named by its title.
     case taken(by: String)
@@ -134,6 +136,7 @@ public enum ShortcutIssue: Sendable, Equatable {
         case .unsupported: "不支持这个按键组合"
         case .needsModifier: "需要包含 ⌃、⌥ 或 ⌘：单独的按键会影响正常打字"
         case .producesCharacter: "⌥ 加字母、数字或符号会直接打出字符，请再加上 ⌃ 或 ⌘"
+        case .editsDraft: "修改草稿时要用这个键移动光标，请换一个组合"
         case .neededForTyping: "打字时要用到这个键，请换一个符号键，或加上 ⌃ 或 ⌘"
         case let .duplicate(action): "与「\(action.title)」的快捷键重复"
         case let .taken(title): "与「\(title)」重复"
@@ -282,6 +285,7 @@ public struct ShortcutBindings: Sendable, Equatable {
     ) -> ShortcutIssue? {
         guard let parsed = Self.parse(candidate) else { return .unsupported }
         if let issue = Self.intrinsicIssue(parsed, for: action) { return issue }
+        if Self.movesDraftCaret(parsed) { return .editsDraft }
         for other in actions where other != action && self[other] == parsed.notation {
             return .duplicate(other)
         }
@@ -531,6 +535,14 @@ public struct ShortcutBindings: Sendable, Equatable {
             return nil
         }
         return Parsed(modifiers: modifiers, key: String(Character(scalars[0])))
+    }
+
+    /// The combinations `LiveDraftKey` takes: ⌃A, ⌃E, ⌘← and ⌘→. A shortcut is looked at
+    /// first, so one of these would take the key away from the draft. Only new recordings
+    /// are refused; a stored shortcut stays as it is.
+    private static func movesDraftCaret(_ parsed: Parsed) -> Bool {
+        (parsed.modifiers == [.control] && ["a", "e"].contains(parsed.key.lowercased()))
+            || (parsed.modifiers == [.command] && ["Left", "Right"].contains(parsed.key))
     }
 
     /// Problems of a combination on its own, whatever the other shortcuts are.
