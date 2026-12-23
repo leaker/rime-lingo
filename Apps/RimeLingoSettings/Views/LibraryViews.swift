@@ -972,24 +972,35 @@ extension PhrasesView {
 
 struct SyncView: View {
     @Environment(SettingsModel.self) private var model
+    @State private var noDrive = false
 
     var body: some View {
         Form {
-            Section { PaneHeader(title: "同步与备份", subtitle: "在多台 Mac 之间合并用户词频；或把全部配置备份成一个文件，换机、重装时一键恢复。", symbol: "arrow.triangle.2.circlepath") }
+            Section { PaneHeader(title: "同步与备份", subtitle: "换电脑或重装：把全部配置备份成一个文件，到新电脑上恢复。同时用几台 Mac：合并它们学到的词频。", symbol: "arrow.triangle.2.circlepath") }
 
-            Section("同步目录") {
+            BackupSection()
+
+            Section("合并词频：同步目录") {
                 LabeledContent("位置") {
                     Text(model.syncDir ?? "默认（配置文件夹里的 sync）").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 HStack {
                     Button("选择文件夹…") { choose() }
-                    Button("使用 iCloud Drive") {
-                        let iCloud = FileManager.default.homeDirectoryForCurrentUser
-                            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/RimeLingo/sync")
-                        try? FileManager.default.createDirectory(at: iCloud, withIntermediateDirectories: true)
-                        model.setSyncDir(iCloud.path)
+                    Button("使用 iCloud 云盘") {
+                        let drive = FileManager.default.homeDirectoryForCurrentUser
+                            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+                        // Making the folder here would look like syncing and stay on this Mac.
+                        noDrive = !FileManager.default.fileExists(atPath: drive.path)
+                        guard !noDrive else { return }
+                        let folder = drive.appendingPathComponent("RimeLingo/sync")
+                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        model.setSyncDir(folder.path)
                     }
                     Button("恢复默认") { model.setSyncDir(nil) }.disabled(model.syncDir == nil)
+                }
+                if noDrive {
+                    Label("这台 Mac 还没有打开 iCloud 云盘。先在系统设置点你的名字 › iCloud 里打开它，再回来选。", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                 }
                 if let id = model.installationID {
                     LabeledContent("本机标识") { Text(id).font(.caption.monospaced()).textSelection(.enabled) }
@@ -999,7 +1010,7 @@ struct SyncView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("立即同步").font(.body.weight(.medium))
-                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。不会自动同步：每台 Mac 都点一次，再回到第一台点一次，几台就都有了；短语、常用语和设置用下面的备份带过去。").font(.caption).foregroundStyle(.secondary)
+                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。不会自动同步：每台 Mac 都点一次，再回到第一台点一次，几台就都有了；短语、常用语和设置用上面的备份带过去。").font(.caption).foregroundStyle(.secondary)
                         if let date = model.lastSync {
                             Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                         }
@@ -1008,7 +1019,6 @@ struct SyncView: View {
                     Button("同步") { Task { await model.syncNow() } }.disabled(model.deployState == .deploying)
                 }
             }
-            BackupSection()
         }
         .formStyle(.cards)
     }
@@ -1044,7 +1054,7 @@ private struct BackupSection: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("从备份恢复").font(.body.weight(.medium))
-                    Text("恢复前会先把当前配置自动备份一份，随时可以退回。").font(.caption).foregroundStyle(.secondary)
+                    Text("恢复前会先把当前配置自动备份一份，随时可以退回；已经合并进来的词频会留下。").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("恢复…", action: chooseBackup).disabled(model.backupActivity != nil)
@@ -1102,13 +1112,20 @@ private struct BackupSection: View {
     }
 
     private func chooseBackup() {
+        guard let url = BackupPanel.choose() else { return }
+        pending = model.openBackup(url)
+    }
+}
+
+@MainActor
+enum BackupPanel {
+    static func choose(prompt: String = "检查备份") -> URL? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if let type = UTType(filenameExtension: BackupManager.fileExtension) { panel.allowedContentTypes = [type, .zip] }
-        panel.prompt = "检查备份"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        pending = model.openBackup(url)
+        panel.prompt = prompt
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 

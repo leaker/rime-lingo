@@ -174,13 +174,18 @@ struct OnboardingView: View {
         }
     }
 
-    /// Someone coming from another Mac brings everything in a backup file.
+    /// Someone coming from another Mac brings everything in a backup file. The guide goes on:
+    /// the input method still has to be added in System Settings.
     private func restore() {
-        end()
-        // The settings window is back once the guide has faded out.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            DistributedNotificationCenter.default().postNotificationName(
-                .init("com.leelib.rimelingo.settings.showPane"), object: nil, userInfo: ["pane": Pane.sync.rawValue], deliverImmediately: true)
+        guard !applying, let url = BackupPanel.choose(prompt: "恢复"), let backup = model.openBackup(url) else { return }
+        Task {
+            applying = true
+            defer { applying = false }
+            guard await model.restoreBackup(backup) else { return }
+            // The steps ahead show what came with the backup.
+            loaded = false
+            load()
+            go(1)
         }
     }
 
@@ -197,7 +202,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private func content(for step: Step) -> some View {
         switch step {
-        case .welcome: WelcomeStep(start: { go(1) }, restore: restore, skip: end)
+        case .welcome: WelcomeStep(start: { go(1) }, restore: restore, skip: end, activity: applying ? model.backupActivity ?? "正在恢复…" : nil)
         default:
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -273,6 +278,8 @@ private struct WelcomeStep: View {
     let start: () -> Void
     let restore: () -> Void
     let skip: () -> Void
+    /// Said while a backup is being restored.
+    var activity: String?
 
     var body: some View {
         VStack(spacing: 26) {
@@ -302,8 +309,12 @@ private struct WelcomeStep: View {
             .keyboardShortcut(.defaultAction)
             .opacity(shown ? 1 : 0)
             VStack(spacing: 10) {
-                Button("有备份文件？从备份恢复", action: restore)
-                    .help("打开「同步与备份」，选「恢复…」")
+                if let activity {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(activity) }
+                } else {
+                    Button("有备份文件？从备份恢复", action: restore)
+                        .help("选一个备份文件，恢复后接着设置")
+                }
                 Button("跳过引导，直接打开设置", action: skip)
                     .help("之后可以在「关于」里重新运行")
             }
@@ -311,6 +322,7 @@ private struct WelcomeStep: View {
                 .opacity(shown ? 1 : 0)
             Spacer()
         }
+        .disabled(activity != nil)
         .frame(maxWidth: .infinity)
         .onAppear {
             withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.9, bounce: 0.2).delay(0.1)) { shown = true }
@@ -479,6 +491,8 @@ private struct SmartStep: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            Label("边打边译不用在这里打开，下一步就能试。", systemImage: "character.bubble")
+                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 润色与自定义动作",
                           detail: "打字时\(model.menuGesture) 或按 \(model.keys(.aiActions))，对选中或刚打的文字润色，或运行你自己写的动作。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。翻译是单独的功能，不受这个开关影响。")
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
@@ -838,7 +852,7 @@ private struct DoneStep: View {
             [(HotkeyFormatter.display(bindings[.language($0)]), "边打字边翻译", "再按一次关闭；选中文字时按它，翻译选中的部分")]
         } ?? [] : [])
         VStack(spacing: 10) {
-            ForEach(tips, id: \.0) { key, title, detail in
+            ForEach(tips + [("菜单栏", "打开设置", "用着灵译输入法时，点菜单栏里的输入法图标，选「设置…」")], id: \.0) { key, title, detail in
                 HStack(spacing: 14) {
                     Text(key).font(.system(.body, design: .rounded).weight(.semibold))
                         .frame(minWidth: 56)
@@ -1060,8 +1074,7 @@ struct RerunOnboardingButton: View {
     @AppStorage("onboarding.completed") private var completed = false
 
     var body: some View {
-        Button { completed = false } label: { Label("新手引导", systemImage: "sparkles.rectangle.stack") }
-            .help("重新运行首次启动的引导")
+        Button("重新运行") { completed = false }
     }
 }
 

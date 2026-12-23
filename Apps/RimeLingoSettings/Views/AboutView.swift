@@ -121,6 +121,21 @@ struct AboutView: View {
             }
             Rectangle().fill(Theme.divider).frame(height: 1).padding(.horizontal, 20)
             HStack(spacing: 12) {
+                Image(systemName: "sparkles.rectangle.stack").font(.title2)
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(Theme.text)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("新手引导").font(.body.weight(.medium)).foregroundStyle(Theme.text)
+                    Text("再走一遍第一次打开时的设置和练习，已有的设置会保留。")
+                        .font(.callout).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                RerunOnboardingButton()
+            }
+            .padding(20)
+            Rectangle().fill(Theme.divider).frame(height: 1).padding(.horizontal, 20)
+            HStack(spacing: 12) {
                 Image(systemName: "envelope").font(.title2)
                     .frame(width: 24, height: 24)
                     .foregroundStyle(Theme.text)
@@ -131,7 +146,6 @@ struct AboutView: View {
                         .font(.callout).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                RerunOnboardingButton()
                 Button("反馈…") { showsFeedback = true }
             }
             .padding(20)

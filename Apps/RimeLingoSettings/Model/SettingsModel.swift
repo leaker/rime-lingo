@@ -1037,6 +1037,8 @@ final class SettingsModel {
     private(set) var backupNotice: String?
     /// The copy saved before the last restore, for going back in one click.
     private(set) var backupBeforeRestore: URL?
+    /// What that restore added, for the same.
+    @ObservationIgnored private var addedByRestore: [String] = []
     var backupManager: BackupManager { BackupManager(paths: paths, statsDirectory: statsStore.directory) }
 
     /// Exports fresh frequency snapshots (RIME sync), then writes the backup file.
@@ -1067,11 +1069,14 @@ final class SettingsModel {
 
     /// Restores, then rebuilds everything: features reload in the input method, layers
     /// and phrase tables deploy, frequency snapshots merge through RIME sync.
-    func restoreBackup(_ opened: BackupManager.Opened) async {
+    @discardableResult
+    func restoreBackup(_ opened: BackupManager.Opened, removing: [String] = []) async -> Bool {
         backupActivity = "正在恢复…"
         defer { backupActivity = nil }
         do {
-            let safety = try backupManager.restore(opened)
+            let added = backupManager.additions(of: opened)
+            let safety = try backupManager.restore(opened, removing: removing)
+            addedByRestore = added
             backupNotice = "已恢复。恢复前的配置已自动备份为「\(safety.lastPathComponent)」"
             backupBeforeRestore = safety
             // Models are gigabytes and stay out of the backup.
@@ -1083,7 +1088,7 @@ final class SettingsModel {
             }
         } catch {
             lastError = "恢复失败：\(userText(error))"
-            return
+            return false
         }
         DistributedNotificationCenter.default().postNotificationName(
             RimeLingoFeatures.changedNotification, object: nil, userInfo: nil, deliverImmediately: true)
@@ -1096,12 +1101,13 @@ final class SettingsModel {
         revision += 1
         await deploy()
         await syncNow()
+        return true
     }
 
     /// Puts back what was there before the last restore.
     func undoRestore() async {
         guard let url = backupBeforeRestore, let opened = openBackup(url) else { return }
-        await restoreBackup(opened)
+        await restoreBackup(opened, removing: addedByRestore)
     }
 
     func closeBackup(_ opened: BackupManager.Opened) { backupManager.close(opened) }

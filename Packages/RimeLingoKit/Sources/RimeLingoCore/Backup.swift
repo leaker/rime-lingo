@@ -189,15 +189,28 @@ public struct BackupManager: Sendable {
         }
     }
 
+    /// The files restoring `opened` would add rather than replace. Going back afterwards takes
+    /// them away again: the safety copy cannot name what was not there.
+    public func additions(of opened: Opened) -> [String] {
+        opened.manifest.files.keys.filter { relative in
+            guard let target = try? restoreTarget(relative) else { return false }
+            return !FileManager.default.fileExists(atPath: target.path)
+        }.sorted()
+    }
+
     /// Restores an opened backup. The current state is saved first to `safetyDirectory`
-    /// (returned), so a restore can itself be undone.
+    /// (returned), so a restore can itself be undone. `removing`: files to take away unless the
+    /// backup has them, see `additions`.
     @discardableResult
-    public func restore(_ opened: Opened, now: Date = Date()) throws -> URL {
+    public func restore(_ opened: Opened, removing: [String] = [], now: Date = Date()) throws -> URL {
         let fm = FileManager.default
         defer { try? fm.removeItem(at: opened.staging) }
         try Self.validateTree(opened.staging)
         // Check every destination before making even the safety copy or deleting a layer.
         let targets = try opened.manifest.files.keys.sorted().map { relative in
+            (relative, try restoreTarget(relative))
+        }
+        let removed = try removing.filter { opened.manifest.files[$0] == nil }.map { relative in
             (relative, try restoreTarget(relative))
         }
         let directories = Self.replacementDirectories.filter { directory in
@@ -251,6 +264,9 @@ public struct BackupManager: Sendable {
                 try preserve(layer, inside: paths.userDataDir)
                 try createParents(of: layer)
                 try fm.createDirectory(at: layer, withIntermediateDirectories: false)
+            }
+            for (relative, target) in removed where !directories.contains(where: { relative.hasPrefix($0 + "/") }) {
+                try preserve(target, inside: relative.hasPrefix("stats/") ? statsDirectory : paths.userDataDir)
             }
             for (relative, target) in targets {
                 _ = try restoreTarget(relative)

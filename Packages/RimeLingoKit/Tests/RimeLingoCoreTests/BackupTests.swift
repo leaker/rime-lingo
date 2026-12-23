@@ -85,6 +85,24 @@ struct BackupTests {
         manager.close(undo)
     }
 
+    /// Going back after a restore leaves nothing of the backup behind.
+    @Test func goingBackTakesAwayWhatTheRestoreAdded() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let archive = root.appendingPathComponent(BackupManager.suggestedName())
+        try manager.create(at: archive, includeStats: false)
+        let phrases = paths.userDataDir.appendingPathComponent("custom_phrase_double.txt")
+        try fm.removeItem(at: phrases)
+
+        let opened = try manager.open(archive)
+        let added = manager.additions(of: opened)
+        #expect(added.contains("rime/custom_phrase_double.txt"))
+        let safety = try manager.restore(opened)
+        #expect(fm.fileExists(atPath: phrases.path))
+        try manager.restore(manager.open(safety), removing: added)
+        #expect(!fm.fileExists(atPath: phrases.path))
+    }
+
     @Test func refusesDamagedOrForeignArchives() throws {
         let archive = root.appendingPathComponent("a.\(BackupManager.fileExtension)")
         try manager.create(at: archive, includeStats: false)
