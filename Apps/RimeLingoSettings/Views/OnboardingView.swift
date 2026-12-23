@@ -396,7 +396,7 @@ private struct EnableStep: View {
             EnableStatusCard(done: enabled,
                        title: enabled ? "已添加到输入法" : state == .needsRelogin ? "还差一步：注销或重启" : "还没有添加",
                        detail: enabled ? "可以用 ⌃空格 或菜单栏的输入法图标切换到「\(InputSourceName.shown())」。原来就开着的应用里如果打不出中文，从菜单栏再选一次，或重新打开那个应用。"
-                           : state == .needsRelogin ? "首次安装后，macOS 要在注销或重启一次后才会把「\(InputSourceName.shown())」放进输入法列表。可以先完成后面的设置，重新登录后再切换。"
+                           : state == .needsRelogin ? "这台 Mac 还没有把「\(InputSourceName.shown())」放进输入法列表，多数时候装完就有；这次注销或重启一次后就会出现。可以先完成后面的设置，重新登录后再切换。"
                            : "打开 系统设置 › 键盘 › 输入法 › 编辑…，点左下角 +，在「简体中文」里选「\(InputSourceName.shown())」。")
             if !enabled {
                 // Kept for the relogin state too: the heuristic behind it could be wrong, and
