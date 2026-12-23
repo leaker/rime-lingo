@@ -396,7 +396,7 @@ struct AIAssistantView: View {
                             Text(model.keys(.aiActions)).font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                         }
-                        Text("关闭时，翻译和简繁转换仍然可用。按 \(model.keys(.aiActions))，或打字时\(model.menuGesture) 打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色、3 简繁转换，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
+                        Text("关闭时，翻译和简繁转换仍然可用。按 \(model.keys(.aiActions))，或打字时\(model.menuGesture) 打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色、3 简繁转换，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：还没上屏的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -420,7 +420,7 @@ struct AIAssistantView: View {
                 let features = model.features
                 Toggle(isOn: Binding(get: { features.draftLayer }, set: { on in model.updateFeatures { $0.draftLayer = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("输入图层：先打草稿，再上屏")
+                        Text("先写草稿，确认后再上屏")
                         Text("打出的字先停在光标处（带下划线），不立刻进入应用：回车上屏，⌫ 修改，按 \(model.keys(.aiActions)) 选择翻译、润色等动作后再上屏。终端、代码编辑器、启动器和密码管理器中不启用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -442,7 +442,7 @@ struct AIAssistantView: View {
                     }
                 }
             } header: {
-                Text("输入图层")
+                Text("草稿")
             }
 
             Section("用一句话修改配置") {
@@ -512,8 +512,11 @@ struct AIAssistantView: View {
                     HStack {
                         Spacer()
                         Button("加入自定义短语（\(chosen.count)）") {
-                            model.updatePhrases { phrases in
+                            guard model.updatePhrases({ phrases in
                                 for term in terms where chosen.contains(term.id) { phrases.add(.init(text: term.text, code: model.phraseCode(term.text) ?? term.code)) }
+                            }) else {
+                                message = "没有加入：自定义短语表写不进去，请到「自定义短语」页查看"
+                                return
                             }
                             message = "已加入 \(chosen.count) 个词，正在自动应用"
                             terms = []

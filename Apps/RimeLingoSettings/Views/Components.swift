@@ -272,6 +272,14 @@ struct SettingRow: View {
                 if let description = setting.description, !description.isEmpty {
                     Text(description).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                // macOS spends the key on switching to ABC before anything set here can matter.
+                if setting.id == "ascii_composer.caps_lock", UserDefaults.standard.integer(forKey: "TISRomanSwitchState") == 1 {
+                    HStack(spacing: 6) {
+                        Text("macOS 现在用大写锁定键切换到 ABC，这里的选择不会起作用。先在键盘设置的「输入法」里关掉它。")
+                            .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                        Button("打开键盘设置", action: KeyboardSettings.open).buttonStyle(.link).font(.caption)
+                    }
+                }
                 if let refusal {
                     Text(refusal).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }

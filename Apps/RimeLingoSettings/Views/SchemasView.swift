@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SchemasView: View {
     @Environment(SettingsModel.self) private var model
+    @Binding var selection: Pane?
 
     /// Names the key that opens the scheme menu as it is set now.
     private var subtitle: LocalizedStringKey {
@@ -59,12 +60,19 @@ struct SchemasView: View {
                 }
             }
 
-            Section("可用方案") {
+            Section {
                 ForEach(available.filter { !enabled.contains($0.id) }) { info in
                     SchemaRow(info: info, id: info.id, isDefault: false) {
                         Button("启用") { model.setEnabledSchemas(enabled + [info.id]) }
                     }
                 }
+                LabeledContent("万象、白霜等更多方案") {
+                    Button("到「词库」下载…") { selection = .dictionaries }
+                }
+            } header: {
+                Text("可用方案")
+            } footer: {
+                Text("自带和可下载的都是全拼或双拼。五笔、仓颉等方案：把方案文件放进配置文件夹（在「高级」页打开），重新打开设置后就会出现在这里。")
             }
         }
         .formStyle(.cards)
@@ -97,9 +105,11 @@ private struct SchemaRow<Trailing: View>: View {
                         Text("用户").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Text([id, info?.author].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let author = info?.author, !author.isEmpty {
+                    Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
+            .help("方案标识：\(id)")
             Spacer()
             trailing()
         }

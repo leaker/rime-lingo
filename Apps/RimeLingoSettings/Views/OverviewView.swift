@@ -109,12 +109,8 @@ struct OverviewView: View {
                 Text("从其他输入法搬过来").font(.headline)
                 Text("鼠须管和其他 RIME 输入法：导入方案、词库、自定义短语和词频，原来的文件不会被改动。")
                     .font(.callout).foregroundStyle(Theme.secondaryText)
-                HStack(spacing: 4) {
-                    Text("搜狗：先在搜狗设置里导出自定义短语。微信、系统拼音等：把常用的词写进文本文件，一行一个。再到").foregroundStyle(Theme.secondaryText)
-                    Button("自定义短语") { selection = .phrases }.buttonStyle(.link)
-                    Text("页导入。").foregroundStyle(Theme.secondaryText)
-                }
-                .font(.callout)
+                Text("搜狗：先在搜狗设置里导出自定义短语。微信、系统拼音等：把常用的词写进文本文件，一行一个。")
+                    .font(.callout).foregroundStyle(Theme.secondaryText)
                 ForEach(model.importWarnings, id: \.self) { warning in
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(Theme.warning)
@@ -122,9 +118,15 @@ struct OverviewView: View {
                 }
             }
             Spacer()
-            Button(model.hasImported ? "重新导入 RIME 配置…" : "导入 RIME 配置…") { showingImport = true }
-                .buttonStyle(.borderedProminent)
+            VStack(spacing: 8) {
+                Button { showingImport = true } label: {
+                    Text(model.hasImported ? "再次导入鼠须管 / RIME…" : "导入鼠须管 / RIME…").frame(maxWidth: .infinity)
+                }
                 .disabled(model.deployState == .deploying)
+                Button { selection = .phrases } label: { Text("导入搜狗短语或词表…").frame(maxWidth: .infinity) }
+                    .help("在「自定义短语」页点「导入与导出」")
+            }
+            .fixedSize()
         }
         .padding(18)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

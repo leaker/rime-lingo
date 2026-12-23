@@ -53,7 +53,7 @@ struct AppearanceView: View {
             }
 
             Section("布局") {
-                rows(["appearance.candidate_list_layout", "appearance.inline_preedit", "appearance.inline_candidate",
+                rows(["appearance.candidate_list_layout", "menu.page_size", "appearance.inline_preedit", "appearance.inline_candidate",
                       "appearance.translucency", "appearance.alpha"])
             }
             Section("候选窗菜单按钮") {
@@ -82,7 +82,7 @@ struct AppearanceView: View {
                 Button("恢复默认外观…") { confirmsReset = true }.disabled(changed.isEmpty)
                     .confirmationDialog("把外观恢复为默认？", isPresented: $confirmsReset) {
                         Button("恢复默认", role: .destructive) { model.reset(changed) }
-                    } message: { Text("配色、字体、排列和尺寸都会改回默认。自己调的颜色会保留，可以再选用。") }
+                    } message: { Text("配色、字体、排列、尺寸和候选格式都会改回默认，候选词个数不变。自己调的颜色会保留，可以再选用。") }
             }
         }
         .formStyle(.cards)

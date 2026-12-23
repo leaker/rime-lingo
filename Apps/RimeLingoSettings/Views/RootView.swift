@@ -134,6 +134,8 @@ struct RootView: View {
         // The input method's quick menu opens a specific pane in a running Settings app.
         .onReceive(DistributedNotificationCenter.default().publisher(for: .init("com.leelib.rimelingo.settings.showPane"))) { note in
             if let raw = note.userInfo?["pane"] as? String, let pane = Pane(rawValue: raw) {
+                // What is being typed on the page it replaces is saved first.
+                NotificationCenter.default.post(name: .finishEditing, object: nil)
                 selection = pane
                 NSApp.activate()
             }
@@ -144,7 +146,7 @@ struct RootView: View {
     private func detail(for pane: Pane) -> some View {
         switch pane {
         case .overview: OverviewView(selection: $selection)
-        case .schemas: SchemasView()
+        case .schemas: SchemasView(selection: $selection)
         case .appearance: AppearanceView()
         case .apps: AppOptionsView()
         case .dictionaries: DictionariesView()
