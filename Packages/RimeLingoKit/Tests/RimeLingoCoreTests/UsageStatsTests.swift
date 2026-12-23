@@ -43,6 +43,23 @@ struct UsageStatsTests {
         #expect(try decoder.decode(RimeLingoFeatures.self, from: JSONEncoder().encode(features)).liveTranslation == false)
     }
 
+    @Test func changingTheAIModelLeavesTranslationAsItWas() {
+        var features = RimeLingoFeatures()
+        features.chooseAIProvider(features.aiProvider)
+        #expect(features.translationModel.isEmpty)
+        features.chooseAIProvider("openai")
+        #expect(features.translationSource == .builtIn)
+
+        features = RimeLingoFeatures()
+        features.aiProvider = "openai"
+        features.chooseAIProvider("apple")
+        #expect(features.translationSource == .endpoint)
+
+        features.translationModel = "example-model"
+        features.chooseAIProvider("openai")
+        #expect(features.translationSource == .model("example-model"))
+    }
+
     @Test func countsOnlyShortChineseWords() {
         #expect(UsageStatsStore.isCountable("智能体"))
         #expect(!UsageStatsStore.isCountable("我"))

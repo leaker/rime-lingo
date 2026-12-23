@@ -284,7 +284,7 @@ struct AIAssistantView: View {
 
             Section("模型") {
                 Picker("提供方", selection: Binding(
-                    get: { usesEndpoint ? "openai" : "apple" }, set: { value in model.updateFeatures { $0.aiProvider = value } })) {
+                    get: { usesEndpoint ? "openai" : "apple" }, set: { value in model.updateFeatures { $0.chooseAIProvider(value) } })) {
                     Text(onDeviceModelSupported ? "Apple 端侧模型（本机，推荐）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
                     Text("OpenAI 兼容接口（自备 Key）").tag("openai")
                 }

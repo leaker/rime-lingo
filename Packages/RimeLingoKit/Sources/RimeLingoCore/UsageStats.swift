@@ -88,6 +88,16 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
         }
     }
 
+    /// Chooses the model of the AI assistant. Translation that had no choice of its own yet
+    /// keeps what it was using: changing one must not change the other unnoticed.
+    public mutating func chooseAIProvider(_ provider: String) {
+        guard provider != aiProvider else { return }
+        if translationModel.isEmpty {
+            translationModel = translationSource == .endpoint ? Self.endpointTranslation : Self.builtInTranslation
+        }
+        aiProvider = provider
+    }
+
     /// One enabled target language and its shortcut.
     public struct TranslationLanguage: Sendable, Codable, Equatable, Identifiable {
         /// A code of the `TranslationTarget` catalog.
