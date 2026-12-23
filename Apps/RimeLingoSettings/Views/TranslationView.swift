@@ -131,6 +131,14 @@ struct TranslationView: View {
                         .help("在「AI 助手」里填写接口地址、模型和 Key")
                 }
                 if source == .endpoint {
+                    if let missing = TranslationSetup.endpointMissing(features) {
+                        HStack(spacing: 8) {
+                            Label("现在无法用自备接口翻译：\(missing)。", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                            Button("去填写") { selection = .ai }.controlSize(.small).fixedSize()
+                        }
+                        .padding(.leading, 26)
+                    }
                     Toggle(isOn: Binding(
                         get: { features.aiRemoteAllowed }, set: { on in model.updateFeatures { $0.aiRemoteAllowed = on } })) {
                         VStack(alignment: .leading, spacing: 2) {
