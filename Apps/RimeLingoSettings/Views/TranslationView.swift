@@ -363,12 +363,12 @@ struct LocalModelRow: View {
     @Environment(SettingsModel.self) private var model
     let translationModel: LocalTranslationModel
     @State private var confirmsDeletion = false
+    /// What the confirmation says will translate afterwards, worked out when it is asked for.
+    @State private var afterDeletion = ""
 
     private var library: TranslationModelLibrary { .shared }
     private var isSelected: Bool { model.features.translationModel == translationModel.id }
     private var isRecommended: Bool { translationModel == .recommended() }
-    /// What translates when no choice is stored.
-    private var withoutModel: String { model.features.aiProvider == RimeLingoFeatures.endpointTranslation ? "自备接口" : " macOS 内置翻译" }
 
     var body: some View {
         let state = library.state(of: translationModel)
@@ -396,7 +396,7 @@ struct LocalModelRow: View {
         .confirmationDialog("删除 \(translationModel.name)？", isPresented: $confirmsDeletion) {
             Button("删除", role: .destructive, action: delete)
         } message: {
-            Text("会腾出 \(size(translationModel.byteCount))，" + (isSelected ? "翻译改用\(withoutModel)。" : "需要时可以重新下载。"))
+            Text("会腾出 \(size(translationModel.byteCount))，" + (isSelected ? afterDeletion : "需要时可以重新下载。"))
         }
     }
 
@@ -414,7 +414,7 @@ struct LocalModelRow: View {
             } else {
                 switch state {
                 case .ready:
-                    Button("删除…") { confirmsDeletion = true }
+                    Button("删除…", action: askToDelete)
                 case let .partial(bytes):
                     HStack(spacing: 8) {
                         Button("继续下载", action: download).help("已下载 \(size(bytes))")
@@ -456,6 +456,17 @@ struct LocalModelRow: View {
     private func download() {
         library.download(translationModel) {
             if !isSelected { select() } else if model.features.liveTranslation, !model.features.startsTranslationModelOnDemand { library.loadService() }
+        }
+    }
+
+    private func askToDelete() {
+        guard isSelected else { return confirmsDeletion = true }
+        var without = model.features
+        without.translationModel = ""
+        Task {
+            afterDeletion = await TranslationSetup.afterDeletingModelInUse(
+                source: without.translationSource, problem: TranslationSetup.problem(of: without))
+            confirmsDeletion = true
         }
     }
 
