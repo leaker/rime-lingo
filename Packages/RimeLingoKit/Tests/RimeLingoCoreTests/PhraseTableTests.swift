@@ -69,6 +69,11 @@ struct PhraseTableTests {
             .write(to: paths.userDataDir.appendingPathComponent("double_pinyin_flypy.schema.yaml"), atomically: true, encoding: .utf8)
         try store.setEnabledSchemas(["double_pinyin_flypy", "rime_ice"])
         #expect(store.primaryPhraseTable().name == "custom_phrase_double")
+        // The quick menu shows the phrases of the scheme the field is typing with.
+        #expect(store.phraseTable(forSchema: "rime_ice").name == "custom_phrase")
+        #expect(store.phraseTable(forSchema: "double_pinyin_flypy").name == "custom_phrase_double")
+        #expect(store.phraseTable(forSchema: "not_enabled").name == "custom_phrase_double")
+        #expect(store.phraseTable(forSchema: nil).name == "custom_phrase_double")
     }
 
     @Test func aFileThatCannotBeReadIsToldFromATableThatCannot() throws {

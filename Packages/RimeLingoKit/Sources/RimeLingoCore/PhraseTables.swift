@@ -73,6 +73,11 @@ extension SettingsStore {
             ?? tables.first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
     }
 
+    /// The table `schema` reads; the primary scheme's when it is not an enabled one.
+    public func phraseTable(forSchema schema: String?) -> PhraseTable {
+        phraseTables().first { table in schema.map(table.schemas.contains) ?? false } ?? primaryPhraseTable()
+    }
+
     /// A scheme just enabled is not built yet: its own file says which table it reads.
     private func phraseTableName(_ schema: String) -> String {
         let source = [paths.userDataDir, paths.sharedDataDir].compactMap { $0?.appendingPathComponent("\(schema).schema.yaml") }

@@ -90,7 +90,8 @@ extension RimeLingoInputController {
         let engine = InputEngine.shared
         let paths = engine.paths
         let store = SettingsStore(paths: paths)
-        let table = store.phraseTables().first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
+        // The phrases of the scheme being typed with: a double-pinyin scheme has its own table.
+        let table = store.phraseTable(forSchema: session?.currentSchema)
         let phrases = CustomPhrases.load(from: store.phraseTableURL(table)).phrases.map { (text: $0.text, code: $0.code) }
         let words = engine.features.usageStats
             ? UsageStatsStore().summary(days: 30).words.prefix(27).map { (text: $0.text, count: $0.count) } : []
