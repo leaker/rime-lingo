@@ -10,6 +10,8 @@ struct AdvancedView: View {
     @State private var loadedText = ""
     @State private var validation: String?
     @State private var validating = false
+    /// Text not saved yet, by layer: kept when another layer or page is opened and after quitting.
+    @AppStorage("advanced.drafts") private var draftData = Data()
 
     private var targets: [(id: String, title: String)] {
         [("default", "default · 全局")] + model.enabledSchemas.map { ($0, "\($0) · 方案") } + [("rimelingo", "rimelingo · 外观与应用")]
@@ -22,7 +24,7 @@ struct AdvancedView: View {
             PaneHeader(title: "高级", subtitle: "直接编辑手写补丁层（rimelingo/imported/*.custom.yaml），语法与 RIME 的 custom.yaml 相同。", symbol: "wrench.and.screwdriver")
             HStack {
                 Picker("配置", selection: $target) {
-                    ForEach(targets, id: \.id) { Text($0.title).tag($0.id) }
+                    ForEach(targets, id: \.id) { Text(drafts[$0.id] == nil ? $0.title : "\($0.title)（未保存）").tag($0.id) }
                 }
                 .frame(width: 280)
                 .disabled(validating)
@@ -42,6 +44,9 @@ struct AdvancedView: View {
                     Text(validation).font(.caption.monospaced()).foregroundStyle(validation.hasPrefix("✓") ? .green : .orange)
                         .textSelection(.enabled).lineLimit(4)
                 }
+                if validation == nil, text != loadedText {
+                    Text("还没有保存。切换页面或退出后，这些修改会留在这里。").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("还原") { text = loadedText }.disabled(text == loadedText)
                 Button {
@@ -56,12 +61,18 @@ struct AdvancedView: View {
         .paneColumn()
         .onAppear(perform: load)
         .onChange(of: target) { load() }
+        .onChange(of: text) { drafts[target] = text == loadedText ? nil : text }
+    }
+
+    private var drafts: [String: String] {
+        get { (try? JSONDecoder().decode([String: String].self, from: draftData)) ?? [:] }
+        nonmutating set { draftData = newValue.isEmpty ? Data() : (try? JSONEncoder().encode(newValue)) ?? draftData }
     }
 
     private func load() {
         let url = model.store.layers.importedURL(configTarget)
         loadedText = (try? String(contentsOf: url, encoding: .utf8)) ?? "# \(target).custom.yaml\npatch:\n"
-        text = loadedText
+        text = drafts[target] ?? loadedText
         validation = nil
     }
 
@@ -99,6 +110,7 @@ struct AdvancedView: View {
         let result = await model.deployer.dryRun()
         if result.ok {
             loadedText = submittedText
+            drafts[savedTarget.customName] = text == submittedText ? nil : text
             validation = "✓ 校验通过，正在自动应用"
         } else {
             // Roll back so a broken patch never reaches the input method. A layer that did
