@@ -106,6 +106,12 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     case remoteNotAuthorised
     /// The network, the server or the model failed while handling the request.
     case requestFailed
+    /// The server cannot be reached.
+    case unreachable
+    /// The server does not accept the key.
+    case keyRefused
+    /// The server wants to be paid or to be asked less often.
+    case overQuota
     /// The reply was empty, or nothing was left after cleaning it.
     case invalidResponse
     /// The source is longer than the translator accepts.
@@ -118,8 +124,11 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
         case .providerUnavailable: "现在无法翻译，请看设置 › 翻译"
         case .modelNotDownloaded: "请在设置 › 翻译下载模型"
         case .remoteNotAuthorised: "请在设置 › 翻译允许使用接口"
-        case .requestFailed: "请求失败"
-        case .invalidResponse: "译文无效"
+        case .requestFailed: "翻译没有成功"
+        case .unreachable: "连不上翻译接口，请检查网络"
+        case .keyRefused: "Key 无效，见设置 › AI 助手"
+        case .overQuota: "接口额度用完或请求太多"
+        case .invalidResponse: "没有得到译文"
         case .sourceTooLong: "原文过长"
         case .cancelled: "已取消"
         }

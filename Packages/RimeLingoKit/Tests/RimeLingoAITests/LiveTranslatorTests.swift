@@ -253,10 +253,12 @@ struct LiveTranslatorTests {
         let cases: [(any Error, TranslationFailure)] = [
             (AIError.missingAPIKey, .providerUnavailable),
             (AIError.badResponse("not chat/completions"), .invalidResponse),
-            (AIError.unavailable("offline"), .requestFailed),
+            (AIError.unavailable("Apple Intelligence"), .requestFailed),
             (AIError.http(500, "server"), .requestFailed),
-            (AIError.http(401, "key"), .requestFailed),
-            (URLError(.timedOut), .requestFailed),
+            (AIError.http(401, "key"), .keyRefused),
+            (AIError.http(429, "slow down"), .overQuota),
+            (AIError.unreachable("offline"), .unreachable),
+            (URLError(.timedOut), .unreachable),
             (UnknownError(), .requestFailed),
             (CancellationError(), .cancelled),
             (URLError(.cancelled), .cancelled)

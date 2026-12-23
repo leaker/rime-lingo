@@ -282,7 +282,7 @@ struct SelectionTranslationSessionTests {
         var (session, request) = started()
         _ = session.handle(.replaceRefused(.contextChanged))
         _ = session.handle(.completed(request.tag, .failure(.requestFailed)))
-        #expect(session.snapshot.message == "请求失败" && session.snapshot.canRetry)
+        #expect(session.snapshot.message == TranslationFailure.requestFailed.message && session.snapshot.canRetry)
     }
 
     // MARK: - Selection presence

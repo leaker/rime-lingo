@@ -100,7 +100,7 @@ public struct OpenAICompatibleProvider: AIProvider {
         do {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError {
-            throw AIError.unavailable(Self.explain(error, host: baseURL.host() ?? baseURL.absoluteString))
+            throw AIError.unreachable(Self.explain(error, host: baseURL.host() ?? baseURL.absoluteString))
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {

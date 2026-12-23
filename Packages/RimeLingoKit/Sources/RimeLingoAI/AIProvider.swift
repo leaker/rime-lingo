@@ -23,13 +23,15 @@ public enum AIAvailability: Sendable, Equatable {
 
 public enum AIError: Error, Equatable, CustomStringConvertible {
     case unavailable(String)
+    /// The server did not answer; the text says why.
+    case unreachable(String)
     case missingAPIKey
     case badResponse(String)
     case http(Int, String)
 
     public var description: String {
         switch self {
-        case let .unavailable(reason): "AI 不可用：\(reason)"
+        case let .unavailable(reason), let .unreachable(reason): "AI 不可用：\(reason)"
         case .missingAPIKey: "尚未配置 API Key"
         case let .badResponse(detail): "模型返回无法解析：\(detail)"
         case let .http(code, body): "HTTP \(code)：\(body.prefix(200))"

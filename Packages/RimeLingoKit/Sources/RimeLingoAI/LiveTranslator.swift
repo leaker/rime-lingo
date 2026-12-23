@@ -230,7 +230,10 @@ public struct LiveTranslator: Sendable {
         switch error as? AIError {
         case .missingAPIKey: return .providerUnavailable
         case .badResponse: return .invalidResponse
-        case .unavailable, .http, nil: return .requestFailed
+        case .unreachable: return .unreachable
+        case .http(401, _), .http(403, _): return .keyRefused
+        case .http(402, _), .http(429, _): return .overQuota
+        case .unavailable, .http, nil: return error is URLError ? .unreachable : .requestFailed
         }
     }
 }
