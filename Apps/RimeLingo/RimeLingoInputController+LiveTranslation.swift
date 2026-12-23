@@ -65,7 +65,9 @@ extension RimeLingoInputController {
     /// The menus' entry: on with the first of the user's languages, or off.
     func toggleLiveTranslation(client: (any IMKTextInput)?) {
         guard liveEngine.liveTarget == nil else {
-            if isComposing { return liveEngine.showStatus(LiveSubmitBlock.composing.message) }
+            // Chosen in a menu with candidates open: the highlighted one is put in first, as for
+            // the other items there.
+            _ = commitForAction(client: client)
             return exitLive(client: client)
         }
         guard liveEngine.features.liveTranslation, let target = liveEngine.shortcutBindings.languages.first,
