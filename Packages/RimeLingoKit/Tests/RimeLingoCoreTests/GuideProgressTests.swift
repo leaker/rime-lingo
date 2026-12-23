@@ -40,6 +40,15 @@ import Testing
         #expect(choices.pageSizeToWrite(initial: initial) == nil && choices.layoutToWrite(initial: initial) == nil)
     }
 
+    @Test func leavingSaysWhatStays() {
+        var undo = GuideUndo(schemas: [], pageSize: nil, layout: nil, traditional: false, aiActions: false, stats: false)
+        #expect(undo.kept == nil)
+        undo.importedSquirrel = true
+        #expect(undo.explanation.contains("从鼠须管导入的内容不会撤销"))
+        undo.restoredBackup = true
+        #expect(undo.explanation.contains("从备份恢复的内容不会撤销"))
+    }
+
     @Test func aCodeTheUserHasIsPractisedWithTheirPhrase() {
         let table = CustomPhrases(phrases: [.init(text: "论文", code: "ly")])
         let taken = PracticePhrase(code: "ly", sample: "灵译输入法", in: table)

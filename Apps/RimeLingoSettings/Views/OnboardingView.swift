@@ -134,12 +134,23 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let kept = undo?.kept {
+                Text("\(step.rawValue > Step.smart.rawValue ? "还原并退出" : "退出引导")时：\(kept)")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            buttons
+        }
+        .frame(maxWidth: 640)
+    }
+
+    private var buttons: some View {
         HStack {
-            if undo != nil {
+            if let undo {
                 // Once the choices are applied, leaving takes them back.
                 Button(step.rawValue > Step.smart.rawValue ? "还原并退出" : "退出引导") { leave() }
                     .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .help("这次引导里改过的设置改回原样")
+                    .help(undo.explanation)
                     .disabled(applying)
             }
             if step != .done {
@@ -157,7 +168,6 @@ struct OnboardingView: View {
                 .keyboardShortcut(step == .practice ? nil : .defaultAction)
                 .disabled(applying)
         }
-        .frame(maxWidth: 640)
     }
 
     private var primaryTitle: String {
@@ -196,6 +206,7 @@ struct OnboardingView: View {
             loaded = false
             undo = nil
             load()
+            undo?.restoredBackup = true
             // Squirrel's files on this Mac would replace what was just restored.
             choices.importSquirrel = false
             initial.importSquirrel = false
@@ -283,7 +294,10 @@ struct OnboardingView: View {
     private func apply() async {
         applying = true
         defer { applying = false }
-        if choices.importSquirrel, !model.hasImported { await model.importSquirrel() }
+        if choices.importSquirrel, !model.hasImported {
+            await model.importSquirrel()
+            undo?.importedSquirrel = model.hasImported
+        }
         if let schema = choices.schemaToWrite(initial: initial) {
             model.setEnabledSchemas([schema] + model.enabledSchemas.filter { $0 != schema })
         }

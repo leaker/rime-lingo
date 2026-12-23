@@ -69,6 +69,21 @@ public struct GuideUndo: Codable, Equatable, Sendable {
     public var stats: Bool
     /// Apps the guide gave options to; they had none before.
     public var addedApps: [String] = []
+    /// What this run brought in that leaving does not take back.
+    public var importedSquirrel = false
+    public var restoredBackup = false
+
+    /// What the guide's way out does not undo; nil when it undoes everything it changed.
+    public var kept: String? {
+        var parts: [String] = []
+        if restoredBackup { parts.append("刚才从备份恢复的内容不会撤销。") }
+        if importedSquirrel { parts.append("从鼠须管导入的内容不会撤销，其中可能包括方案和候选词显示方式。") }
+        return parts.isEmpty ? nil : parts.joined()
+    }
+
+    public var explanation: String {
+        "引导里改过的方案、候选词显示、简繁、智能功能和应用中英文设置会改回原样。" + (kept ?? "")
+    }
 
     public init(schemas: [String], pageSize: Int?, layout: String?, traditional: Bool, aiActions: Bool, stats: Bool) {
         self.schemas = schemas
