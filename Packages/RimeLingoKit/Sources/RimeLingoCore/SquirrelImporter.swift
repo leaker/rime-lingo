@@ -150,6 +150,19 @@ public struct SquirrelImporter: Sendable {
         self.squirrelDataDirs = squirrelDataDirs
     }
 
+    /// The main scheme of the source and the name it gives itself: the first of its schema
+    /// list. Nil when the source lists none of its own.
+    public func primaryScheme() -> (id: String, name: String)? {
+        func load(_ url: URL) -> ConfigValue? { try? ConfigValue.load(contentsOf: url) }
+        let list = load(source.appendingPathComponent("default.custom.yaml"))?["patch"]?["schema_list"]
+            ?? load(source.appendingPathComponent("default.yaml"))?["schema_list"]
+        guard let id = list?.listValue?.first?["schema"]?.stringValue else { return nil }
+        let name = ([source] + squirrelDataDirs).lazy
+            .compactMap { load($0.appendingPathComponent("\(id).schema.yaml"))?.value(at: "schema/name")?.stringValue }
+            .first
+        return (id, name ?? id)
+    }
+
     public func plan() throws -> Plan {
         let fm = FileManager.default
         let names = try fm.contentsOfDirectory(atPath: source.path).sorted()

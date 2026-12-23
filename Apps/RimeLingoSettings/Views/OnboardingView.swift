@@ -284,8 +284,8 @@ struct OnboardingView: View {
         applying = true
         defer { applying = false }
         if choices.importSquirrel, !model.hasImported { await model.importSquirrel() }
-        if choices.schema != initial.schema {
-            model.setEnabledSchemas([choices.schema] + model.enabledSchemas.filter { $0 != choices.schema })
+        if let schema = choices.schemaToWrite(initial: initial) {
+            model.setEnabledSchemas([schema] + model.enabledSchemas.filter { $0 != schema })
         }
         if choices.pageSize != initial.pageSize, let setting = model.setting("menu.page_size") {
             model.set(.int(choices.pageSize), for: setting)
@@ -422,20 +422,30 @@ private struct SchemeStep: View {
     var body: some View {
         let available = Set(model.availableSchemas.map(\.id))
         let variants = Self.doublePinyin.filter { available.contains($0.id) }
-        let isDouble = choices.schema.hasPrefix("double_pinyin")
+        // While an import is on, the scheme it brings is the one that will take effect.
+        let brought = choices.importSquirrel && !model.hasImported ? model.schemeFromSquirrel : nil
+        let shown = choices.pickedSchema ? choices.schema : brought?.id ?? choices.schema
+        let isDouble = shown.hasPrefix("double_pinyin")
+        let isFull = !isDouble && (shown == choices.schema || shown.contains("pinyin") || shown.hasPrefix("rime_"))
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
-                ChoiceCard(selected: !isDouble, symbol: "character.textbox", title: "全拼", detail: "输入完整拼音，例如 nihao") {
-                    choices.schema = "rime_ice"
+                ChoiceCard(selected: isFull, symbol: "character.textbox", title: "全拼", detail: "输入完整拼音，例如 nihao") {
+                    pick("rime_ice")
                 }
                 ChoiceCard(selected: isDouble, symbol: "keyboard", title: "双拼", detail: "每个字两键，例如小鹤双拼 nihk") {
-                    if !isDouble { choices.schema = variants.first?.id ?? "double_pinyin_flypy" }
+                    pick(isDouble ? shown : variants.first?.id ?? "double_pinyin_flypy")
                 }
+            }
+            if let brought {
+                Text(choices.pickedSchema
+                    ? "以你在这里选的方案为准；鼠须管的其他方案和设置照样导入。"
+                    : "会沿用鼠须管里的方案「\(brought.name)」。想换一种，点上面的卡片。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if isDouble {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("双拼方案").font(.subheadline.weight(.semibold))
-                    FlowChips(items: variants, selected: choices.schema) { choices.schema = $0 }
+                    FlowChips(items: variants, selected: shown) { pick($0) }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -459,6 +469,11 @@ private struct SchemeStep: View {
             }
         }
         .animation(.snappy, value: isDouble)
+    }
+
+    private func pick(_ schema: String) {
+        choices.schema = schema
+        choices.pickedSchema = true
     }
 
     /// What an import brought over, the automatic one of the first launch included.

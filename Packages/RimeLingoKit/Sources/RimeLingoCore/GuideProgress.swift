@@ -10,8 +10,16 @@ public struct SetupChoices: Codable, Equatable, Sendable {
     public var stats = false
     public var samplePhrases = true
     public var importSquirrel = false
+    /// The user clicked a scheme card: then it wins over the scheme an import brings.
+    public var pickedSchema = false
 
     public init() {}
+
+    /// The scheme to make the main one, nil to leave what is (or what the import brings).
+    public func schemaToWrite(initial: SetupChoices) -> String? {
+        if importSquirrel { return pickedSchema ? schema : nil }
+        return schema != initial.schema ? schema : nil
+    }
 
     /// The choices of a guide left earlier, on top of the configuration as it is now:
     /// what the user had picked stays, everything left alone follows the current settings.
@@ -28,6 +36,7 @@ public struct SetupChoices: Codable, Equatable, Sendable {
         keep(\.stats)
         keep(\.samplePhrases)
         keep(\.importSquirrel)
+        keep(\.pickedSchema)
         return result
     }
 }

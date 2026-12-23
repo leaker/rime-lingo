@@ -219,6 +219,13 @@ final class SettingsModel {
     var enabledSchemas: [String] { _ = revision; return store.pendingSchemas() }
     var availableSchemas: [SchemaInfo] { _ = revision; return SchemaDiscovery.available(paths: paths) }
     var squirrelDirExists: Bool { FileManager.default.fileExists(atPath: RimeLingoPaths.squirrelUserDir.path) }
+    /// The scheme an import from 鼠须管 would make the main one. Nil when it names none, or
+    /// when a list chosen in Settings stays in front of the imported one.
+    var schemeFromSquirrel: (id: String, name: String)? {
+        _ = revision
+        guard ConfigLayers(paths: paths).generatedValue(.default, keypath: "schema_list") == nil else { return nil }
+        return SquirrelImporter(paths: paths).primaryScheme()
+    }
     var importReport: URL { paths.rimelingoDir.appendingPathComponent("import-report.json") }
     var hasImported: Bool { FileManager.default.fileExists(atPath: importReport.path) }
     /// What the last import could not carry over (e.g. learned frequencies). A successful

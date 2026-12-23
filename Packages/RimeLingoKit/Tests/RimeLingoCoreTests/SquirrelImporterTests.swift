@@ -58,6 +58,17 @@ struct SquirrelImporterTests {
             == ["方案：雾凇拼音", "自定义短语：1 条", "词频记录：1 份", "你手写的个性化设置：3 个"])
     }
 
+    @Test func theSourceNamesItsMainScheme() throws {
+        let importer = SquirrelImporter(paths: paths, source: source, squirrelDataDirs: [])
+        #expect(importer.primaryScheme() == nil)
+        try "patch:\n  schema_list:\n    - {schema: mine}\n    - {schema: rime_ice}\n"
+            .write(to: source.appendingPathComponent("default.custom.yaml"), atomically: true, encoding: .utf8)
+        try "schema: {schema_id: mine, name: 我的方案}\n"
+            .write(to: source.appendingPathComponent("mine.schema.yaml"), atomically: true, encoding: .utf8)
+        let primary = try #require(importer.primaryScheme())
+        #expect(primary.id == "mine" && primary.name == "我的方案")
+    }
+
     @Test func plansSkipsAndLayers() throws {
         let plan = try SquirrelImporter(paths: paths, source: source).plan()
         #expect(plan.copies.sorted() == ["custom_phrase.txt", "lua", "rime_ice.schema.yaml"])

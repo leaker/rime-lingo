@@ -14,6 +14,18 @@ import Testing
         #expect(resumed.pageSize == 9)
     }
 
+    @Test func anImportedSchemeStaysUnlessTheUserPickedOne() {
+        let initial = SetupChoices()
+        var choices = initial
+        choices.importSquirrel = true
+        #expect(choices.schemaToWrite(initial: initial) == nil)
+        // Clicking the card that was already current counts as picking it.
+        choices.pickedSchema = true
+        #expect(choices.schemaToWrite(initial: initial) == initial.schema)
+        choices.importSquirrel = false
+        #expect(choices.schemaToWrite(initial: initial) == nil)
+    }
+
     @Test func progressComesBackUntilItIsCleared() throws {
         let name = "rimelingo-guide-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
