@@ -1113,9 +1113,9 @@ final class RimeLingoInputController: IMKInputController {
             menu.addItem(item(entry, #selector(toggleLiveTranslationFromMenu(_:))))
             menu.addItem(.separator())
         }
-        menu.addItem(item(String(localized: "重新部署"), #selector(deploy(_:))))
-        menu.addItem(item(String(localized: "同步用户数据"), #selector(syncUserData(_:))))
-        menu.addItem(item(String(localized: "打开用户文件夹"), #selector(openUserFolder(_:))))
+        menu.addItem(item(String(localized: "重新应用全部设置"), #selector(deploy(_:))))
+        menu.addItem(item(String(localized: "立即同步词频"), #selector(syncUserData(_:))))
+        menu.addItem(item(String(localized: "打开配置文件夹"), #selector(openUserFolder(_:))))
         menu.addItem(item(String(localized: "打开日志文件夹"), #selector(openLogFolder(_:))))
         return menu
     }
