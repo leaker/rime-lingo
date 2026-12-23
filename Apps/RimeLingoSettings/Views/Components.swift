@@ -250,7 +250,11 @@ struct SettingRow: View {
                 ZStack {
                     if customized {
                         Button {
-                            model.reset(setting)
+                            if setting.type == .hotkey || setting.type == .hotkeyList {
+                                refusal = model.resetHotkeys(setting)
+                            } else {
+                                model.reset(setting)
+                            }
                         } label: {
                             Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(.tertiary)
                         }
@@ -288,15 +292,10 @@ struct SettingRow: View {
         .padding(.vertical, 2)
     }
 
-    /// One of RimeLingo's own shortcuts is matched before the key reaches the engine, so a hotkey
-    /// equal to one would never fire: it is refused with the reason shown in the row.
+    /// A refused hotkey is not saved, and the row says why.
     private func accepts(_ hotkey: String) -> Bool {
-        if let action = ShortcutBindings(features: model.features).action(holding: hotkey) {
-            refusal = "未采用 \(HotkeyFormatter.display(hotkey))：与「\(action.title)」的快捷键重复"
-            return false
-        }
-        refusal = nil
-        return true
+        refusal = model.refusal(of: hotkey, for: setting)
+        return refusal == nil
     }
 
     @ViewBuilder

@@ -123,6 +123,8 @@ public enum ShortcutIssue: Sendable, Equatable {
     case needsModifier
     /// Option with a key that types a character on its own (every shortcut but submit).
     case producesCharacter
+    /// A key typing needs, given to picking a character out of a word.
+    case neededForTyping
     case duplicate(ShortcutAction)
     /// Held by another hotkey setting of the input method, named by its title.
     case taken(by: String)
@@ -132,6 +134,7 @@ public enum ShortcutIssue: Sendable, Equatable {
         case .unsupported: "不支持这个按键组合"
         case .needsModifier: "需要包含 ⌃、⌥ 或 ⌘：单独的按键会影响正常打字"
         case .producesCharacter: "⌥ 加字母、数字或符号会直接打出字符，请再加上 ⌃ 或 ⌘"
+        case .neededForTyping: "打字时要用到这个键，请换一个符号键，或加上 ⌃ 或 ⌘"
         case let .duplicate(action): "与「\(action.title)」的快捷键重复"
         case let .taken(title): "与「\(title)」重复"
         }
@@ -294,6 +297,34 @@ public struct ShortcutBindings: Sendable, Equatable {
         guard let notation = Self.parse(hotkey)?.notation else { return nil }
         return actions.first { self[$0] == notation }
     }
+
+    /// Why `candidate` cannot become a hotkey of the setting `id`, one that librime handles, or
+    /// nil when it can. `others` are the other hotkey settings with their titles, as stored.
+    ///
+    /// The two 以词定字 keys act only while there are candidates, so a symbol key alone is fine
+    /// for them (`[` and `]` are the defaults). Any other hotkey acts at all times: alone, only a
+    /// function key leaves typing intact.
+    public func issue(
+        recordingHotkey candidate: String, setting id: String, others: [(shortcut: String, title: String)]
+    ) -> ShortcutIssue? {
+        guard let parsed = Self.parse(candidate) else { return .unsupported }
+        if parsed.modifiers.isDisjoint(with: [.control, .command]) {
+            if id.hasPrefix("key_binder.select_") {
+                let typing: Set<String> = ["space", "Return", "BackSpace", "Delete", "Escape", "Left", "Right", "Up", "Down"]
+                if parsed.key.count == 1 || typing.contains(parsed.key) { return .neededForTyping }
+            } else if !Self.isFunctionKey(parsed.key) {
+                if !parsed.modifiers.contains(.alt) { return .needsModifier }
+                if parsed.key.count == 1 || Self.characterKeys.contains(parsed.key) { return .producesCharacter }
+            }
+        }
+        if let action = action(holding: candidate) { return .duplicate(action) }
+        if let other = others.first(where: { Self.parse($0.shortcut)?.notation == parsed.notation }) {
+            return .taken(by: other.title)
+        }
+        return nil
+    }
+
+    private static func isFunctionKey(_ key: String) -> Bool { key.hasPrefix("F") && Int(key.dropFirst()) != nil }
 
     /// Whether live translation may stay on with `target`: the language is in the list. It
     /// needs no shortcut: the input menu and the quick menu turn the mode on and off as well.

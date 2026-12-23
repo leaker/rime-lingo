@@ -245,13 +245,40 @@ final class SettingsModel {
 
     /// The catalog's hotkey settings as stored, for duplicate detection.
     var catalogHotkeys: [(shortcut: String, title: String)] {
-        catalog.settings.flatMap { setting -> [(shortcut: String, title: String)] in
-            switch setting.type {
-            case .hotkey: [(value(setting)?.stringValue ?? "", setting.title)]
-            case .hotkeyList: (value(setting)?.listValue ?? []).compactMap(\.stringValue).map { ($0, setting.title) }
-            default: []
+        catalog.settings.flatMap { setting in hotkeys(of: setting).map { (shortcut: $0, title: setting.title) } }
+    }
+
+    private func hotkeys(of setting: SettingCatalog.Setting) -> [String] {
+        switch setting.type {
+        case .hotkey: [value(setting)?.stringValue ?? ""].filter { !$0.isEmpty }
+        case .hotkeyList: (value(setting)?.listValue ?? []).compactMap(\.stringValue)
+        default: []
+        }
+    }
+
+    /// Why `hotkey` cannot be given to `setting`; a refused one is not saved.
+    func refusal(of hotkey: String, for setting: SettingCatalog.Setting) -> String? {
+        let others = catalog.settings.filter { $0.id != setting.id }
+            .flatMap { other in hotkeys(of: other).map { (shortcut: $0, title: other.title) } }
+        guard let issue = ShortcutBindings(features: features).issue(recordingHotkey: hotkey, setting: setting.id, others: others)
+        else { return nil }
+        return "未采用 \(HotkeyFormatter.display(hotkey))：\(issue.message)"
+    }
+
+    /// Restores a hotkey setting, and says so when a key that came back is in use elsewhere.
+    func resetHotkeys(_ setting: SettingCatalog.Setting) -> String? {
+        reset(setting)
+        let others = catalog.settings.filter { $0.id != setting.id }
+            .flatMap { other in hotkeys(of: other).map { (shortcut: $0, title: other.title) } }
+        for hotkey in hotkeys(of: setting) {
+            let issue = ShortcutBindings(features: features).issue(recordingHotkey: hotkey, setting: setting.id, others: others)
+            switch issue {
+            case .duplicate, .taken:
+                return "已恢复为 \(HotkeyFormatter.display(hotkey))，但它\(issue?.message ?? "")，请改掉其中一个"
+            default: continue
             }
         }
+        return nil
     }
 
     /// Recording and restoring take the same checks. A refused shortcut is not saved, and

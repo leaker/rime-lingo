@@ -371,6 +371,38 @@ struct ShortcutSettingsTests {
         #expect(ShortcutIssue.taken(by: "方案选单快捷键").message.contains("方案选单快捷键"))
     }
 
+    /// The scheme menu's hotkey acts at all times: alone, only a function key is fine.
+    @Test func refusesKeysThatWouldStopTypingForTheSchemeMenu() {
+        let defaults = bindings()
+        func issue(_ key: String) -> ShortcutIssue? {
+            defaults.issue(recordingHotkey: key, setting: "switcher.hotkeys", others: [])
+        }
+        for bare in ["a", "1", "Shift+a", "grave", "space", "Return", "Tab"] { #expect(issue(bare) == .needsModifier, "\(bare)") }
+        #expect(issue("Alt+a") == .producesCharacter)
+        for fine in ["F4", "Shift+F4", "Control+grave", "Control+a", "Super+Alt+Control+s", "Alt+Tab"] {
+            #expect(issue(fine) == nil, "\(fine)")
+        }
+    }
+
+    /// 以词定字 acts only among candidates: a symbol alone is fine, a key typing needs is not.
+    @Test func keepsTypingKeysOutOfPickingACharacter() {
+        let defaults = bindings()
+        func issue(_ key: String) -> ShortcutIssue? {
+            defaults.issue(recordingHotkey: key, setting: "key_binder.select_first_character", others: [])
+        }
+        for typed in ["a", "2", "Shift+a", "space", "Return", "BackSpace", "Left"] { #expect(issue(typed) == .neededForTyping, "\(typed)") }
+        for fine in ["bracketleft", "bracketright", "minus", "Tab", "F2", "Control+a"] { #expect(issue(fine) == nil, "\(fine)") }
+    }
+
+    @Test func namesWhoHoldsAHotkeyOfASetting() {
+        let defaults = bindings()
+        let others = [(shortcut: "bracketright", title: "以词定字：取尾字键")]
+        #expect(defaults.issue(recordingHotkey: "bracketright", setting: "key_binder.select_first_character", others: others)
+                == .taken(by: "以词定字：取尾字键"))
+        #expect(defaults.issue(recordingHotkey: "Control+Alt+Super+m", setting: "switcher.hotkeys", others: others)
+                == .duplicate(.quickMenu))
+    }
+
     /// The other direction: a hotkey about to be given to another setting.
     @Test func reportsTheActionHoldingAHotkey() {
         let defaults = bindings()
