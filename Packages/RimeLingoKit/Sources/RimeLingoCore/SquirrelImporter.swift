@@ -26,6 +26,9 @@ public struct SquirrelImporter: Sendable {
     public struct Plan: Sendable {
         public let source: URL
         public let actions: [Action]
+        /// The learned-frequency snapshots an import would bring; 0 when the source was
+        /// never synced.
+        public let snapshotCount: Int
         public var copies: [String] { actions.compactMap { if case let .copy(path) = $0 { path } else { nil } } }
         public var customs: [(String, ConfigTarget)] {
             actions.compactMap { if case let .importCustom(path, target) = $0 { (path, target) } else { nil } }
@@ -110,10 +113,13 @@ public struct SquirrelImporter: Sendable {
 
     public enum ImportError: Error, CustomStringConvertible {
         case sameDirectory
+        case notRimeFolder
         case planMismatch
 
         public var description: String {
             switch self {
+            case .notRimeFolder:
+                "这个文件夹里没有 RIME 配置。请选择放着 default.custom.yaml 或 *.schema.yaml 等文件的 RIME 用户目录，例如 ~/Library/Rime。"
             case .sameDirectory: "导入源与 RimeLingo 用户目录相同或互相包含，已拒绝"
             case .planMismatch: "导入计划与当前导入源不一致"
             }
@@ -166,6 +172,8 @@ public struct SquirrelImporter: Sendable {
     public func plan() throws -> Plan {
         let fm = FileManager.default
         let names = try fm.contentsOfDirectory(atPath: source.path).sorted()
+        // Anything else would be copied wholesale into the input method's folder.
+        guard names.contains(where: Self.isRimeFile) else { throw ImportError.notRimeFolder }
         let syncDir = customSyncDir
         var actions: [Action] = names.map { name in
             if let reason = Self.skipped[name] { return .skip(name, reason: reason) }
@@ -191,7 +199,35 @@ public struct SquirrelImporter: Sendable {
             return .copy(name)
         }
         if let syncDir { actions.append(.importSnapshots(syncDir.path)) }
-        return Plan(source: source, actions: actions)
+        let snapshots = actions.reduce(0) { total, action in
+            guard case let .importSnapshots(name) = action else { return total }
+            return total + ((try? snapshotFiles(in: folder(named: name)))?.count ?? 0)
+        }
+        return Plan(source: source, actions: actions, snapshotCount: snapshots)
+    }
+
+    /// A file only a RIME user directory holds.
+    private static func isRimeFile(_ name: String) -> Bool {
+        ["default.yaml", "installation.yaml", "user.yaml"].contains(name)
+            || [".custom.yaml", ".schema.yaml", ".dict.yaml"].contains { name.hasSuffix($0) }
+            || (name.hasPrefix("custom_phrase") && name.hasSuffix(".txt"))
+    }
+
+    private func folder(named name: String) -> URL {
+        name.hasPrefix("/") ? URL(fileURLWithPath: name, isDirectory: true) : source.appendingPathComponent(name)
+    }
+
+    /// `<sync>/<installation>/*.userdb.txt`.
+    private func snapshotFiles(in syncDir: URL) throws -> [(installation: String, name: String)] {
+        let fm = FileManager.default
+        return try fm.contentsOfDirectory(atPath: syncDir.path).sorted().flatMap { installation in
+            let folder = syncDir.appendingPathComponent(installation)
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue
+            else { return [(installation: String, name: String)]() }
+            return try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".userdb.txt") }.sorted()
+                .map { (installation, $0) }
+        }
     }
 
     /// Source installation identity and sync location are read, never copied to RimeLingo.
@@ -249,7 +285,7 @@ public struct SquirrelImporter: Sendable {
                 report.customLayers.append("\(name) → \(imported.path.replacingOccurrences(of: paths.userDataDir.path + "/", with: ""))")
 
             case let .importSnapshots(name):
-                let syncDir = name.hasPrefix("/") ? URL(fileURLWithPath: name, isDirectory: true) : source.appendingPathComponent(name)
+                let syncDir = folder(named: name)
                 let external = syncDir.resolvingSymlinksInPath().standardizedFileURL.path + "/"
                 if external.hasPrefix(to) || to.hasPrefix(external) {
                     report.warnings.append("同步目录与 RimeLingo 用户目录重叠，词频快照未导入。")
@@ -313,19 +349,12 @@ public struct SquirrelImporter: Sendable {
     private func importSnapshots(from syncDir: URL) throws -> [String] {
         let fm = FileManager.default
         var imported: [String] = []
-        let installations = try fm.contentsOfDirectory(atPath: syncDir.path)
-        for installation in installations.sorted() {
-            let folder = syncDir.appendingPathComponent(installation)
-            var isDirectory: ObjCBool = false
-            guard fm.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-            let snapshots = try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".userdb.txt") }
-            guard !snapshots.isEmpty else { continue }
+        for (installation, snapshot) in try snapshotFiles(in: syncDir) {
             let destination = paths.userDataDir.appendingPathComponent("sync/\(installation)", isDirectory: true)
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-            for snapshot in snapshots.sorted() {
-                try Self.replace(destination.appendingPathComponent(snapshot), withCopyOf: folder.appendingPathComponent(snapshot))
-                imported.append("\(installation)/\(snapshot)")
-            }
+            try Self.replace(destination.appendingPathComponent(snapshot),
+                             withCopyOf: syncDir.appendingPathComponent(installation).appendingPathComponent(snapshot))
+            imported.append("\(installation)/\(snapshot)")
         }
         return imported
     }

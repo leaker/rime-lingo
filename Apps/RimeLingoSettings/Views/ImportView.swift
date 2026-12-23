@@ -9,6 +9,9 @@ struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var source = RimeLingoPaths.squirrelUserDir
     @State private var plan: [SquirrelImporter.Action] = []
+    @State private var snapshotCount = 0
+    /// Why nothing can be imported from the folder.
+    @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -31,8 +34,8 @@ struct ImportSheet: View {
             GroupBox {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        if plan.isEmpty {
-                            Text("该目录里没有可导入的 RIME 配置").foregroundStyle(.secondary)
+                        if let problem {
+                            Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         ForEach(Array(plan.enumerated()), id: \.offset) { _, action in
                             row(action)
@@ -44,6 +47,20 @@ struct ImportSheet: View {
                 .frame(minHeight: 220, maxHeight: 320)
             } label: {
                 Text("导入计划").font(.headline)
+            }
+            if problem == nil {
+                HStack(alignment: .firstTextBaseline) {
+                    if snapshotCount > 0 {
+                        Label("学习到的词频会一起带过来。", systemImage: "checkmark.circle")
+                    } else {
+                        Label("这次带不走学习到的词频：这个文件夹里还没有同步记录。想带上的话，先在鼠须管的输入法菜单里点「同步用户数据」，再点「重新检查」。",
+                              systemImage: "info.circle")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("重新检查", action: preview)
+                    }
+                }
+                .font(.callout)
             }
             Text("自定义短语表会与 RimeLingo 里已有的词条合并（重复自动跳过）；你在 RimeLingo 设置里改过的选项保持不变；被替换的文件备份到 rimelingo/backup/。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -63,8 +80,18 @@ struct ImportSheet: View {
         }
         .padding(24)
         .frame(width: 620)
-        .onAppear { plan = model.importPlan(from: source) }
-        .onChange(of: source) { plan = model.importPlan(from: source) }
+        .onAppear(perform: preview)
+        .onChange(of: source, preview)
+    }
+
+    private func preview() {
+        switch model.importPlan(from: source) {
+        case let .success(found):
+            (plan, snapshotCount, problem) = (found.actions, found.snapshotCount, nil)
+        case let .failure(error):
+            let reason = (error as? SquirrelImporter.ImportError)?.description ?? "读不了这个文件夹：\(error.localizedDescription)"
+            (plan, snapshotCount, problem) = ([], 0, reason)
+        }
     }
 
     @ViewBuilder

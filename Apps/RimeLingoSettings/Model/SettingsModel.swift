@@ -800,8 +800,8 @@ final class SettingsModel {
     }
 
     /// Plan of a RIME directory import (dry run), shown before importing.
-    func importPlan(from source: URL) -> [SquirrelImporter.Action] {
-        (try? SquirrelImporter(paths: paths, source: source).plan().actions) ?? []
+    func importPlan(from source: URL) -> Result<SquirrelImporter.Plan, any Error> {
+        Result { try SquirrelImporter(paths: paths, source: source).plan() }
     }
 
     func importSquirrel(from source: URL = RimeLingoPaths.squirrelUserDir) async {

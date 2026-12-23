@@ -236,3 +236,21 @@ extension SquirrelImporterTests {
         }
     }
 }
+
+struct SquirrelImportPreviewTests {
+    @Test func aFolderWithoutRimeFilesIsRefusedAndThePreviewKnowsAboutFrequencies() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("import-preview-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let source = root.appendingPathComponent("source")
+        try files.createDirectory(at: source.appendingPathComponent("sync/abc"), withIntermediateDirectories: true)
+        let importer = SquirrelImporter(paths: RimeLingoPaths(userDataDir: root.appendingPathComponent("user")), source: source)
+        try Data("x".utf8).write(to: source.appendingPathComponent("photo.jpg"))
+        #expect(throws: SquirrelImporter.ImportError.self) { try importer.plan() }
+
+        try Data("patch: {}\n".utf8).write(to: source.appendingPathComponent("default.custom.yaml"))
+        #expect(try importer.plan().snapshotCount == 0)
+        try Data("#".utf8).write(to: source.appendingPathComponent("sync/abc/rime_ice.userdb.txt"))
+        #expect(try importer.plan().snapshotCount == 1)
+    }
+}
