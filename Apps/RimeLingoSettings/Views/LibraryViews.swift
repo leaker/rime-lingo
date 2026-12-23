@@ -754,7 +754,7 @@ struct PhrasesView: View {
             search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) || $0.code.contains(search.lowercased())
         }
         VStack(alignment: .leading, spacing: 14) {
-            PaneHeader(title: "自定义短语", subtitle: "置顶的词条：邮箱、手机号、常用签名……编码可以任意起，不限于拼音。", symbol: "text.quote")
+            PaneHeader(title: "自定义短语", subtitle: "打几个字母就出整段内容：打 yx 出邮箱、打 dz 出地址，编码随你定。多行的、想从菜单里挑的，放到「常用语」。", symbol: "text.quote")
             HStack(spacing: 10) {
                 Picker("短语表", selection: Binding(
                     get: { model.phraseTable },
@@ -803,14 +803,18 @@ struct PhrasesView: View {
     @ViewBuilder private func editor(_ filtered: [CustomPhrases.Phrase]) -> some View {
         HStack(spacing: 8) {
             TextField("词条", text: $newText).textFieldStyle(.roundedBorder).frame(minWidth: 200).onSubmit(add)
-            TextField("编码", text: $newCode).textFieldStyle(.roundedBorder).frame(width: 140).onSubmit(add)
+            TextField("编码", text: $newCode, prompt: Text(suggestedCode ?? "编码")).textFieldStyle(.roundedBorder).frame(width: 140).onSubmit(add)
             Button(action: add) { Label("添加", systemImage: "plus") }
                 .disabled(!canAdd)
+                .help(newText.isEmpty || canAdd ? "" : "还要填编码：打哪几个字母时出现它")
             Spacer()
             TextField("搜索", text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
         }
         if newText.contains(where: \.isNewline) || newText.contains("\t") {
             Text("词条只能是一行文字；多行内容请放到「常用语」。").font(.caption).foregroundStyle(Theme.warning)
+        } else if !newText.isEmpty, newCode.isEmpty {
+            Text(suggestedCode.map { "编码留空就用拼音 \($0)。" } ?? "再填一个编码：打哪几个字母时出现它，例如邮箱填 yx。")
+                .font(.caption).foregroundStyle(.secondary)
         }
         Table(filtered, selection: $selection) {
             TableColumn("词条") { phrase in
@@ -874,11 +878,19 @@ private struct PhraseCell: View {
 }
 
 extension PhrasesView {
-    private var canAdd: Bool { CustomPhrases.Phrase(text: newText, code: CustomPhrases.normalizedCode(newCode)).isValid }
+    /// The pinyin of what was typed, for whoever leaves the code empty; nil for an address or a number.
+    private var suggestedCode: String? {
+        newText.contains { $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } } ? model.phraseCode(newText) : nil
+    }
+    private var code: String {
+        let typed = CustomPhrases.normalizedCode(newCode)
+        return typed.isEmpty ? suggestedCode ?? "" : typed
+    }
+    private var canAdd: Bool { CustomPhrases.Phrase(text: newText, code: code).isValid }
 
     /// The fields keep what was typed when it could not be added.
     private func add() {
-        guard canAdd, model.addPhrase(text: newText, code: newCode) else { return }
+        guard canAdd, model.addPhrase(text: newText, code: code) else { return }
         newText = ""; newCode = ""
     }
 
