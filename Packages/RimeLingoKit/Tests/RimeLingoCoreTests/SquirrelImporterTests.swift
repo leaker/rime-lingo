@@ -208,4 +208,10 @@ extension SquirrelImporterTests {
         let warnings = SquirrelImporter.Report.load(paths)?.warnings ?? []
         #expect(warnings.filter { $0.contains("词频快照未能合并") } == [SquirrelImporter.Report.mergeFailed(1)])
     }
+
+    @Test func everySkippedFileSaysWhyInChinese() {
+        for (name, reason) in SquirrelImporter.skipped {
+            #expect(reason.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }, "\(name)")
+        }
+    }
 }

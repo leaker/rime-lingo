@@ -90,15 +90,15 @@ public struct SquirrelImporter: Sendable {
 
     /// Entries that belong to the source installation and must not be carried over.
     static let skipped: [String: String] = [
-        "build": "compiled output; RimeLingo rebuilds it",
-        "installation.yaml": "per-installation identity",
-        "user.yaml": "per-installation state",
-        "squirrel.yaml": "Squirrel frontend defaults; RimeLingo ships rimelingo.yaml",
-        "weasel.yaml": "Windows frontend",
-        "weasel.custom.yaml": "Windows frontend",
-        "trash": "librime trash folder",
-        ".git": "version control metadata",
-        ".DS_Store": "Finder metadata"
+        "build": "编译出来的缓存，灵译会重新生成",
+        "installation.yaml": "原输入法自己的身份信息",
+        "user.yaml": "原输入法自己的使用状态",
+        "squirrel.yaml": "鼠须管的默认外观，灵译用自己的",
+        "weasel.yaml": "小狼毫（Windows）的设置",
+        "weasel.custom.yaml": "小狼毫（Windows）的设置",
+        "trash": "RIME 的废纸篓",
+        ".git": "版本管理记录",
+        ".DS_Store": "访达的显示记录"
     ]
 
     static let nonConfigNames: Set<String> = ["README", "LICENSE", "go.work", "go.work.sum", "Makefile", "others", "node_modules", "package.json"]
@@ -126,13 +126,13 @@ public struct SquirrelImporter: Sendable {
             if let reason = Self.skipped[name] { return .skip(name, reason: reason) }
             // Hidden entries (.git, .specstory, .vscode…) and repository files are not
             // part of a Rime configuration and may hold unrelated private data.
-            if name.hasPrefix(".") { return .skip(name, reason: "hidden file or folder, not Rime data") }
+            if name.hasPrefix(".") { return .skip(name, reason: "隐藏文件，不属于输入法配置") }
             if Self.nonConfigNames.contains(name) || name.hasSuffix(".md") {
-                return .skip(name, reason: "repository file, not Rime data")
+                return .skip(name, reason: "项目说明等文件，不属于输入法配置")
             }
-            if name.hasSuffix(".userdb") { return .skip(name, reason: "live LevelDB; merged through sync snapshots instead") }
+            if name.hasSuffix(".userdb") { return .skip(name, reason: "正在使用的词频库，词频改从同步快照导入") }
             if name == "sync" {
-                return syncDir == nil ? .importSnapshots(name) : .skip(name, reason: "installation.yaml selects a different sync directory")
+                return syncDir == nil ? .importSnapshots(name) : .skip(name, reason: "原输入法的同步目录在别处，从那里导入")
             }
             if name.hasSuffix(".custom.yaml") {
                 let base = String(name.dropLast(".custom.yaml".count))
