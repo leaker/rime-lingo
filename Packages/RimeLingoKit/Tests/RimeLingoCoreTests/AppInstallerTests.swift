@@ -152,6 +152,12 @@ final class FakeInstallSystem: InstallSystem, @unchecked Sendable {
         }
     }
 
+    @Test func aDowngradeWarnsThatAutomaticUpdatesBringTheNewerVersionBack() {
+        let offer = InstallOffer(new: new, installed: AppVersion("1.0", build: 1), exists: true)
+        #expect(offer.downgradeMessage(automaticUpdates: true).contains("设置 › 概览"))
+        #expect(offer.downgradeMessage(automaticUpdates: false) == offer.versionSummary)
+    }
+
     @Test func aCopyWithoutAReadableVersionIsReplaced() {
         let offer = InstallOffer(new: new, installed: nil, exists: true)
         #expect(offer.kind == .reinstall && offer.versionSummary == "已安装 未知版本  →  将安装 0.3.0 (21)")

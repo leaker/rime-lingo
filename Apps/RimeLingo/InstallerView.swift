@@ -52,7 +52,7 @@ struct InstallerView: View {
             Button("取消", role: .cancel) {}
             Button("安装旧版本", role: .destructive) { model.install() }
         } message: {
-            Text(model.offer.versionSummary ?? "")
+            Text(model.offer.downgradeMessage(automaticUpdates: model.automaticUpdates))
         }
     }
 

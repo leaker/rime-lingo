@@ -99,6 +99,7 @@ final class InstallerModel {
     private(set) var offer: InstallOffer
     /// A system-wide copy shares the bundle identifier; macOS may then use either one.
     let hasSystemCopy = FileManager.default.fileExists(atPath: RimeLingoInstallations.systemURL.path)
+    var automaticUpdates: Bool { UpdateState.load(.standard).automaticUpdates }
     /// Whether the install that just finished was the first one on this Mac.
     private(set) var wasFirstInstall = false
 

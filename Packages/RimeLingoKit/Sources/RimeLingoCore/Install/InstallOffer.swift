@@ -109,6 +109,15 @@ public struct InstallOffer: Equatable, Sendable {
         return "已安装 \(installed?.description ?? "未知版本")  →  将安装 \(new.description)"
     }
 
+    /// What the confirmation before a downgrade says. With automatic updates on, the daily
+    /// check would install the newer version again, so it says that and where to stop it.
+    public func downgradeMessage(automaticUpdates: Bool) -> String {
+        [versionSummary,
+         kind == .downgrade && automaticUpdates
+             ? "自动更新开着，下一次自动检查（每天一次）会把新版本装回来。想留在旧版本，装好后在「设置 › 概览」里关掉「自动更新」。" : nil]
+            .compactMap { $0 }.joined(separator: "\n\n")
+    }
+
     /// Reads the version of a copy on disk; nil when it is not this product's bundle.
     public static func version(of bundle: URL, bundleID: String) -> AppVersion? {
         guard let data = try? Data(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
