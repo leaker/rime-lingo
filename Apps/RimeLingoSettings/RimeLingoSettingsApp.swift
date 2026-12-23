@@ -26,6 +26,7 @@ struct RimeLingoSettingsApp: App {
             // The settings layout needs 900 × 620; onboarding sizes the window per step.
             RootView(selection: $selection)
                 .environment(model)
+                .task { appDelegate.model = model }
         }
         .defaultSize(width: 1080, height: 720)
         // A settings app must always open its window: never restore a "closed" state.
@@ -76,6 +77,8 @@ extension RimeLingoSettingsApp {
 /// and quits when the last window closes (it is a single-window utility), or when the
 /// downloads of translation models going on then are done.
 final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
+    weak var model: SettingsModel?
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { sender.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil) }
         return true
@@ -83,5 +86,36 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !TranslationModelLibrary.shared.isDownloading
+    }
+
+    /// Closing the window right after a change must not lose it: text still being typed is
+    /// saved, and what waits to be applied is handed over first. The input method goes on by
+    /// itself once it was asked, so a few seconds are enough.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        NotificationCenter.default.post(name: .finishEditing, object: nil)
+        guard let model, model.hasPendingChanges else { return .terminateNow }
+        var answered = false
+        let answer = {
+            guard !answered else { return }
+            answered = true
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        Task { await model.deploy(automatic: true); answer() }
+        Task { try? await Task.sleep(for: .seconds(5)); answer() }
+        return .terminateLater
+    }
+}
+
+extension Notification.Name {
+    /// The app is about to quit: fields save what is typed in them.
+    static let finishEditing = Notification.Name("com.leelib.rimelingo.settings.finishEditing")
+}
+
+extension View {
+    /// Runs `body` when the window closes or the app quits. A field keeps the keyboard then,
+    /// so waiting for it to lose the focus would drop what was typed last.
+    func onClosing(_ body: @escaping () -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: .finishEditing)) { _ in body() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in body() }
     }
 }

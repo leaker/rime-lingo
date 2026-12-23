@@ -42,11 +42,19 @@ final class SettingsModel {
     private var autoDeployTask: Task<Void, Never>?
     private(set) var lastError: String?
 
-    var phrases: CustomPhrases
-    private(set) var phrasesDirty = false
+    private(set) var phrases = CustomPhrases()
+    /// False while the table's file cannot be read: nothing is written over it then.
+    private(set) var phrasesReadable = true
+    /// The phrases before the last deletion, until the next edit.
+    private(set) var phrasesBeforeDeletion: [CustomPhrases.Phrase]?
     /// Which phrase table the phrases page edits (全拼 custom_phrase / 双拼 custom_phrase_double…).
     private(set) var phraseTable = PhraseTable(name: "custom_phrase", schemas: [])
-    private(set) var phraseNotice: String?
+    private(set) var phraseNotice: PhraseNotice?
+
+    struct PhraseNotice: Equatable {
+        var text: String
+        var isWarning = false
+    }
 
     /// Package id → in-flight status text.
     private(set) var packageActivity: [String: String] = [:]
@@ -71,7 +79,7 @@ final class SettingsModel {
         // Open the phrase table the enabled schemas actually use (双拼 uses custom_phrase_double).
         let table = store.phraseTables().first { !$0.schemas.isEmpty } ?? PhraseTable(name: "custom_phrase", schemas: [])
         self.phraseTable = table
-        self.phrases = CustomPhrases.load(from: store.phraseTableURL(table))
+        loadPhrases()
         hasPendingChanges = !ConfigLayers(paths: paths).dirtyTargets().isEmpty
         // Changes left from a previous session are applied right away.
         if hasPendingChanges { scheduleAutoDeploy() }
@@ -478,24 +486,38 @@ final class SettingsModel {
     var phraseTables: [PhraseTable] { _ = revision; return store.phraseTables() }
 
     func selectPhraseTable(_ table: PhraseTable) {
-        if phrasesDirty { savePhrases() }
         phraseTable = table
-        phrases = CustomPhrases.load(from: store.phraseTableURL(table))
         phraseNotice = nil
+        loadPhrases()
     }
 
-    /// Merges phrases from a table file into the current table (duplicates skipped).
+    /// Merges phrases from a file into the current table (duplicates skipped).
     func importPhrases(from url: URL) {
-        if phrasesDirty { savePhrases() }
         do {
-            let result = try store.importPhrases(from: url, into: phraseTable)
-            phrases = CustomPhrases.load(from: store.phraseTableURL(phraseTable))
-            phraseNotice = "已导入 \(result.added) 条，跳过 \(result.skipped) 条重复或无效"
+            let result = try store.importPhrases(from: url, into: phraseTable, code: phraseCode)
+            loadPhrases()
+            phraseNotice = if result.added > 0 {
+                PhraseNotice(text: "已导入 \(result.added) 条" + (result.skipped > 0 ? "，跳过 \(result.skipped) 条（重复、多行或看不懂的）" : ""))
+            } else if result.skipped > 0 {
+                PhraseNotice(text: "没有导入新词条：\(result.skipped) 条都是已有的、多行的，或看不懂的", isWarning: true)
+            } else {
+                PhraseNotice(text: "文件里没有词条", isWarning: true)
+            }
             if result.added > 0 { needsEngineReload = true; hasPendingChanges = true }
         } catch {
-            lastError = String(describing: error)
+            phraseNotice = PhraseNotice(text: "读不了「\(url.lastPathComponent)」：请另存为 UTF-8 编码的文本文件再试", isWarning: true)
         }
         revision += 1
+    }
+
+    /// Writes the current table to a file of the user's, in the format importing reads.
+    func exportPhrases(to url: URL) {
+        do {
+            try phrases.save(to: url)
+            phraseNotice = PhraseNotice(text: "已导出 \(phrases.phrases.count) 条到「\(url.lastPathComponent)」")
+        } catch {
+            phraseNotice = PhraseNotice(text: "没有导出：\(error.localizedDescription)", isWarning: true)
+        }
     }
 
     /// Plan of a RIME directory import (dry run), shown before importing.
@@ -522,27 +544,64 @@ final class SettingsModel {
             deployState = result.ok ? .succeeded(Date()) : .failed(result.output.suffix(400).description)
         }
         justImported = true
-        phrases = CustomPhrases.load(from: store.phraseTableURL(phraseTable))
+        loadPhrases()
         if case .succeeded = deployState { hasPendingChanges = false }
         revision += 1
     }
 
     // MARK: - Phrases
 
-    func updatePhrases(_ body: (inout CustomPhrases) -> Void) {
-        body(&phrases)
-        phrasesDirty = true
+    private func loadPhrases() {
+        phrasesBeforeDeletion = nil
+        do {
+            phrases = try CustomPhrases.read(from: store.phraseTableURL(phraseTable))
+            phrasesReadable = true
+        } catch {
+            phrases = CustomPhrases()
+            phrasesReadable = false
+        }
     }
 
-    func savePhrases() {
+    /// Changes the current table and saves it. False when nothing could be written.
+    @discardableResult
+    func updatePhrases(_ body: (inout CustomPhrases) -> Void) -> Bool {
+        guard phrasesReadable else { return false }
+        var changed = phrases
+        body(&changed)
+        phrasesBeforeDeletion = nil
+        guard changed != phrases else { return true }
         do {
-            try phrases.save(to: store.phraseTableURL(phraseTable))
-            phrasesDirty = false
-            needsEngineReload = true
-            hasPendingChanges = true
+            try changed.save(to: store.phraseTableURL(phraseTable))
         } catch {
-            lastError = String(describing: error)
+            lastError = "自定义短语没有保存：\(error.localizedDescription)"
+            return false
         }
+        phrases = changed
+        needsEngineReload = true
+        hasPendingChanges = true
+        return true
+    }
+
+    /// Adds a phrase typed by the user and says why when it is not added.
+    func addPhrase(text: String, code: String) -> Bool {
+        let phrase = CustomPhrases.Phrase(text: text, code: CustomPhrases.normalizedCode(code))
+        var added = false
+        guard updatePhrases({ added = $0.add(phrase) }) else { return false }
+        phraseNotice = added ? nil : PhraseNotice(text: "已经有「\(phrase.text)」（\(phrase.code)）了", isWarning: true)
+        return added
+    }
+
+    func deletePhrases(_ ids: Set<CustomPhrases.Phrase.ID>) {
+        let before = phrases.phrases
+        guard updatePhrases({ $0.phrases.removeAll { ids.contains($0.id) } }), phrases.phrases.count < before.count else { return }
+        phrasesBeforeDeletion = before
+        phraseNotice = PhraseNotice(text: "已删除 \(before.count - phrases.phrases.count) 条")
+    }
+
+    func undoPhraseDeletion() {
+        guard let before = phrasesBeforeDeletion else { return }
+        updatePhrases { $0.phrases = before }
+        phraseNotice = nil
     }
 
     // MARK: - Packages
@@ -789,7 +848,6 @@ final class SettingsModel {
     func pinUsageWord(_ word: String) -> String? {
         guard let code = phraseCode(word) else { return nil }
         updatePhrases { _ = $0.add(.init(text: word, code: code)) }
-        savePhrases()
         revision += 1
         return code
     }
@@ -801,7 +859,6 @@ final class SettingsModel {
     func unpinUsageWord(_ word: String) -> Bool {
         guard let code = phraseCode(word), phrases.phrases.contains(where: { $0.text == word && $0.code == code }) else { return false }
         updatePhrases { $0.remove(text: word, code: code) }
-        savePhrases()
         revision += 1
         return true
     }
@@ -989,7 +1046,7 @@ final class SettingsModel {
                 try? await Task.sleep(for: .milliseconds(600))
             }
             let editing = NSApp.windows.contains { $0.attachedSheet != nil }
-            if !hasPendingChanges, !phrasesDirty, deployState != .deploying, !editing {
+            if !hasPendingChanges, deployState != .deploying, !editing {
                 await reopenSettings()
             } else {
                 reopenForVersion = version

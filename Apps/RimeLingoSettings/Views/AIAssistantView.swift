@@ -442,7 +442,6 @@ struct AIAssistantView: View {
                             model.updatePhrases { phrases in
                                 for term in terms where chosen.contains(term.id) { phrases.add(.init(text: term.text, code: model.phraseCode(term.text) ?? term.code)) }
                             }
-                            model.savePhrases()
                             message = "已加入 \(chosen.count) 个词，正在自动应用"
                             terms = []
                             chosen = []

@@ -710,7 +710,6 @@ struct PhrasesView: View {
     @State private var selection = Set<CustomPhrases.Phrase.ID>()
 
     var body: some View {
-        @Bindable var model = model
         let filtered = model.phrases.phrases.filter {
             search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) || $0.code.contains(search.lowercased())
         }
@@ -733,53 +732,137 @@ struct PhrasesView: View {
                     }
                     .disabled(!FileManager.default.fileExists(atPath: RimeLingoPaths.squirrelUserDir.appendingPathComponent(model.phraseTable.fileName).path))
                     Button("从文件导入…") { choosePhraseFile() }
+                    Divider()
+                    Button("导出…") { exportPhraseFile() }
+                        .disabled(model.phrases.phrases.isEmpty)
                 } label: {
-                    Label("导入", systemImage: "square.and.arrow.down")
+                    Label("导入与导出", systemImage: "arrow.up.arrow.down")
                 }
                 .fixedSize()
             }
+            if !model.phrasesReadable {
+                Label("读不了 \(model.phraseTable.fileName)，为免覆盖原来的内容，这里暂时不能修改。请把它另存为 UTF-8 编码，再重新打开设置。",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(Theme.warning)
+            }
             if let notice = model.phraseNotice {
-                Label(notice, systemImage: "checkmark.circle").font(.callout).foregroundStyle(Theme.success)
-            }
-            HStack(spacing: 8) {
-                TextField("词条", text: $newText).textFieldStyle(.roundedBorder).frame(minWidth: 200)
-                TextField("编码", text: $newCode).textFieldStyle(.roundedBorder).frame(width: 140)
-                Button {
-                    model.updatePhrases { $0.add(.init(text: newText, code: newCode.lowercased())) }
-                    newText = ""; newCode = ""
-                } label: { Label("添加", systemImage: "plus") }
-                    .disabled(!CustomPhrases.Phrase(text: newText, code: newCode.lowercased()).isValid)
-                Spacer()
-                TextField("搜索", text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
-            }
-            Table(filtered, selection: $selection) {
-                TableColumn("词条") { phrase in Text(phrase.text) }
-                TableColumn("编码") { phrase in Text(phrase.code).font(.body.monospaced()) }.width(140)
-                TableColumn("权重") { phrase in Text(phrase.weight.map(String.init) ?? "—").foregroundStyle(.secondary) }.width(60)
-            }
-            .contextMenu(forSelectionType: CustomPhrases.Phrase.ID.self) { ids in
-                Button("删除", role: .destructive) { model.updatePhrases { $0.phrases.removeAll { ids.contains($0.id) } } }
-            }
-            HStack {
-                Text("\(model.phrases.phrases.count) 条 · \(model.store.phraseTableURL(model.phraseTable).path)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("删除所选", role: .destructive) {
-                    model.updatePhrases { $0.phrases.removeAll { selection.contains($0.id) } }
-                    selection.removeAll()
+                HStack(spacing: 10) {
+                    Label(notice.text, systemImage: notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                        .foregroundStyle(notice.isWarning ? Theme.warning : Theme.success)
+                    if model.phrasesBeforeDeletion != nil {
+                        Button("撤销") { model.undoPhraseDeletion() }.buttonStyle(.link)
+                    }
                 }
-                .disabled(selection.isEmpty)
-                Button("保存") { model.savePhrases() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.phrasesDirty)
-                    .keyboardShortcut("s")
+                .font(.callout)
             }
+            Group { editor(filtered) }.disabled(!model.phrasesReadable)
         }
         .paneColumn()
+    }
+
+    @ViewBuilder private func editor(_ filtered: [CustomPhrases.Phrase]) -> some View {
+        HStack(spacing: 8) {
+            TextField("词条", text: $newText).textFieldStyle(.roundedBorder).frame(minWidth: 200).onSubmit(add)
+            TextField("编码", text: $newCode).textFieldStyle(.roundedBorder).frame(width: 140).onSubmit(add)
+            Button(action: add) { Label("添加", systemImage: "plus") }
+                .disabled(!canAdd)
+            Spacer()
+            TextField("搜索", text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
+        }
+        if newText.contains(where: \.isNewline) || newText.contains("\t") {
+            Text("词条只能是一行文字；多行内容请放到「常用语」。").font(.caption).foregroundStyle(Theme.warning)
+        }
+        Table(filtered, selection: $selection) {
+            TableColumn("词条") { phrase in
+                PhraseCell(value: phrase.text) { text in edit(phrase) { $0.text = text } }
+            }
+            TableColumn("编码") { phrase in
+                PhraseCell(value: phrase.code, monospaced: true) { code in edit(phrase) { $0.code = CustomPhrases.normalizedCode(code) } }
+            }
+            .width(140)
+            TableColumn("排序") { phrase in
+                PhraseCell(value: phrase.weight.map(String.init) ?? "", prompt: "—") { weight in
+                    let digits = weight.trimmingCharacters(in: .whitespaces)
+                    if digits.isEmpty || Int(digits) != nil { edit(phrase) { $0.weight = Int(digits) } }
+                }
+            }
+            .width(60)
+        }
+        .contextMenu(forSelectionType: CustomPhrases.Phrase.ID.self) { ids in
+            Button("删除", role: .destructive) { model.deletePhrases(ids) }
+        }
+        .onDeleteCommand { deleteSelection() }
+        HStack {
+            Text("\(model.phrases.phrases.count) 条 · 点词条、编码或排序可以直接修改，改动自动保存。编码相同时，排序数字大的在前。")
+                .font(.caption).foregroundStyle(.secondary)
+                .help(model.store.phraseTableURL(model.phraseTable).path)
+            Spacer()
+            Button("删除所选", role: .destructive) { deleteSelection() }
+                .disabled(selection.isEmpty)
+        }
+    }
+}
+
+/// A cell of the phrase table that can be typed into.
+private struct PhraseCell: View {
+    let value: String
+    var prompt = ""
+    var monospaced = false
+    let commit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: prompt.isEmpty ? nil : Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(monospaced ? .body.monospaced() : .body)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, new in text = new }
+            .onSubmit(finish)
+            .onChange(of: focused) { _, isFocused in if !isFocused { finish() } }
+            .onClosing(finish)
+    }
+
+    /// What cannot be used is put back.
+    private func finish() {
+        guard text != value else { return }
+        commit(text)
+        text = value
     }
 }
 
 extension PhrasesView {
+    private var canAdd: Bool { CustomPhrases.Phrase(text: newText, code: CustomPhrases.normalizedCode(newCode)).isValid }
+
+    /// The fields keep what was typed when it could not be added.
+    private func add() {
+        guard canAdd, model.addPhrase(text: newText, code: newCode) else { return }
+        newText = ""; newCode = ""
+    }
+
+    private func edit(_ phrase: CustomPhrases.Phrase, _ body: (inout CustomPhrases.Phrase) -> Void) {
+        var changed = phrase
+        body(&changed)
+        guard changed.isValid else { return }
+        model.updatePhrases { phrases in
+            if let index = phrases.phrases.firstIndex(where: { $0.id == phrase.id }) { phrases.phrases[index] = changed }
+        }
+    }
+
+    private func deleteSelection() {
+        model.deletePhrases(selection)
+        selection.removeAll()
+    }
+
+    func exportPhraseFile() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = model.phraseTable.fileName
+        if panel.runModal() == .OK, let url = panel.url { model.exportPhrases(to: url) }
+    }
+
     func tableTitle(_ table: PhraseTable) -> String {
         let kind = table.name.contains("double") ? "双拼" : table.name == "custom_phrase" ? "全拼" : table.name
         let schemas = table.schemas.isEmpty ? "" : " · \(table.schemas.joined(separator: "、"))"
@@ -789,9 +872,8 @@ extension PhrasesView {
     func choosePhraseFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.plainText, .tabSeparatedText]
-        panel.directoryURL = RimeLingoPaths.squirrelUserDir
         panel.prompt = "导入"
-        panel.message = "选择 Rime 短语表（词条<Tab>编码<Tab>权重），重复的词条会自动跳过"
+        panel.message = "可以是搜狗导出的自定义短语、Rime 短语表，或一行一个词的文本。重复的会跳过，没有编码的词自动配上拼音。"
         if panel.runModal() == .OK, let url = panel.url { model.importPhrases(from: url) }
     }
 }

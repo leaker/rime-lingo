@@ -499,6 +499,7 @@ struct CommitTextField: View {
             .onChange(of: value) { _, new in if !focused { text = new } }
             .onSubmit { if text != value { commit(text) } }
             .onChange(of: focused) { _, isFocused in if !isFocused, text != value { commit(text) } }
+            .onClosing { if focused, text != value { commit(text) } }
     }
 }
 

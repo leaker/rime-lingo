@@ -248,7 +248,6 @@ struct OnboardingView: View {
             let missing = Self.samples.filter { !existing.contains($0.code) }
             if !missing.isEmpty {
                 model.updatePhrases { phrases in for sample in missing { _ = phrases.add(.init(text: sample.text, code: sample.code)) } }
-                model.savePhrases()
             }
         }
         go(1)
