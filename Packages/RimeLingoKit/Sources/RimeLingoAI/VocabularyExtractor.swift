@@ -20,8 +20,16 @@ public struct VocabularyExtractor: Sendable {
     忽略常见词。严格只输出 JSON 数组，不要其他文字：[{"text":"词条","note":"简短类别"}]，最多 40 项。
     """
 
+    /// Characters of the pasted text that one run reads.
+    public static let readLimit = 8000
+
+    /// What to tell the user about a text that is longer than one run reads.
+    public static func lengthNote(for text: String) -> String? {
+        text.count > readLimit ? "这段文字有 \(text.count) 字，一次只读前 \(readLimit) 字；其余部分请分开粘贴。" : nil
+    }
+
     public func extract(from text: String, excluding existing: Set<String> = []) async throws -> [Term] {
-        let reply = try await provider.complete(instructions: Self.instructions, prompt: String(text.prefix(8000)))
+        let reply = try await provider.complete(instructions: Self.instructions, prompt: String(text.prefix(Self.readLimit)))
         return try parse(reply, excluding: existing)
     }
 

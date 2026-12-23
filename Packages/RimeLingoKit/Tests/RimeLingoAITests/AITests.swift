@@ -86,6 +86,12 @@ struct AITests {
         await #expect(throws: AIError.self) { try await broken.propose("x") { _ in nil } }
     }
 
+    @Test func saysWhenATextIsLongerThanOneRunReads() {
+        #expect(VocabularyExtractor.lengthNote(for: String(repeating: "字", count: VocabularyExtractor.readLimit)) == nil)
+        let note = VocabularyExtractor.lengthNote(for: String(repeating: "字", count: VocabularyExtractor.readLimit + 1))
+        #expect(note?.contains("8001") == true && note?.contains("8000") == true)
+    }
+
     @Test func extractsTermsWithLocalPinyin() async throws {
         let reply = #"[{"text":"智能体","note":"AI"},{"text":"DeepSeek","note":"品牌"},{"text":"小米SU7","note":"产品"},{"text":"智能体"},{"text":"已有词"}]"#
         let terms = try await VocabularyExtractor(provider: MockProvider(reply: reply)).extract(from: "…", excluding: ["已有词"])

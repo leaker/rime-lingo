@@ -500,6 +500,9 @@ struct AIAssistantView: View {
                     .overlay(alignment: .topLeading) {
                         if sourceText.isEmpty { Text("粘贴一段文章、会议纪要或聊天记录…").foregroundStyle(.tertiary).padding(6).allowsHitTesting(false) }
                     }
+                if let note = VocabularyExtractor.lengthNote(for: sourceText) {
+                    Text(note).font(.caption).foregroundStyle(Theme.warning)
+                }
                 HStack {
                     if let message {
                         Text(messageFollowsApply ? "\(message) · \(model.applyOutcome.phrase)" : message).font(.caption).foregroundStyle(.secondary)
