@@ -71,7 +71,15 @@ extension RimeLingoInputController {
             DebugLog.write("selection start target=\(target.code) length=\(range.length)")
             engine.cancelStatus()
             engine.selectionAnchor = selectionRect(range, client: client)
-            engine.selection.start(capture: capture, target: target)
+            let resolved = selectionTarget(target, text: capture.text)
+            engine.selection.start(capture: capture, target: resolved.target, alreadyIn: resolved.alreadyIn)
+        }
+    }
+
+    /// The language a shortcut's request ends up in for this text (see `SelectionTarget`).
+    func selectionTarget(_ requested: TranslationTarget, text: String) -> SelectionTarget {
+        SelectionTarget.resolve(requested: requested, polishing: InputEngine.shared.features.polishesTranslation) {
+            TextLanguage.isWritten(text, in: $0)
         }
     }
 

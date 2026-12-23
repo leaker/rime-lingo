@@ -117,7 +117,8 @@ public struct SelectionTranslationSession: Sendable, Equatable {
     }
 
     public enum Event: Sendable, Equatable {
-        case targetPressed(TranslationTarget)
+        /// `alreadyIn`: see `SelectionTarget`.
+        case targetPressed(TranslationTarget, alreadyIn: TranslationTarget? = nil)
         case completed(TranslationTag, Result<String, TranslationFailure>)
         case retry
         case replaceRefused(SelectionReplaceBlock)
@@ -134,6 +135,9 @@ public struct SelectionTranslationSession: Sendable, Equatable {
     public let id: UInt64
     public let capture: SelectionCapture
     public private(set) var target: TranslationTarget
+    /// The language that was asked for when the text is already written in it (see
+    /// `SelectionTarget`): the preview then names both, so the direction is plain.
+    public private(set) var alreadyIn: TranslationTarget?
     /// Grows with every request, so only the latest answer is taken.
     public private(set) var attempt: Int
     public private(set) var phase: Phase
@@ -141,10 +145,11 @@ public struct SelectionTranslationSession: Sendable, Equatable {
     /// Set once replacing became unsafe; it stays until the preview closes.
     public private(set) var replaceBlock: SelectionReplaceBlock?
 
-    public init(id: UInt64, capture: SelectionCapture, target: TranslationTarget) {
+    public init(id: UInt64, capture: SelectionCapture, target: TranslationTarget, alreadyIn: TranslationTarget? = nil) {
         self.id = id
         self.capture = capture
         self.target = target
+        self.alreadyIn = alreadyIn
         attempt = 0
         phase = .translating
         translation = nil
@@ -164,11 +169,12 @@ public struct SelectionTranslationSession: Sendable, Equatable {
 
     public mutating func handle(_ event: Event) -> [Effect] {
         switch event {
-        case let .targetPressed(pressed):
+        case let .targetPressed(pressed, source):
             // The current target again: show the preview again, or retry after a failure.
             guard pressed != target else { return canRetryFailure ? startNow() : [.render] }
             // Another target: the same captured text, never a new read.
             target = pressed
+            alreadyIn = source
             return startNow()
 
         case let .completed(tag, result):
@@ -232,7 +238,8 @@ public struct SelectionTranslationSession: Sendable, Equatable {
         // The reason replacing is off, unless a failure has to be shown.
         if status != .failed, let replaceBlock { message = replaceBlock.message }
         return LiveTranslationSnapshot(
-            targetLabel: target.displayName, status: status, text: text ?? "", isStale: false, message: message,
+            targetLabel: alreadyIn.map { "\($0.displayName) → \(target.displayName)" } ?? target.displayName,
+            status: status, text: text ?? "", isStale: false, message: message,
             canSubmit: text != nil && replaceBlock == nil, canRetry: canRetryFailure,
             showsPanel: true)
     }
@@ -323,16 +330,19 @@ public enum SelectionPreviewOwnership {
     public var validTranslation: String? { session?.validTranslation }
 
     /// Starts translating a new capture, ending the current one first.
-    public func start(capture: SelectionCapture, target: TranslationTarget) {
+    public func start(capture: SelectionCapture, target: TranslationTarget, alreadyIn: TranslationTarget? = nil) {
         if session != nil { end() }
         Self.lastID += 1
-        var started = SelectionTranslationSession(id: Self.lastID, capture: capture, target: target)
+        var started = SelectionTranslationSession(id: Self.lastID, capture: capture, target: target, alreadyIn: alreadyIn)
         let effects = started.begin()
         session = started
         run(effects, for: started.id)
     }
 
-    public func targetPressed(_ target: TranslationTarget) { apply(.targetPressed(target)) }
+    public func targetPressed(_ target: TranslationTarget, alreadyIn: TranslationTarget? = nil) {
+        apply(.targetPressed(target, alreadyIn: alreadyIn))
+    }
+
     public func retry() { apply(.retry) }
 
     /// Decides a replacement (see `SelectionTranslationSession.checkReplace`) and records

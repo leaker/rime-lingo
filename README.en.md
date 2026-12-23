@@ -126,11 +126,13 @@ Hy-MT3 only translates the text as written: 翻译时同时润色 (Polish while 
 
 Select text where you can type (a chat field, a document, an editor) and press **⌃⌥⌘E** or **⌃⌥⌘J** (or the shortcut you gave another language). When the translation appears, press **⌥↩** to replace the selection with it, **⌥↩** again to retry after a failure, or **Esc** to close it.
 
+From 0.2.17, when the selected text is already in that language (say **⌃⌥⌘E** on English text), it is translated into Simplified Chinese and the preview is labelled 英语 → 简体中文. With 翻译时同时润色 (polish while translating) on and a translator other than Hy-MT3, the text is polished in place instead.
+
 Selections in read-only content (web page text, PDFs) are not supported.
 
 ### Password fields
 
-In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused. Meanwhile the top of the input menu in the menu bar says so too; Chinese input comes back by itself when you leave the password field.
+In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused. Meanwhile the top of the input menu in the menu bar says so too (from 0.2.17); Chinese input comes back by itself when you leave the password field.
 
 
 ## Configuration

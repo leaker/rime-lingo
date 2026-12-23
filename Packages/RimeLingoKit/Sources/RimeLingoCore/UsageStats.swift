@@ -88,6 +88,13 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
         }
     }
 
+    /// Whether translations are edited as well. Hy-MT3 takes no instructions about style,
+    /// so with it the switch does nothing.
+    public var polishesTranslation: Bool {
+        if case .model = translationSource { return false }
+        return polishTranslation
+    }
+
     /// Chooses the model of the AI assistant. Translation that had no choice of its own yet
     /// keeps what it was using: changing one must not change the other unnoticed.
     public mutating func chooseAIProvider(_ provider: String) {

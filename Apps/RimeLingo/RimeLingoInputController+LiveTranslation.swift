@@ -42,7 +42,8 @@ extension RimeLingoInputController {
         case let .captureSelection(target):
             captureSelection(target)
         case let .retargetSelection(target):
-            liveEngine.selection.targetPressed(target)
+            let resolved = selectionTarget(target, text: liveEngine.selection.session?.capture.text ?? "")
+            liveEngine.selection.targetPressed(resolved.target, alreadyIn: resolved.alreadyIn)
         case let .start(target):
             startLive(target, announce: true)
         case .stop:

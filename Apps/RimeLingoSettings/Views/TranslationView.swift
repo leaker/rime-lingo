@@ -32,7 +32,7 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.liveTranslation }, set: { on in model.updateFeatures { $0.liveTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("实时翻译")
-                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了自己能改的文字时，同一个快捷键翻译选中的部分；网页正文、PDF 这类不能改的文字翻译不了。关掉这个开关后，语言快捷键不再起作用，翻译选中文字也一起停用；快捷菜单里的「翻译」仍然可用。")
+                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了自己能改的文字时，同一个快捷键翻译选中的部分，选中的已经是那种语言时译成简体中文；网页正文、PDF 这类不能改的文字翻译不了。关掉这个开关后，语言快捷键不再起作用，翻译选中文字也一起停用；快捷菜单里的「翻译」仍然可用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -42,7 +42,7 @@ struct TranslationView: View {
                         // Hy-MT3 takes no instructions about style.
                         Text(usesHyMT3
                             ? "Hy-MT3 只按原文翻译，这个开关对它不起作用。"
-                            : "译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用。")
+                            : "译文会更自然通顺，并顺带修正原文里的错别字和标点；仍是一次请求，不会多等。关闭后按原文直译。实时翻译和翻译选中文字都适用；选中的文字已经是要译成的语言时，就地润色，不换语言。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
