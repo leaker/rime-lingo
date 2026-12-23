@@ -1,3 +1,4 @@
+import RimeLingoAI
 import RimeLingoCore
 import SwiftUI
 
@@ -9,6 +10,9 @@ struct TranslationView: View {
     @Binding var selection: Pane?
     /// Why the last recording or restore of a shortcut was refused.
     @State private var refusals: [ShortcutAction: String] = [:]
+
+    /// Why Apple's model cannot translate here right now; nil while it can or is not known yet.
+    @State private var builtInProblem: String?
 
     /// FoundationModels ships with macOS 26; older systems need a custom endpoint.
     private var onDeviceModelSupported: Bool {
@@ -28,7 +32,7 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.liveTranslation }, set: { on in model.updateFeatures { $0.liveTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("实时翻译")
-                        Text("按语言快捷键开启，再按一次关闭。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了文字时，同一个快捷键翻译选中的部分。")
+                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了文字时，同一个快捷键翻译选中的部分。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -49,7 +53,7 @@ struct TranslationView: View {
 
             Section {
                 if bindings.languages.isEmpty {
-                    Text("还没有目标语言。添加一种语言并为它设置快捷键。").foregroundStyle(.secondary)
+                    Text("还没有目标语言，先添加一种。").foregroundStyle(.secondary)
                 }
                 ForEach(bindings.languages, id: \.code) { target in
                     languageRow(target, bindings: bindings)
@@ -69,7 +73,7 @@ struct TranslationView: View {
             } header: {
                 Text("目标语言")
             } footer: {
-                Text("没有快捷键的语言无法开启。无法检测与其他应用或系统快捷键的冲突。")
+                Text("快捷菜单里也能翻译成这里的每种语言，没有快捷键也行。输入法菜单里的「开启实时翻译」用排在第一的语言。设置快捷键时，请避开其他应用和系统正在用的。")
             }
             .disabled(!features.liveTranslation)
 
@@ -93,6 +97,11 @@ struct TranslationView: View {
         .formStyle(.cards)
         .onAppear { TranslationModelLibrary.shared.refresh() }
         .onChange(of: model.activationRevision) { TranslationModelLibrary.shared.refresh() }
+        // Again when the user comes back: Apple Intelligence is turned on in System Settings.
+        .task(id: model.activationRevision) {
+            let availability = await FoundationModelsProvider().availability()
+            builtInProblem = if case let .unavailable(reason) = availability { reason } else { nil }
+        }
     }
 
     // MARK: - Model
@@ -110,6 +119,10 @@ struct TranslationView: View {
                     : "Apple 端侧模型 · 需要 macOS 26",
                 isSelected: source == .builtIn, isEnabled: onDeviceModelSupported
             ) { select(RimeLingoFeatures.builtInTranslation) } trailing: { EmptyView() }
+            if onDeviceModelSupported, source == .builtIn, let builtInProblem {
+                Label("现在无法翻译：\(builtInProblem)。也可以在上面下载 Hy-MT3。", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            }
             VStack(alignment: .leading, spacing: 10) {
                 ModelChoiceRow(
                     title: "自备接口",

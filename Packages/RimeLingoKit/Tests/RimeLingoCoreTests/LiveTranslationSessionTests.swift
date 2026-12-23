@@ -403,7 +403,7 @@ struct LiveTranslationSessionTests {
     @Test func failureMessagesAreShortAndDistinct() {
         let messages = TranslationFailure.allCases.map(\.message)
         #expect(Set(messages).count == TranslationFailure.allCases.count)
-        #expect(messages.allSatisfy { !$0.isEmpty && $0.count <= 12 })
+        #expect(messages.allSatisfy { !$0.isEmpty && $0.count <= 18 })
     }
 
     @Test func targetsNameThemselvesForPromptsAndLabels() {

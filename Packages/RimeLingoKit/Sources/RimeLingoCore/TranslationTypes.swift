@@ -112,12 +112,12 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     case sourceTooLong
     case cancelled
 
-    /// Short reason for the preview panel.
+    /// Short reason for the preview panel; with the page of Settings when that is where it is put right.
     public var message: String {
         switch self {
-        case .providerUnavailable: "模型不可用"
-        case .modelNotDownloaded: "翻译模型还没有下载"
-        case .remoteNotAuthorised: "未允许发送到自备接口"
+        case .providerUnavailable: "现在无法翻译，请看设置 › 翻译"
+        case .modelNotDownloaded: "请在设置 › 翻译下载模型"
+        case .remoteNotAuthorised: "请在设置 › 翻译允许使用接口"
         case .requestFailed: "请求失败"
         case .invalidResponse: "译文无效"
         case .sourceTooLong: "原文过长"
