@@ -324,6 +324,25 @@ struct LiveTranslatorTests {
         #expect(await LiveTranslator.translate(request, features: features) == .failure(.remoteNotAuthorised))
     }
 
+    /// Known before anything is typed, so that turning translation on can say it.
+    @Test func whatStandsInTheWayIsKnownWhenTranslationIsTurnedOn() async {
+        let empty = LocalTranslationModelStore(directory: URL(fileURLWithPath: "/nonexistent-models"))
+        var features = RimeLingoFeatures()
+        features.translationModel = LocalTranslationModel.small.id
+        #expect(await LiveTranslator.problem(features: features, models: empty) == .modelNotDownloaded)
+        features.translationModel = ""
+        features.aiProvider = "openai"
+        features.aiRemoteAllowed = false
+        #expect(await LiveTranslator.problem(features: features, models: empty) == .remoteNotAuthorised)
+        features.aiRemoteAllowed = true
+        features.aiBaseURL = "http://localhost:11434/v1"
+        #expect(await LiveTranslator.problem(features: features, models: empty) == nil)
+
+        let hint = ShortcutBindings(features: features).liveUnavailableHint(for: .english, failure: .modelNotDownloaded)
+        #expect(hint.title == "请在设置 › 翻译下载模型" && hint.keys == "⌃⌥⌘E 关闭")
+        #expect(hint.draftKeys == "↩ 上屏原文   ⌃⌥⌘E 关闭" && hint.readyKeys == hint.draftKeys)
+    }
+
     /// Saved by a version that kept the address as typed.
     @Test func anAddressSavedAsTypedStillWorks() {
         var features = RimeLingoFeatures()

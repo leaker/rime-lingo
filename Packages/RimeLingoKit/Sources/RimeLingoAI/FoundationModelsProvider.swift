@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import RimeLingoCore
 
 /// Apple's on-device model (Apple Intelligence). Nothing leaves the Mac.
 /// FoundationModels ships with macOS 26; on older systems the provider reports itself unavailable.
@@ -8,6 +9,18 @@ public struct FoundationModelsProvider: AIProvider {
     public let displayName = "Apple 端侧模型"
 
     public init() {}
+
+    /// Why the model cannot translate on this Mac, nil when it can.
+    static var translationFailure: TranslationFailure? {
+        guard #available(macOS 26, *) else { return .systemTooOld }
+        guard case let .unavailable(reason) = SystemLanguageModel.default.availability else { return nil }
+        return switch reason {
+        case .deviceNotEligible: .deviceNotEligible
+        case .appleIntelligenceNotEnabled: .appleIntelligenceOff
+        case .modelNotReady: .systemModelNotReady
+        @unknown default: .providerUnavailable
+        }
+    }
 
     public func availability() async -> AIAvailability {
         guard #available(macOS 26, *) else {

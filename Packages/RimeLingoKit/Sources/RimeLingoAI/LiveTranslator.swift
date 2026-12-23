@@ -39,6 +39,18 @@ public struct LiveTranslator: Sendable {
         return .success(LiveTranslator(backend: ProviderTranslationBackend(provider: provider), polish: polish))
     }
 
+    /// What is already known to stand in the way of any translation with these features: a
+    /// model to download, a permission or a key to give, or macOS's own translation not
+    /// being there. Nil when nothing is known against it. Nothing is sent or loaded.
+    public static func problem(
+        features: RimeLingoFeatures, models: LocalTranslationModelStore = .init()
+    ) async -> TranslationFailure? {
+        switch resolve(features: features, models: models) {
+        case let .success(translator): await translator.backend.unavailableFailure()
+        case let .failure(failure): failure
+        }
+    }
+
     /// When the calling task is cancelled this returns `.cancelled` as soon as the backend
     /// lets go, and never a partial text.
     public func translate(_ text: String, into target: TranslationTarget) async -> Result<String, TranslationFailure> {
@@ -46,9 +58,8 @@ public struct LiveTranslator: Sendable {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return .failure(.invalidResponse) }
         if Task.isCancelled { return .failure(.cancelled) }
-        guard await backend.availability().isAvailable else {
-            // A remote provider that is not available is one without a key.
-            return .failure(Task.isCancelled ? .cancelled : backend is ProviderTranslationBackend ? .keyMissing : .providerUnavailable)
+        if let failure = await backend.unavailableFailure() {
+            return .failure(Task.isCancelled ? .cancelled : failure)
         }
         if Task.isCancelled { return .failure(.cancelled) }
         let reply: String

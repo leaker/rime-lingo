@@ -5,8 +5,16 @@ public import RimeLingoCore
 /// Makes one translation at a time.
 public protocol TranslationBackend: Sendable {
     func availability() async -> AIAvailability
+    /// Why no translation can be made right now, nil when one can.
+    func unavailableFailure() async -> TranslationFailure?
     /// One complete translation of `text`. `polish`: see `LiveTranslator.polish`.
     func translate(_ text: String, into target: TranslationTarget, polish: Bool) async throws -> String
+}
+
+extension TranslationBackend {
+    public func unavailableFailure() async -> TranslationFailure? {
+        await availability().isAvailable ? nil : .providerUnavailable
+    }
 }
 
 /// A general language model, which has to be told how to translate.
@@ -32,6 +40,10 @@ public struct OnDeviceTranslationBackend: InstructedTranslationBackend {
         await FoundationModelsProvider().availability()
     }
 
+    public func unavailableFailure() async -> TranslationFailure? {
+        FoundationModelsProvider.translationFailure
+    }
+
     public func respond(instructions: String, prompt: String) async throws -> String {
         guard #available(macOS 26, *) else { throw AIError.unavailable("Apple Intelligence") }
         let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
@@ -49,6 +61,11 @@ public struct ProviderTranslationBackend: InstructedTranslationBackend {
     public init(provider: any AIProvider) { self.provider = provider }
 
     public func availability() async -> AIAvailability { await provider.availability() }
+
+    /// A provider that is not available is one without a key.
+    public func unavailableFailure() async -> TranslationFailure? {
+        await provider.availability().isAvailable ? nil : .keyMissing
+    }
 
     public func respond(instructions: String, prompt: String) async throws -> String {
         try await provider.complete(instructions: instructions, prompt: prompt)

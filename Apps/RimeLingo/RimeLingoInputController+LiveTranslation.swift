@@ -113,7 +113,15 @@ extension RimeLingoInputController {
         draftDidChange()
         // Over an empty draft the hint is the panel; over a draft its keys are the
         // footnote of the translation.
-        if announce { liveEngine.showTranslationHint(liveEngine.shortcutBindings.liveStartedHint(for: target)) }
+        guard announce else { return }
+        liveEngine.showTranslationHint(liveEngine.shortcutBindings.liveStartedHint(for: target))
+        // Known to be unable to translate: said now, not after something was typed.
+        Task { @MainActor [weak self, features = liveEngine.features] in
+            guard let failure = await LiveTranslator.problem(features: features),
+                  let self, self.live === coordinator, self.liveEngine.liveTarget == target else { return }
+            self.liveEngine.showTranslationHint(
+                self.liveEngine.shortcutBindings.liveUnavailableHint(for: target, failure: failure))
+        }
     }
 
     /// The mode is on and this field has no session yet (it got the keyboard after the

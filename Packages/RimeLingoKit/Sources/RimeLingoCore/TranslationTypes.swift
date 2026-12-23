@@ -100,6 +100,8 @@ public struct TranslationTarget: Sendable, Hashable, Codable, CaseIterable {
 public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     /// The model or the API key is not available.
     case providerUnavailable
+    /// Why macOS built-in translation cannot run on this Mac.
+    case systemTooOld, deviceNotEligible, appleIntelligenceOff, systemModelNotReady
     /// The selected local model is not on this Mac.
     case modelNotDownloaded
     /// The remote provider wants a key and has none.
@@ -124,6 +126,10 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     public var message: String {
         switch self {
         case .providerUnavailable: "现在无法翻译，请看设置 › 翻译"
+        case .systemTooOld: "需 macOS 26，见翻译设置"
+        case .deviceNotEligible: "此 Mac 无内置翻译，见翻译设置"
+        case .appleIntelligenceOff: "在系统设置开启 Apple 智能"
+        case .systemModelNotReady: "内置翻译还在下载，请稍后再试"
         case .keyMissing: "请在设置 › AI 助手填写 Key"
         case .modelNotDownloaded: "请在设置 › 翻译下载模型"
         case .remoteNotAuthorised: "请在设置 › 翻译允许使用接口"

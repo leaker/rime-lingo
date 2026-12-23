@@ -355,6 +355,17 @@ public struct ShortcutBindings: Sendable, Equatable {
             draftKeys: line([source, offOverDraft]), readyKeys: line([source, translation, offOverDraft]))
     }
 
+    /// Shown instead of the started hint when it is known that nothing can be translated:
+    /// why, and what to do. The mode is on all the same, so the keys that end it are named.
+    public func liveUnavailableHint(for target: TranslationTarget, failure: TranslationFailure) -> TranslationHint {
+        let toggle = self[.language(target)]
+        let off = toggle.isEmpty ? "菜单栏里可关闭" : "\(HotkeyFormatter.display(toggle)) 关闭"
+        let overDraft = ["↩ 上屏原文", toggle.isEmpty ? "esc 上屏原文并关闭" : off].joined(separator: Self.hintSeparator)
+        return TranslationHint(
+            targetLabel: target.displayName, title: failure.message, keys: off, duration: .seconds(6),
+            draftKeys: overDraft, readyKeys: overDraft)
+    }
+
     /// Shown once when live translation is turned off. `committedSource`: a draft was
     /// pending and its source text went into the app.
     public static func liveStoppedHint(committedSource: Bool) -> TranslationHint {
