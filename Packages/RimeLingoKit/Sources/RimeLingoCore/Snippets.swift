@@ -20,6 +20,23 @@ public struct Snippets: Sendable, Codable, Equatable {
 
     public init(categories: [Category] = []) { self.categories = categories }
 
+    /// A category taken out, with what undoing it needs.
+    public struct RemovedCategory: Sendable, Equatable {
+        public var category: Category
+        public var index: Int
+    }
+
+    public mutating func removeCategory(_ id: Category.ID) -> RemovedCategory? {
+        guard let index = categories.firstIndex(where: { $0.id == id }) else { return nil }
+        return RemovedCategory(category: categories.remove(at: index), index: index)
+    }
+
+    /// Back where it was, or at the end of a list that got shorter.
+    public mutating func restore(_ removed: RemovedCategory) {
+        guard !categories.contains(where: { $0.id == removed.category.id }) else { return }
+        categories.insert(removed.category, at: min(removed.index, categories.count))
+    }
+
     /// Names offered when adding a category.
     public static let presetNames = ["证件", "手机号", "地址", "邮箱", "银行卡", "公司信息", "常用回复"]
 

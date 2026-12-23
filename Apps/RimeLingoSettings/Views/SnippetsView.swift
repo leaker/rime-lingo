@@ -12,6 +12,8 @@ struct SnippetsView: View {
     /// Counts moves, so that rows start anew after one.
     @State private var moves = 0
     @State private var removed: (category: UUID, index: Int, text: String)?
+    /// The category deleted last, until another one is or the page is left.
+    @State private var removedCategory: Snippets.RemovedCategory?
 
     var body: some View {
         let snippets = model.snippets
@@ -114,6 +116,14 @@ struct SnippetsView: View {
             }
 
             Section {
+                if let removedCategory {
+                    HStack(spacing: 12) {
+                        Text("已删除分类「\(removedCategory.category.name)」").foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        Button("撤销", action: restoreCategory).buttonStyle(.link)
+                    }
+                    .font(.caption)
+                }
                 Menu {
                     ForEach(Snippets.presetNames.filter { name in !snippets.categories.contains { $0.name == name } }, id: \.self) { name in
                         Button(name) { model.updateSnippets { $0.categories.append(.init(name: name, items: [""])) } }
@@ -135,7 +145,7 @@ struct SnippetsView: View {
             Button("删除", role: .destructive) { delete(category.id) }
             Button("取消", role: .cancel) {}
         } message: { category in
-            Text("里面的 \(category.items.count { !$0.isEmpty }) 条内容会一起删除，不能恢复。")
+            Text("里面的 \(category.items.count { !$0.isEmpty }) 条内容会一起删除。离开这一页之前可以撤销。")
         }
     }
 
@@ -143,8 +153,17 @@ struct SnippetsView: View {
     private func finishTyping() { NotificationCenter.default.post(name: .finishEditing, object: nil) }
 
     private func delete(_ category: UUID) {
-        model.updateSnippets { $0.categories.removeAll { $0.id == category } }
+        var taken: Snippets.RemovedCategory?
+        model.updateSnippets { taken = $0.removeCategory(category) }
+        removedCategory = taken
         removed = nil
+    }
+
+    private func restoreCategory() {
+        guard let removedCategory else { return }
+        finishTyping()
+        model.updateSnippets { $0.restore(removedCategory) }
+        self.removedCategory = nil
     }
 
     private func moveUp(_ index: Int, in category: UUID) {

@@ -42,3 +42,17 @@ struct SnippetsTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "{ broken")
     }
 }
+
+struct SnippetsCategoryUndoTests {
+    @Test func aDeletedCategoryComesBackWhereItWas() throws {
+        let first = Snippets.Category(name: "a", items: ["1"]), second = Snippets.Category(name: "b", items: ["2", "3"])
+        var snippets = Snippets(categories: [first, second])
+        let taken = snippets.removeCategory(first.id)
+        let removed = try #require(taken)
+        #expect(snippets.categories == [second])
+        snippets.restore(removed)
+        snippets.restore(removed)
+        #expect(snippets.categories == [first, second])
+        #expect(snippets.removeCategory(UUID()) == nil)
+    }
+}
