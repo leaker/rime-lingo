@@ -149,7 +149,7 @@ Click the input method icon in the menu bar and choose "灵译输入法设置…
 
 ### Migrating from Squirrel
 
-On the "概览" (Overview) page click "导入" (Import) to bring over your Squirrel schemas and custom configuration. Importing does not change `~/Library/Rime`.
+On the "概览" (Overview) page click "导入 RIME 配置" (Import RIME configuration) to bring over your Squirrel schemas and custom configuration. Importing does not change `~/Library/Rime`.
 
 ### Where data is kept
 
@@ -169,7 +169,7 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 ## Updates and removal
 
 - **Updates**: RimeLingo checks for a new version once a day, verifies its signature and installs it while the Mac is idle. You can turn this off on the "概览" (Overview) page.
-- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app`. To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too), `~/Library/Application Support/RimeLingo` and `~/Library/Logs/RimeLingo`.
+- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app` (these folders are normally hidden: in Finder press ⇧⌘G and paste the path). To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too), `~/Library/Application Support/RimeLingo` and `~/Library/Logs/RimeLingo`.
 
 ## Troubleshooting
 

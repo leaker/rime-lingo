@@ -148,7 +148,7 @@ Hy-MT3 只按原文翻译，「翻译时同时润色」对它不起作用。
 
 ### 从鼠须管迁移
 
-在设置的「概览」页点「导入」，可以把鼠须管的方案和自定义配置带过来。导入不会修改 `~/Library/Rime`。
+在设置的「概览」页点「导入 RIME 配置」，可以把鼠须管的方案和自定义配置带过来。导入不会修改 `~/Library/Rime`。
 
 ### 数据位置
 
@@ -168,7 +168,7 @@ Hy-MT3 只按原文翻译，「翻译时同时润色」对它不起作用。
 ## 更新与卸载
 
 - **更新**：每天检查一次新版本，校验签名后在空闲时自动安装。可以在设置的「概览」页关闭。
-- **卸载**：在「系统设置 › 键盘 › 输入法」里移除灵译输入法，再删除 `~/Library/Input Methods/RimeLingo.app`。需要连同数据一起清除时，再删除 `~/Library/RimeLingo`（下载的翻译模型也在里面）、`~/Library/Application Support/RimeLingo` 和 `~/Library/Logs/RimeLingo`。
+- **卸载**：在「系统设置 › 键盘 › 输入法」里移除灵译输入法，再删除 `~/Library/Input Methods/RimeLingo.app`（这些文件夹平时看不到，在访达里按 ⇧⌘G，粘贴路径即可打开）。需要连同数据一起清除时，再删除 `~/Library/RimeLingo`（下载的翻译模型也在里面）、`~/Library/Application Support/RimeLingo` 和 `~/Library/Logs/RimeLingo`。
 
 ## 常见问题
 

@@ -449,7 +449,7 @@ private struct SubscriptionsSection: View {
             }
         } footer: {
             if model.subscriptions.isEmpty && !adding {
-                Text("粘贴兼容 RIME 的单表链接即可添加词库。每个词库可设为每天、每周自动更新或仅手动；新词在你停止打字后自动生效。")
+                Text("粘贴词库文件的链接即可添加词库。每个词库可设为每天、每周自动更新或仅手动；新词在你停止打字后自动生效。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.subscriptions.count >= SubscriptionManager.maxSubscriptions {
@@ -999,7 +999,7 @@ struct SyncView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("立即同步").font(.body.weight(.medium))
-                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。不会自动同步，每台 Mac 都要点一次；短语、常用语和设置用下面的备份带过去。").font(.caption).foregroundStyle(.secondary)
+                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。不会自动同步：每台 Mac 都点一次，再回到第一台点一次，几台就都有了；短语、常用语和设置用下面的备份带过去。").font(.caption).foregroundStyle(.secondary)
                         if let date = model.lastSync {
                             Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                         }

@@ -1043,6 +1043,13 @@ final class SettingsModel {
             let safety = try backupManager.restore(opened)
             backupNotice = "已恢复。恢复前的配置已自动备份为「\(safety.lastPathComponent)」"
             backupBeforeRestore = safety
+            // Models are gigabytes and stay out of the backup.
+            let library = TranslationModelLibrary.shared
+            library.refresh()
+            if case let .model(id) = RimeLingoFeatures.load(paths).translationSource, let missing = LocalTranslationModel.all.first(where: { $0.id == id }),
+               library.state(of: missing) != .ready {
+                backupNotice? += "。翻译用的 Hy-MT3 不在备份里，请到「翻译」页下载"
+            }
         } catch {
             lastError = "恢复失败：\(userText(error))"
             return
