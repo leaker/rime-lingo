@@ -146,6 +146,15 @@ final class SettingsModel {
         return enabled("com.leelib.inputmethod.rimelingo") == false ? .needsRelogin : .ready
     }
 
+    static let inputSourceChanged = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
+
+    /// Whether RimeLingo is the input method in use.
+    static var isTypingWithRimeLingo: Bool {
+        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return false }
+        return (Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String).hasPrefix("com.leelib.inputmethod.rimelingo")
+    }
+
     /// Whether RimeLingo can be switched to right now.
     var isInputSourceEnabled: Bool { inputSourceState == .ready }
     var isDeployed: Bool { FileManager.default.fileExists(atPath: paths.builtConfig("default").path) }

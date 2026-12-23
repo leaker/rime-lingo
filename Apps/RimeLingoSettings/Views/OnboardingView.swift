@@ -147,7 +147,8 @@ struct OnboardingView: View {
             Button(primaryTitle) { primaryAction() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+                // In the practice field Return belongs to the input method.
+                .keyboardShortcut(step == .practice ? nil : .defaultAction)
                 .disabled(applying)
         }
         .frame(maxWidth: 640)
@@ -642,6 +643,7 @@ private struct PracticeStep: View {
     @State private var reported: Set<Report> = []
     /// Why Apple's model cannot translate on this Mac; nil while it can or is not known yet.
     @State private var builtInProblem: String?
+    @State private var usesRimeLingo = SettingsModel.isTypingWithRimeLingo
     @FocusState private var focused: Bool
     let samples: [(code: String, text: String, title: String)]
 
@@ -715,6 +717,10 @@ private struct PracticeStep: View {
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(done.contains(index) ? Theme.success : Theme.accent.opacity(0.5), lineWidth: done.contains(index) ? 2 : 1))
+                if !usesRimeLingo {
+                    Label("现在用的是别的输入法。按 ⌃空格，或点菜单栏右侧的输入法图标，换成「灵译输入法」。", systemImage: "keyboard.badge.ellipsis")
+                        .font(.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                }
                 if task.translates, !done.contains(index), let translationProblem { downloadOffer(translationProblem) }
                 if done.contains(index) {
                     Label(index + 1 < all.count ? "完成，下一项…" : task.after.map { "完成。\($0)" } ?? "全部完成", systemImage: "checkmark.seal.fill")
@@ -746,6 +752,8 @@ private struct PracticeStep: View {
         }
         .onChange(of: text) { _, value in evaluate(value) }
         .onChange(of: reported) { evaluate(text) }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: SettingsModel.inputSourceChanged)
+            .receive(on: DispatchQueue.main)) { _ in usesRimeLingo = SettingsModel.isTypingWithRimeLingo }
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.leelib.rimelingo.menu.opened"))) { _ in
             reported.insert(.menuOpened)
         }
@@ -803,8 +811,9 @@ private struct DoneStep: View {
             (model.menuKeys, "快捷菜单", "打字时\(model.features.menuHoldKey == .off ? "按一下" : "长按")：常用语、符号、高频词、翻译"),
             (model.keys(.aiActions), "处理选中或刚打的文字",
              model.features.aiPolish ? "翻译、润色、简繁转换，或你自己写的动作" : "翻译、简繁转换；打开「AI 助手」后还能润色"),
+        ] + (model.setting("keys.toggle_traditionalization").flatMap(model.value)?.boolValue == false ? [] : [
             ("⌃⇧4", "简繁切换", "临时切换输出简体或繁体")
-        ] + (model.features.liveTranslation ? language.map {
+        ]) + (model.features.liveTranslation ? language.map {
             [(HotkeyFormatter.display(bindings[.language($0)]), "边打字边翻译", "再按一次关闭；选中文字时按它，翻译选中的部分")]
         } ?? [] : [])
         VStack(spacing: 10) {
