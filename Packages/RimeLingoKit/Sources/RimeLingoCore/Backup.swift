@@ -133,29 +133,40 @@ public struct BackupManager: Sendable {
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
-    /// Where a restored snapshot goes: the folder syncing reads, so that it is merged. The
-    /// default one when the chosen folder is not there (e.g. a drive not plugged in).
-    private var restoreSyncDirectory: URL {
+    /// Where restored snapshots go, and whose they are. Read from `installation.yaml` once,
+    /// before a restore writes anything: what a backup brings must not be able to move it.
+    struct SyncTarget {
+        /// The folder syncing reads, so that a restored snapshot is merged.
+        let directory: URL
+        /// A chosen folder is shared with other Macs.
+        let shared: Bool
+        let installationID: String?
+    }
+
+    /// The chosen sync folder, or the default one when it is not there (e.g. a drive not
+    /// plugged in).
+    var syncTarget: SyncTarget {
+        let id = SettingsStore(paths: paths).installationInfo()["installation_id"]?.stringValue
         var isDirectory: ObjCBool = false // follows a link: the user may have chosen one
         if let custom = customSyncDirectory, FileManager.default.fileExists(atPath: custom.path, isDirectory: &isDirectory),
            isDirectory.boolValue {
-            return custom
+            return SyncTarget(directory: custom, shared: true, installationID: id)
         }
-        return paths.userDataDir.appendingPathComponent("sync")
+        return SyncTarget(directory: paths.userDataDir.appendingPathComponent("sync"), shared: customSyncDirectory != nil,
+                          installationID: id)
     }
 
     /// The trusted folder a restored file belongs in.
-    private func restoreRoot(_ relative: String) -> URL {
+    private func restoreRoot(_ relative: String, sync: SyncTarget) -> URL {
         if relative.hasPrefix("stats/") { return statsDirectory }
-        return relative.hasPrefix("rime/sync/") ? restoreSyncDirectory : paths.userDataDir
+        return relative.hasPrefix("rime/sync/") ? sync.directory : paths.userDataDir
     }
 
     /// A chosen sync folder is shared with other Macs: a newer snapshot of one of them is not
     /// put back to the backup's. This Mac's own is, and syncing writes it anew after the merge.
-    private func keepsNewerSnapshot(_ relative: String, at target: URL, than source: URL) -> Bool {
+    private func keepsNewerSnapshot(_ relative: String, at target: URL, than source: URL, sync: SyncTarget) -> Bool {
         let parts = relative.split(separator: "/").map(String.init)
-        guard parts.count == 4, parts[1] == "sync", customSyncDirectory != nil,
-              parts[2] != SettingsStore(paths: paths).installationInfo()["installation_id"]?.stringValue else { return false }
+        guard parts.count == 4, parts[1] == "sync", sync.shared, parts[2] != sync.installationID else { return false }
         func modified(_ url: URL) -> Date? {
             (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         }
@@ -262,8 +273,9 @@ public struct BackupManager: Sendable {
     /// The files restoring `opened` would add rather than replace. Going back afterwards takes
     /// them away again: the safety copy cannot name what was not there.
     public func additions(of opened: Opened) -> [String] {
-        opened.manifest.files.keys.filter { relative in
-            guard let target = try? restoreTarget(relative) else { return false }
+        let sync = syncTarget
+        return opened.manifest.files.keys.filter { relative in
+            guard let target = try? restoreTarget(relative, sync: sync) else { return false }
             return !FileManager.default.fileExists(atPath: target.path)
         }.sorted()
     }
@@ -276,12 +288,13 @@ public struct BackupManager: Sendable {
         let fm = FileManager.default
         defer { try? fm.removeItem(at: opened.staging) }
         try Self.validateTree(opened.staging)
+        let sync = syncTarget
         // Check every destination before making even the safety copy or deleting a layer.
         let targets = try opened.manifest.files.keys.sorted().map { relative in
-            (relative, try restoreTarget(relative))
+            (relative, try restoreTarget(relative, sync: sync))
         }
         let removed = try removing.filter { opened.manifest.files[$0] == nil }.map { relative in
-            (relative, try restoreTarget(relative))
+            (relative, try restoreTarget(relative, sync: sync))
         }
         let directories = Self.replacementDirectories.filter { directory in
             opened.manifest.version >= 2 || opened.manifest.files.keys.contains { $0.hasPrefix(directory + "/") }
@@ -336,14 +349,14 @@ public struct BackupManager: Sendable {
                 try fm.createDirectory(at: layer, withIntermediateDirectories: false)
             }
             for (relative, target) in removed where !directories.contains(where: { relative.hasPrefix($0 + "/") }) {
-                try preserve(target, inside: restoreRoot(relative))
+                try preserve(target, inside: restoreRoot(relative, sync: sync))
             }
             for (relative, target) in targets {
-                _ = try restoreTarget(relative)
+                _ = try restoreTarget(relative, sync: sync)
                 let source = opened.content.appendingPathComponent(relative)
-                if keepsNewerSnapshot(relative, at: target, than: source) { continue }
+                if keepsNewerSnapshot(relative, at: target, than: source, sync: sync) { continue }
                 if !directories.contains(where: { relative.hasPrefix($0 + "/") }) {
-                    try preserve(target, inside: restoreRoot(relative))
+                    try preserve(target, inside: restoreRoot(relative, sync: sync))
                 }
                 try createParents(of: target)
                 try fm.copyItem(at: source, to: target)
@@ -374,29 +387,45 @@ public struct BackupManager: Sendable {
 
     // MARK: - Helpers
 
+    /// The name as the volume compares it: the usual one takes `Sync`, `SYNC` and `ſync` for
+    /// `sync`. Every rule below that names a file or folder is checked against this.
+    static func volumeName(_ name: String) -> String { name.folding(options: .caseInsensitive, locale: nil) }
+
+    /// Files RIME keeps per installation, and the ones RimeLingo composes.
+    static func isPerInstallationFile(_ name: String) -> Bool {
+        let name = volumeName(name)
+        return name.hasSuffix(".custom.yaml") || ["installation.yaml", "user.yaml"].contains(name)
+    }
+
     static func isRootFile(_ name: String) -> Bool {
         // Plain configs (`pinyin.yaml`, `symbols.yaml`) and the preset vocabulary are what
         // schemas include; composed `*.custom.yaml` and per-installation files are not kept.
-        name.hasSuffix(".yaml") && !name.hasSuffix(".custom.yaml") && !["installation.yaml", "user.yaml"].contains(name)
-            || name.hasSuffix(".lua") || name.hasSuffix(".txt") && (name.contains("custom_phrase") || name.hasPrefix("essay"))
+        guard !isPerInstallationFile(name) else { return false }
+        let name = volumeName(name)
+        return name.hasSuffix(".yaml") || name.hasSuffix(".lua")
+            || name.hasSuffix(".txt") && (name.contains("custom_phrase") || name.hasPrefix("essay"))
     }
 
     static func isAllowedFile(_ relative: String) -> Bool {
         let parts = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2, !parts.contains(where: {
-            let name = $0.lowercased()
+            let name = volumeName($0)
             return name.isEmpty || name.hasPrefix(".") || name.contains("\\") || name.contains("\0")
                 || name == "build" || name.hasSuffix(".userdb") || name == "lock" || name.hasSuffix(".lock")
         }) else { return false }
         if parts[0] == "stats" { return true }
         guard parts[0] == "rime" else { return false }
-        if parts[1] == "rimelingo" {
-            guard parts.count >= 3, rimelingoEntries.contains(parts[2]) else { return false }
+        // The folders with rules of their own are taken in their exact spelling only: another
+        // one (`Sync`, `RimeLingo`) is the same folder on the volume, and would skip the rule.
+        let folder = volumeName(parts[1])
+        if folder == "rimelingo" {
+            guard parts[1] == folder, parts.count >= 3, rimelingoEntries.contains(parts[2]) else { return false }
             return ["generated", "imported", "subscriptions", "packages"].contains(parts[2]) ? parts.count >= 4 : parts.count == 3
         }
-        if parts[1] == "sync" { return parts.count == 4 && parts[3].hasSuffix(".userdb.txt") }
-        guard !excludedRootDirectories.contains(parts[1]) else { return false }
-        return parts.count > 2 || isRootFile(parts[1])
+        if folder == "sync" { return parts[1] == folder && parts.count == 4 && parts[3].hasSuffix(".userdb.txt") }
+        guard !excludedRootDirectories.contains(folder) else { return false }
+        // Nor a folder where a per-installation file belongs.
+        return parts.count > 2 ? !isPerInstallationFile(parts[1]) : isRootFile(parts[1])
     }
 
     /// Inspect all extracted members, including ones omitted from the manifest, without
@@ -428,9 +457,9 @@ public struct BackupManager: Sendable {
         }
     }
 
-    func restoreTarget(_ relative: String) throws -> URL {
+    func restoreTarget(_ relative: String, sync: SyncTarget) throws -> URL {
         guard Self.isAllowedFile(relative) else { throw BackupError.unsafePath(relative) }
-        let root = restoreRoot(relative)
+        let root = restoreRoot(relative, sync: sync)
         // The archive names them `stats/…`, `rime/sync/…` and `rime/…`; each root has its own.
         let prefix = relative.hasPrefix("stats/") ? "stats/" : relative.hasPrefix("rime/sync/") ? "rime/sync/" : "rime/"
         let target = root.appendingPathComponent(String(relative.dropFirst(prefix.count)))

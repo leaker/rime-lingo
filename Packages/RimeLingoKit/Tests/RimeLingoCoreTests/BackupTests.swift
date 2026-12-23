@@ -167,11 +167,44 @@ struct BackupTests {
 
     @Test(arguments: ["rime/my.userdb/000001.ldb", "rime/my.userdb", "rime/build/default.yaml",
                       "rime/rimelingo/.lock", "rime/my_dicts/LOCK", "rime/lua/session.lock", "stats/build/cache",
-                      "rime/../outside.lua", "rime//bad.lua", "rime/rimelingo/cache/secret", "rime/installation.yaml"])
+                      "rime/../outside.lua", "rime//bad.lua", "rime/rimelingo/cache/secret", "rime/installation.yaml",
+                      // Spellings the volume takes for a protected name.
+                      "rime/Installation.yaml", "rime/USER.yaml", "rime/default.Custom.yaml", "rime/Sync/dev-1/words.lua",
+                      "rime/\u{17F}ync/dev-1/words.lua", "rime/RimeLingo/features.json", "rime/rimelingo/Features.json",
+                      "rime/CN_dicts/8105.dict.yaml", "rime/Trash/old.yaml", "rime/installation.yaml/words.lua",
+                      "Rime/my.schema.yaml", "rime/my_dicts/Lock", "rime/My.UserDB/000001.ldb"])
     func refusesProtectedOrInvalidManifestPaths(relative: String) throws {
         defer { try? FileManager.default.removeItem(at: root) }
+        #expect(!BackupManager.isAllowedFile(relative))
         let archive = try makeArchive(files: [relative: "untrusted"])
         #expect(throws: BackupManager.BackupError.self) { try manager.open(archive) }
+    }
+
+    @Test(arguments: ["rime/Pinyin.YAML", "rime/lua/Helper.lua", "rime/my_dicts/Words.dict.yaml", "rime/我的词库.dict.yaml",
+                      "rime/sync/Dev-1/rime_ice.userdb.txt", "rime/rimelingo/generated/Default.yaml", "stats/2026-10-01.json"])
+    func keepsTheUsersOwnSpellings(relative: String) {
+        #expect(BackupManager.isAllowedFile(relative))
+    }
+
+    /// `installation.yaml` says where the frequencies go and whose they are. It is read before
+    /// anything is written, so it is the Mac's own even if a later rule let a backup replace it.
+    @Test func readsTheSyncFolderBeforeWritingAnything() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let chosen = root.appendingPathComponent("Cloud/sync")
+        try fm.createDirectory(at: chosen, withIntermediateDirectories: true)
+        try "installation_id: x\nsync_dir: \(chosen.path)\n".write(
+            to: paths.userDataDir.appendingPathComponent("installation.yaml"), atomically: true, encoding: .utf8)
+        let target = manager.syncTarget
+        let elsewhere = root.appendingPathComponent("Elsewhere")
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try "installation_id: y\nsync_dir: \(elsewhere.path)\n".write(
+            to: paths.userDataDir.appendingPathComponent("installation.yaml"), atomically: true, encoding: .utf8)
+        #expect(target.directory.path == chosen.path)
+        #expect(target.shared)
+        #expect(target.installationID == "x")
+        #expect(try manager.restoreTarget("rime/sync/y/rime_ice.userdb.txt", sync: target).path
+            == chosen.appendingPathComponent("y/rime_ice.userdb.txt").path)
     }
 
     @Test func enforcesExpandedMemberAndByteLimits() throws {
