@@ -187,9 +187,29 @@ public struct SubscriptionManager: Sendable {
         /// IDs whose cached bytes actually changed, independent of entry counts/badges.
         public var changedIDs: [String] = []
         public var deferredCount: Int = 0
+        /// IDs whose server gave no answer at all; they stay due.
+        public var unreachedIDs: [String] = []
         /// Download/validation or persistence errors for individual subscriptions.
         public var errors: [String: String] = [:]
         public var changed: Bool { !changedIDs.isEmpty }
+
+        /// What a check asked for by the user came to, in one sentence, with the feeds' names.
+        public func summary(of subscriptions: [VocabularySubscription]) -> String {
+            func names(_ ids: [String], _ detail: (String) -> String = { _ in "" }) -> String {
+                ids.prefix(3).map { id in (subscriptions.first { $0.id == id }?.name ?? id) + detail(id) }
+                    .joined(separator: "、") + (ids.count > 3 ? " 等" : "")
+            }
+            let failed = checkedIDs.filter { errors[$0] != nil && !unreachedIDs.contains($0) }
+            let checked = checkedIDs.count - failed.count - unreachedIDs.count
+            var problems: [String] = []
+            if !unreachedIDs.isEmpty { problems.append("\(unreachedIDs.count) 个没连上：\(names(unreachedIDs))") }
+            if !failed.isEmpty { problems.append("\(failed.count) 个出错：\(names(failed) { "（\(errors[$0] ?? "")）" })") }
+            var parts: [String] = []
+            if checked > 0 { parts.append("\(checked) 个已检查" + (changed ? "（\(changedIDs.count) 个内容更新）" : "")) }
+            if !problems.isEmpty { parts.append(problems.joined(separator: "；")) }
+            if deferredCount > 0 { parts.append("另有 \(deferredCount) 个将在下次检查") }
+            return parts.isEmpty ? "没有需要检查的词库。" : parts.joined(separator: "，") + "。"
+        }
     }
 
     public struct Response: Sendable {
@@ -205,6 +225,8 @@ public struct SubscriptionManager: Sendable {
     public struct UpdateResult: Sendable {
         public let item: VocabularySubscription
         public let contentChanged: Bool
+        /// The server gave no answer: nothing was checked.
+        public var unreached = false
 
         /// Preserve item field reads for existing CLI/settings callers.
         public subscript<Value>(dynamicMember keyPath: KeyPath<VocabularySubscription, Value>) -> Value {
@@ -366,14 +388,15 @@ public struct SubscriptionManager: Sendable {
             var item = list[index]
             // Nothing was asked of the feed while the network was away: it is still due, and
             // the next pass tries again instead of a day or a week later. A server that cannot
-            // be found is said as well: the network may be fine and the feed gone.
-            if case let .failure(error) = fetched, !force, let reachability = Self.unreached(error) {
-                if reachability == .server {
+            // be found is said as well: the network may be fine and the feed gone. So is
+            // anything a check asked for by the user ran into.
+            if case let .failure(error) = fetched, let reachability = Self.unreached(error) {
+                if force || reachability == .server {
                     item.lastError = userText(error)
                     list[index] = item
                     try save(list)
                 }
-                return UpdateResult(item: item, contentChanged: false)
+                return UpdateResult(item: item, contentChanged: false, unreached: true)
             }
             item.lastChecked = now
             var contentChanged = false
@@ -432,7 +455,7 @@ public struct SubscriptionManager: Sendable {
     private static func unreached(_ error: any Error) -> Unreached? {
         switch (error as? URLError)?.code {
         case .notConnectedToInternet, .networkConnectionLost: .network
-        case .dnsLookupFailed, .cannotFindHost, .timedOut: .server
+        case .dnsLookupFailed, .cannotFindHost, .cannotConnectToHost, .timedOut: .server
         default: nil
         }
     }
@@ -458,8 +481,9 @@ public struct SubscriptionManager: Sendable {
         for item in selected {
             let before = try? PackageManager.sha256(of: cacheURL(item.id))
             do {
-                if let after = try await update(id: item.id, force: mode == .manual, now: now), let error = after.lastError {
-                    result.errors[item.id] = error
+                if let after = try await update(id: item.id, force: mode == .manual, now: now) {
+                    if after.unreached { result.unreachedIDs.append(item.id) }
+                    if let error = after.lastError { result.errors[item.id] = error }
                 }
             } catch {
                 result.errors[item.id] = userText(error)

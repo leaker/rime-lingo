@@ -931,10 +931,8 @@ final class SettingsModel {
         defer { subscriptionActivity = nil; revision += 1 }
         let manager = SubscriptionManager(paths: paths)
         let result = await manager.refresh(mode: .manual)
-        lastError = result.errors.isEmpty ? nil : "词库检查失败：" +
-            result.errors.sorted { $0.key < $1.key }.prefix(3).map { "\($0.key)：\($0.value)" }.joined(separator: "；")
-        subscriptionNotice = "已检查 \(result.checkedIDs.count) 个词库，\(result.changedIDs.count) 个内容更新" +
-            (result.deferredCount > 0 ? "；另有 \(result.deferredCount) 个将在下次检查。" : "。")
+        lastError = nil
+        subscriptionNotice = result.summary(of: manager.subscriptions())
         revision += 1
         if result.changed { await deploy() }
     }

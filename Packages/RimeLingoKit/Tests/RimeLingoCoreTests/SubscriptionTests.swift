@@ -831,3 +831,29 @@ extension SubscriptionTests {
         #expect(manager.subscriptions().count == 1)
     }
 }
+
+extension SubscriptionTests {
+    @Test func aManualCheckNamesWhatCouldNotBeReachedAndLeavesItDue() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let working = SubscriptionManager(paths: paths) { _, _ in
+            .init(data: Data("新词\txin ci\t60\n".utf8), etag: nil, lastModified: nil, status: 200)
+        }
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        for (url, name) in [("a", "甲库"), ("b", "乙库"), ("c", "丙库")] {
+            let added = try await working.add(url: "https://example.invalid/\(url).txt", name: name)
+            _ = try await working.update(id: added.id, force: true, now: start)
+        }
+        let offline = SubscriptionManager(paths: paths) { url, _ in
+            if url.lastPathComponent == "b.txt" { throw URLError(.notConnectedToInternet) }
+            if url.lastPathComponent == "c.txt" { throw SubscriptionError.http(404) }
+            return .init(data: Data("新词\txin ci\t60\n".utf8), etag: nil, lastModified: nil, status: 200)
+        }
+        let later = start.addingTimeInterval(60)
+        let result = await offline.refresh(mode: .manual, now: later)
+        let list = offline.subscriptions()
+        #expect(result.unreachedIDs == ["b"])
+        #expect(list.map(\.lastChecked) == [later, start, later])
+        #expect(list[1].lastError != nil)
+        #expect(result.summary(of: list) == "1 个已检查，1 个没连上：乙库；1 个出错：丙库（下载失败（HTTP 404））。")
+    }
+}
