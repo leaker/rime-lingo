@@ -48,6 +48,15 @@ public struct SettingCatalog: Sendable, Decodable {
         public let items: [ConfigValue]?
         public let doc: String?
 
+        /// A value the way Settings names it: 开 / 关, the title of an option, anything else as it is.
+        public func text(for value: ConfigValue?) -> String {
+            guard let value else { return "—" }
+            if let option = options?.first(where: { $0.value == value || $0.value.stringValue == value.stringValue }) { return option.title }
+            if type == .bool, let on = value.boolValue { return on ? "开" : "关" }
+            if let list = value.listValue { return list.compactMap(\.stringValue).joined(separator: "、") }
+            return value.stringValue ?? "—"
+        }
+
         public func target(schemaID: String?) -> ConfigTarget? {
             ConfigTarget(file: file, schemaID: schemaID)
         }

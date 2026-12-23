@@ -277,6 +277,9 @@ struct AIAssistantView: View {
                     Text(onDeviceModelSupported ? "Apple 端侧模型（本机，推荐）" : "Apple 端侧模型（需要 macOS 26）").tag("apple")
                     Text("OpenAI 兼容接口（自备 Key）").tag("openai")
                 }
+                if case .model = model.features.translationSource {
+                    Text("Hy-MT3 只用来翻译；润色、自定义动作和本页的工具用这里选的模型。").font(.caption).foregroundStyle(.secondary)
+                }
                 if usesEndpoint {
                     LabeledContent("接口地址") {
                         CommitTextField(value: baseURL, placeholder: "https://api.openai.com/v1", maxWidth: 320, commit: saveAddress)
@@ -445,9 +448,9 @@ struct AIAssistantView: View {
                         HStack {
                             Text(proposal.setting.title)
                             Spacer()
-                            Text(proposal.current?.stringValue ?? "—").foregroundStyle(.secondary).strikethrough()
+                            Text(proposal.setting.text(for: proposal.current)).foregroundStyle(.secondary).strikethrough()
                             Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                            Text(proposal.proposed.stringValue ?? "").fontWeight(.medium)
+                            Text(proposal.setting.text(for: proposal.proposed)).fontWeight(.medium)
                         }
                     }
                     ForEach(result.rejected, id: \.self) { Label($0, systemImage: "xmark.circle").font(.caption).foregroundStyle(Theme.warning) }
