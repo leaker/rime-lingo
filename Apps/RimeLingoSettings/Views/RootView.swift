@@ -178,7 +178,7 @@ struct DeployStatus: View {
             case let .failed(action, message):
                 Label(ActionStatus.failureTitle(action), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.warning)
-                    .help(message)
+                StatusDetails(text: message)
             case let .done(action) where !model.hasPendingChanges:
                 if !model.justImported || model.importWarnings.isEmpty {
                     Label(ActionStatus.doneTitle(action), systemImage: "checkmark.circle.fill")
@@ -188,7 +188,7 @@ struct DeployStatus: View {
                 } else {
                     Label("配置已生效，导入有提醒", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
-                        .help(model.importWarnings.joined(separator: "\n"))
+                    StatusDetails(text: model.importWarnings.joined(separator: "\n"))
                 }
             default:
                 if model.hasPendingChanges {
@@ -200,6 +200,28 @@ struct DeployStatus: View {
         .fixedSize()
         .padding(.horizontal, 12) // off the window edge
         .animation(.easeOut(duration: 0.2), value: model.actions)
+    }
+}
+
+/// The reason behind a status line, readable and copyable without hovering.
+private struct StatusDetails: View {
+    let text: String
+    @State private var shown = false
+
+    var body: some View {
+        Button("详情") { shown = true }
+            .buttonStyle(.link)
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                ScrollView {
+                    Text(text).font(.callout).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                }
+                .frame(width: 360)
+                .frame(maxHeight: 240)
+                .fixedSize(horizontal: false, vertical: true)
+            }
     }
 }
 
