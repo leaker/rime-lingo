@@ -410,6 +410,9 @@ struct LocalModelRow: View {
             } else if let failure = library.failures[translationModel.id] {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            } else if library.finishedUnseen.contains(translationModel.id), state == .ready {
+                Label("上次的下载已经完成。", systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(Theme.success).padding(.leading, 26)
             } else if isSelected, state != .ready {
                 // The files were removed: nothing else translates in their place.
                 Label("模型文件不在这台 Mac 上，现在无法翻译。请重新下载，或改选其他模型。", systemImage: "exclamationmark.triangle.fill")

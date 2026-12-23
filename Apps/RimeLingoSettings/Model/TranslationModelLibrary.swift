@@ -25,6 +25,11 @@ final class TranslationModelLibrary {
     private(set) var states: [String: LocalTranslationModelStore.State] = [:]
     private(set) var downloads: [String: Download] = [:]
     private(set) var failures: [String: String] = [:]
+    /// Models whose download was completed with no window there to see it.
+    private(set) var finishedUnseen: Set<String> = []
+    /// Model id → how its download ended with no window there: the failure, or empty when it
+    /// was completed. The app quits then, so it is kept for the next time.
+    private static let unseenKey = "translationModel.unseenDownloads"
     /// What the input method does with the selected model. Stopped as well while no input
     /// method runs: the model's process does not outlive it.
     private(set) var service = LocalTranslationStatus.stopped
@@ -48,6 +53,10 @@ final class TranslationModelLibrary {
                 self?.service = status
             }
         }
+        for (id, failure) in UserDefaults.standard.dictionary(forKey: Self.unseenKey) as? [String: String] ?? [:] {
+            if failure.isEmpty { finishedUnseen.insert(id) } else { failures[id] = failure }
+        }
+        UserDefaults.standard.removeObject(forKey: Self.unseenKey)
         refresh()
     }
 
@@ -88,6 +97,7 @@ final class TranslationModelLibrary {
     func download(_ model: LocalTranslationModel, ready: @escaping @MainActor () -> Void) {
         guard tasks[model.id] == nil else { return }
         failures[model.id] = nil
+        finishedUnseen.remove(model.id)
         samples[model.id] = []
         awaited.append(model.id)
         let received = if case let .partial(bytes) = state(of: model) { bytes } else { Int64(0) }
@@ -112,6 +122,7 @@ final class TranslationModelLibrary {
             downloads[model.id] = nil
             failures[model.id] = failure
             refresh()
+            if !hasWindow, failure != nil || state(of: model) == .ready { keepUnseen(model, failure: failure) }
             if let position = awaited.firstIndex(of: model.id) {
                 if state(of: model) == .ready {
                     awaited.removeSubrange(...position)
@@ -126,10 +137,14 @@ final class TranslationModelLibrary {
 
     func stop(_ model: LocalTranslationModel) { tasks[model.id]?.cancel() }
 
+    /// Before quitting: what is on the disk stays and the download goes on from there.
+    func stopAll() { tasks.values.forEach { $0.cancel() } }
+
     /// False when the file is still there.
     @discardableResult
     func delete(_ model: LocalTranslationModel) -> Bool {
         failures[model.id] = nil
+        finishedUnseen.remove(model.id)
         defer { refresh() }
         do { try store.delete(model) } catch {
             failures[model.id] = (error as? LocalTranslationModelStore.DownloadError)?.message ?? "无法删除模型文件"
@@ -152,8 +167,17 @@ final class TranslationModelLibrary {
         downloads[model.id] = Download(progress: progress, rate: rate)
     }
 
+    private var hasWindow: Bool { NSApplication.shared.windows.contains { $0.isVisible || $0.isMiniaturized } }
+
+    private func keepUnseen(_ model: LocalTranslationModel, failure: String?) {
+        if failure == nil { finishedUnseen.insert(model.id) }
+        var kept = UserDefaults.standard.dictionary(forKey: Self.unseenKey) as? [String: String] ?? [:]
+        kept[model.id] = failure ?? ""
+        UserDefaults.standard.set(kept, forKey: Self.unseenKey)
+    }
+
     private func quitIfWindowIsClosed() {
-        guard !isDownloading, !NSApplication.shared.windows.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        guard !isDownloading, !hasWindow else { return }
         NSApplication.shared.terminate(nil)
     }
 }

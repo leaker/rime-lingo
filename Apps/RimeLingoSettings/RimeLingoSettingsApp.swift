@@ -97,6 +97,16 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
     /// saved, and what waits to be applied is handed over first. The input method goes on by
     /// itself once it was asked, so a few seconds are enough.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if TranslationModelLibrary.shared.isDownloading {
+            switch askAboutDownload() {
+            case .alertFirstButtonReturn:
+                // Without a window the app goes on and quits when the download is over.
+                sender.windows.filter { $0.isVisible || $0.isMiniaturized }.forEach { $0.close() }
+                return .terminateCancel
+            case .alertSecondButtonReturn: TranslationModelLibrary.shared.stopAll()
+            default: return .terminateCancel
+            }
+        }
         NotificationCenter.default.post(name: .finishEditing, object: nil)
         model?.abandonValidation()
         guard let model, model.hasPendingChanges else { return .terminateNow }
@@ -109,6 +119,16 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
         Task { await model.deploy(automatic: true); answer() }
         Task { try? await Task.sleep(for: .seconds(5)); answer() }
         return .terminateLater
+    }
+
+    private func askAboutDownload() -> NSApplication.ModalResponse {
+        let alert = NSAlert()
+        alert.messageText = "翻译模型还在下载"
+        alert.informativeText = "可以关闭窗口让它继续下载，下载完会自动退出。现在停止的话，已下载的部分会保留，下次接着下载。"
+        alert.addButton(withTitle: "关闭窗口，继续下载")
+        alert.addButton(withTitle: "停止下载并退出")
+        alert.addButton(withTitle: "取消")
+        return alert.runModal()
     }
 }
 
