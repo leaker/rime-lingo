@@ -145,10 +145,10 @@ public enum LiveSessionKey: Sendable, Equatable {
     }
 }
 
-/// Swallows the auto-repeats of a key press that a translation session consumed.
+/// Swallows the auto-repeats of a key press that the input method consumed.
 ///
-/// The session keys (the submit shortcut and Esc) stop belonging to the session the moment
-/// they act: a submit empties the draft, a replace closes the selection preview. Holding the
+/// Such a key often stops belonging to the input method the moment it acts: a submit empties
+/// the draft, a result is applied and its list closes, a replace closes the preview. Holding the
 /// key a little too long would hand its repeats to the app, where the submit shortcut can
 /// send a message. A repeat therefore goes wherever its press went: swallowed when the
 /// press was consumed, passed on when the press was passed on.
@@ -166,8 +166,22 @@ public struct ConsumedKeyRepeat: Sendable, Equatable {
         return false
     }
 
-    /// A translation session consumed this key down.
+    /// The input method consumed this key down and its repeats must not act or reach the app.
     public mutating func consumed(keyCode: UInt16) { consumedKeyCode = keyCode }
+
+    /// Whether the repeats of a consumed press must be swallowed. Return, Enter and Esc
+    /// always: held a moment too long they would send a message or close something in the
+    /// app. A press that closed the quick menu or an AI action leaves nothing to take its
+    /// repeats, whatever the key. One that ended a composition swallows them too, except
+    /// ⌫ and ⌦, which are held on purpose to go on deleting. Everything else (⌫, arrows,
+    /// paging while something is open) keeps repeating.
+    public static func holdsBack(keyCode: UInt16, closedMenuOrAction: Bool, endedComposition: Bool) -> Bool {
+        switch keyCode {
+        case 36, 76, 53: true
+        case 51, 117: closedMenuOrAction
+        default: closedMenuOrAction || endedComposition
+        }
+    }
 }
 
 extension DraftBuffer {

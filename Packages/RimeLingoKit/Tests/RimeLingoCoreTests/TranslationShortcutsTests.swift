@@ -315,3 +315,26 @@ struct TranslationShortcutsTests {
         #expect(!swallows(&gate, 53, isRepeat: true))
     }
 }
+
+@Suite struct ConsumedKeyRepeatPolicyTests {
+    private func holds(_ key: UInt16, closed: Bool = false, composed: Bool = false) -> Bool {
+        ConsumedKeyRepeat.holdsBack(keyCode: key, closedMenuOrAction: closed, endedComposition: composed)
+    }
+
+    @Test func returnEnterAndEscAreAlwaysHeldBack() {
+        for key: UInt16 in [36, 76, 53] { #expect(holds(key)) }
+    }
+
+    @Test func whatClosedAListHoldsItsRepeats() {
+        for key: UInt16 in [49, 18, 8, 51] { #expect(holds(key, closed: true)) }
+    }
+
+    @Test func deletingAndMovingKeepRepeating() {
+        #expect(!holds(51, composed: true))
+        #expect(!holds(117, composed: true))
+        #expect(!holds(51))
+        #expect(!holds(125))
+        #expect(!holds(49))
+        #expect(holds(49, composed: true))
+    }
+}

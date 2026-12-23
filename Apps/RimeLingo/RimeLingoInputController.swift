@@ -473,6 +473,20 @@ final class RimeLingoInputController: IMKInputController {
     }
 
     private func handle(_ event: NSEvent, client: (any IMKTextInput)?) -> Bool {
+        let hadMenuOrAction = quickMenu != nil || polish != nil
+        let wasComposing = isComposing
+        let consumed = dispatch(event, client: client)
+        // One place for every branch: the repeats of a press the input method took do not
+        // reach the application (see `ConsumedKeyRepeat.holdsBack`).
+        if consumed, event.type == .keyDown, !event.isARepeat, ConsumedKeyRepeat.holdsBack(
+            keyCode: event.keyCode, closedMenuOrAction: hadMenuOrAction && quickMenu == nil && polish == nil,
+            endedComposition: wasComposing && !isComposing) {
+            InputEngine.shared.sessionKeyRepeat.consumed(keyCode: event.keyCode)
+        }
+        return consumed
+    }
+
+    private func dispatch(_ event: NSEvent, client: (any IMKTextInput)?) -> Bool {
         // Secure context: every key passes through untouched. Nothing else happens —
         // no session, no librime call, no state change. The log gets the start and end of
         // the pause (`notePausedKey`), never the event.
@@ -537,8 +551,8 @@ final class RimeLingoInputController: IMKInputController {
             // A hint of the translation mode goes with the next key. Not with a repeat:
             // holding the shortcut that raised it would clear it at once.
             if !event.isARepeat { engine.dismissTranslationHint() }
-            // The repeats of a submit shortcut or Esc that a translation session took: by now
-            // the draft is empty or the preview closed, and the key would reach the app.
+            // The repeats of a press the input method took (Return, Esc, a submit shortcut):
+            // by now the draft is empty or the list closed, and the key would reach the app.
             if engine.sessionKeyRepeat.swallows(keyCode: event.keyCode, isRepeat: event.isARepeat) { return true }
             // Live translation is on and this field has no session yet.
             resumeLiveIfNeeded(client: client)
