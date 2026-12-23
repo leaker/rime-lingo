@@ -269,6 +269,21 @@ final class SettingsModel {
         return "未采用 \(HotkeyFormatter.display(hotkey))：\(issue.message)"
     }
 
+    /// Why some of the hotkeys the assistant proposes cannot be taken, by setting id.
+    func hotkeyRefusals(_ proposals: [ConfigAssistant.Proposal]) -> [String: String] {
+        var proposed: [String: [String]] = [:]
+        for proposal in proposals {
+            switch proposal.setting.type {
+            case .hotkey: proposed[proposal.id] = [proposal.proposed.stringValue].compactMap { $0 }
+            case .hotkeyList: proposed[proposal.id] = (proposal.proposed.listValue ?? []).compactMap(\.stringValue)
+            default: continue
+            }
+        }
+        guard !proposed.isEmpty else { return [:] }
+        let settings = catalog.settings.map { (id: $0.id, title: $0.title, keys: hotkeys(of: $0)) }
+        return ShortcutBindings(features: features).refusals(proposing: proposed, settings: settings)
+    }
+
     /// Restores a hotkey setting, and says so when a key that came back is in use elsewhere.
     func resetHotkeys(_ setting: SettingCatalog.Setting) -> String? {
         reset(setting)

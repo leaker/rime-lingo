@@ -298,6 +298,33 @@ public struct ShortcutBindings: Sendable, Equatable {
         return actions.first { self[$0] == notation }
     }
 
+    /// Which of several hotkey changes proposed at once cannot be taken, by setting id, each
+    /// with the line saying why. A key is checked as recording it would be, against what the
+    /// other settings hold once the accepted changes are made: two settings can swap keys,
+    /// and two proposals for one key are both refused. Keys a setting already has stay.
+    public func refusals(
+        proposing proposed: [String: [String]], settings: [(id: String, title: String, keys: [String])]
+    ) -> [String: String] {
+        var refused: [String: String] = [:]
+        while true {
+            var found: [String: String] = [:]
+            for setting in settings where refused[setting.id] == nil {
+                guard let keys = proposed[setting.id] else { continue }
+                let others = settings.filter { $0.id != setting.id }.flatMap { other in
+                    let held = refused[other.id] == nil ? proposed[other.id] ?? other.keys : other.keys
+                    return held.map { (shortcut: $0, title: other.title) }
+                }
+                for key in keys where !setting.keys.contains(key) {
+                    guard let issue = issue(recordingHotkey: key, setting: setting.id, others: others) else { continue }
+                    found[setting.id] = "未采用 \(HotkeyFormatter.display(key))：\(issue.message)"
+                    break
+                }
+            }
+            if found.isEmpty { return refused }
+            refused.merge(found) { first, _ in first }
+        }
+    }
+
     /// Why `candidate` cannot become a hotkey of the setting `id`, one that librime handles, or
     /// nil when it can. `others` are the other hotkey settings with their titles, as stored.
     ///

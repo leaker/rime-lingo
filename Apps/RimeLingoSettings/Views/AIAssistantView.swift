@@ -467,13 +467,22 @@ struct AIAssistantView: View {
                 }
                 if let result {
                     if !result.explanation.isEmpty { Text(result.explanation).font(.callout).foregroundStyle(.secondary) }
+                    // Hotkeys pass the same check as recording one.
+                    let refusals = model.hotkeyRefusals(result.proposals)
+                    let accepted = result.proposals.filter { refusals[$0.id] == nil }
                     ForEach(result.proposals) { proposal in
-                        HStack {
-                            Text(proposal.setting.title)
-                            Spacer()
-                            Text(proposal.setting.text(for: proposal.current)).foregroundStyle(.secondary).strikethrough()
-                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                            Text(proposal.setting.text(for: proposal.proposed)).fontWeight(.medium)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(proposal.setting.title)
+                                Spacer()
+                                Text(proposal.setting.text(for: proposal.current)).foregroundStyle(.secondary).strikethrough()
+                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+                                Text(proposal.setting.text(for: proposal.proposed)).fontWeight(.medium)
+                            }
+                            if let refusal = refusals[proposal.id] {
+                                Text(refusal).font(.caption).foregroundStyle(Theme.warning)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                     ForEach(result.rejected, id: \.self) { Label($0, systemImage: "xmark.circle").font(.caption).foregroundStyle(Theme.warning) }
@@ -481,12 +490,14 @@ struct AIAssistantView: View {
                         HStack {
                             Spacer()
                             Button("放弃") { self.result = nil }
-                            Button("应用 \(result.proposals.count) 项修改") {
-                                for proposal in result.proposals { model.set(proposal.proposed, for: proposal.setting) }
-                                self.result = nil
-                                request = ""
+                            if !accepted.isEmpty {
+                                Button("应用 \(accepted.count) 项修改") {
+                                    for proposal in accepted { model.set(proposal.proposed, for: proposal.setting) }
+                                    self.result = nil
+                                    request = ""
+                                }
+                                .buttonStyle(.borderedProminent)
                             }
-                            .buttonStyle(.borderedProminent)
                         }
                     }
                 }

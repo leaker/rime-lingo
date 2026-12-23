@@ -403,6 +403,20 @@ struct ShortcutSettingsTests {
                 == .duplicate(.quickMenu))
     }
 
+    @Test func proposedHotkeysPassTheSameCheckAsRecordedOnes() {
+        let defaults = bindings()
+        let first = "key_binder.select_first_character", last = "key_binder.select_last_character"
+        let settings = [(id: first, title: "首字键", keys: ["bracketleft"]), (id: last, title: "尾字键", keys: ["bracketright"]),
+                        (id: "switcher.hotkeys", title: "方案选单", keys: ["F4"])]
+        #expect(defaults.refusals(proposing: [first: ["a"]], settings: settings).keys.sorted() == [first])
+        #expect(defaults.refusals(proposing: [first: ["bracketright"], last: ["bracketleft"]], settings: settings).isEmpty)
+        #expect(defaults.refusals(proposing: [first: ["minus"], last: ["minus"]], settings: settings).count == 2)
+        // The refused one keeps its key, so another proposal cannot take it.
+        #expect(defaults.refusals(proposing: [first: ["a"], last: ["bracketleft"]], settings: settings).count == 2)
+        // A key already held is not judged again when the list changes.
+        #expect(defaults.refusals(proposing: ["switcher.hotkeys": ["F4", "Control+grave"]], settings: settings).isEmpty)
+    }
+
     /// The other direction: a hotkey about to be given to another setting.
     @Test func reportsTheActionHoldingAHotkey() {
         let defaults = bindings()
