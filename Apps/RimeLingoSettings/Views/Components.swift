@@ -34,9 +34,9 @@ struct CatalogPane: View {
 
     var subtitle: LocalizedStringKey {
         switch pane {
-        case .general: "候选词数量、方案选单与翻译器行为。"
+        case .general: "候选词数量、标点、简繁体、表情和选词习惯。"
         case .switching: "Caps Lock 与 Shift 在输入中的行为，以及中英文切换方式。"
-        case .spelling: "模糊音、简拼与自动纠错。开关会写入当前主方案的拼写运算规则。"
+        case .spelling: "分不清平翘舌、前后鼻音时打开对应的模糊音；还有简拼和自动纠错。"
         case .keys: "快捷菜单与方案选单的触发方式，以及选词、翻页和输入开关。"
         default: ""
         }
@@ -44,13 +44,13 @@ struct CatalogPane: View {
 
     var body: some View {
         let settings = model.catalog.settings(in: pane.catalogGroup ?? "")
-            .filter { $0.type != .custom && !CatalogPane.shownElsewhere.contains($0.id) }
+            .filter { $0.type != .custom && !CatalogPane.shownElsewhere.contains($0.id) && schemaHas($0) }
         Form {
             Section { PaneHeader(title: pane.title, subtitle: subtitle, symbol: pane.symbol) }
 
             if pane == .spelling, let schema = model.enabledSchemas.first {
                 Section {
-                    Label("作用于主方案「\(schema)」", systemImage: "info.circle").foregroundStyle(.secondary).font(.callout)
+                    Label("只对主方案「\(model.schemaName(schema))」起作用。", systemImage: "info.circle").foregroundStyle(.secondary).font(.callout)
                 }
             }
             if pane == .general {
@@ -65,14 +65,35 @@ struct CatalogPane: View {
                 Section("选词、翻页与输入开关") {
                     ForEach(settings.filter { $0.id != "switcher.hotkeys" }) { SettingRow(setting: $0) }
                 }
+                OtherShortcutsSection()
             } else {
                 Section {
-                    ForEach(settings) { setting in SettingRow(setting: setting) }
+                    ForEach(settings.filter { !CatalogPane.rarelyChanged.contains($0.id) }) { SettingRow(setting: $0) }
+                }
+                let rare = settings.filter { CatalogPane.rarelyChanged.contains($0.id) }
+                if !rare.isEmpty {
+                    Section {
+                        DisclosureGroup("细调选项（一般用不到）") {
+                            ForEach(rare) { SettingRow(setting: $0).padding(.top, 6) }
+                        }
+                    }
                 }
             }
         }
         .formStyle(.cards)
     }
+
+    /// A switch the main scheme does not have cannot be set for it.
+    private func schemaHas(_ setting: SettingCatalog.Setting) -> Bool {
+        guard setting.group == "general", setting.id.hasPrefix("switches.") else { return true }
+        return model.availableSwitches.contains { "switches.\($0.name)" == setting.id }
+    }
+
+    /// Fine tuning that is folded away.
+    static let rarelyChanged: Set<String> = [
+        "translator.spelling_hints", "translator.always_show_comments", "translator.initial_quality",
+        "translator.contextual_suggestions", "switcher.fold_options", "switcher.caption", "switches.search_single_char"
+    ]
 
     /// Catalog settings drawn in a section of their own.
     static let shownElsewhere: Set<String> = ["traditionalize.opencc_config", "punctuator.grave"]
@@ -106,7 +127,7 @@ private struct QuickMenuShortcutsSection: View {
                 .accessibilityLabel("快捷菜单长按键")
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("长按触发键")
+                    Text("长按哪个键打开")
                     Text("打字时单独按住约 0.35 秒，打开常用语、符号和表情菜单；与其他键组合时不触发。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -118,6 +139,21 @@ private struct QuickMenuShortcutsSection: View {
             Text("快捷菜单")
         } footer: {
             Text("有译文等待提交时，如果长按键与「提交译文」用的是同一个修饰键，长按不会打开菜单，以免误触；单独指定左侧或右侧的键不受影响。此时以及关闭长按后，仍可用组合键打开。方案选单是切换输入方案和开关的菜单，触发键在下方单独设置。")
+        }
+    }
+}
+
+/// Keys that are set on another page, or are fixed: people look for all of them here.
+private struct OtherShortcutsSection: View {
+    @Environment(SettingsModel.self) private var model
+
+    var body: some View {
+        Section {
+            LabeledContent("切换中英文") { Text("\(model.modeKeyName)，在「中英切换」中设置") }
+            LabeledContent("开关实时翻译、提交译文") { Text("在「翻译」中设置") }
+            LabeledContent("删除候选里高亮的自学词") { Text("⇧ fn ⌫") }
+        } header: {
+            Text("其他快捷键")
         }
     }
 }
@@ -140,7 +176,7 @@ private struct PunctuationSection: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("中文输入时的标点")
-                    Text("所有 App 共用：打字时按 ⌃⇧3 切换，其他 App 也跟着变。输入法启动时用这里的选择；「记忆的开关」里勾选了英文标点时，沿用上次的状态。")
+                    Text("所有 App 共用：打字时按 ⌃⇧3 切换，其他 App 也跟着变。输入法启动时用这里的选择；「重启后保持的开关」里勾选了英文标点时，沿用上次的状态。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -395,7 +431,9 @@ struct DoubleControl: View {
                     }
                 }
                 .frame(width: 160)
-                Text((draft ?? value).formatted(.number.precision(.fractionLength(0...2))))
+                // A scheme may carry a value outside the range, such as a negative margin; the panel
+                // clamps it the same way.
+                Text(Swift.min(Swift.max(draft ?? value, min), max).formatted(.number.precision(.fractionLength(0...2))))
                     .monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
             }
         } else {

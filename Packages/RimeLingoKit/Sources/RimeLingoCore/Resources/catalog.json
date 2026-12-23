@@ -80,8 +80,8 @@
     {
       "id": "switcher.save_options",
       "group": "general",
-      "title": "记忆的开关",
-      "description": "列入的开关状态会被记忆（重启/切换方案后保持），未列入的开关每次回到默认值。",
+      "title": "重启后保持的开关",
+      "description": "勾选的开关保持你上次切换的状态；没勾选的，每次回到默认值。",
       "file": "default",
       "keypath": "switcher/save_options",
       "type": "switchList",
@@ -108,7 +108,7 @@
       "id": "switcher.caption",
       "group": "general",
       "title": "方案选单提示文字",
-      "description": "打开方案选单时的提示文字。跟随「内联预编辑」显示在输入框的组字区或候选窗；开启候选内联预上屏时可能显示候选预览。",
+      "description": "打开方案选单时显示的提示文字，出现在光标处或候选窗里。",
       "file": "default",
       "keypath": "switcher/caption",
       "type": "enum",
@@ -162,10 +162,21 @@
       "doc": "#translators-常用参数"
     },
     {
+      "id": "translator.keep_comments",
+      "group": "general",
+      "title": "候选旁显示拼音",
+      "description": "在每个候选词旁边标出读音。雾凇拼音支持。",
+      "file": "schema",
+      "keypath": "translator/keep_comments",
+      "type": "bool",
+      "default": false,
+      "doc": "#translators-常用参数"
+    },
+    {
       "id": "translator.spelling_hints",
       "group": "general",
-      "title": "拼写提示位数",
-      "description": "候选词旁最多显示几个字的拼音，0 为不显示。读错音时的正音提示也靠它显示。",
+      "title": "正音提示的最多字数",
+      "description": "候选词不超过这么多字时，读错的音会在旁边提示，例如打 hun dun 时，「馄饨」旁显示 hún tun。0 为不提示。",
       "file": "schema",
       "keypath": "translator/spelling_hints",
       "type": "int",
@@ -177,8 +188,8 @@
     {
       "id": "translator.always_show_comments",
       "group": "general",
-      "title": "总是显示编码注释",
-      "description": "即使候选没有注释也显示其拼写编码。",
+      "title": "保留拼音注释供纠错使用",
+      "description": "雾凇拼音靠它显示错音、错字提示；关闭后，这些提示可能不出现。",
       "file": "schema",
       "keypath": "translator/always_show_comments",
       "type": "bool",
@@ -188,8 +199,8 @@
     {
       "id": "translator.initial_quality",
       "group": "general",
-      "title": "主翻译器初始权重",
-      "description": "主词典候选的初始权重，决定与各次翻译器（英文、自定义短语等）的相对排序。",
+      "title": "主词典的排序权重",
+      "description": "数值越大，主词典里的词越靠前；太小时，英文单词会排到中文前面。雾凇拼音用 1.2。",
       "file": "schema",
       "keypath": "translator/initial_quality",
       "type": "double",
@@ -217,8 +228,8 @@
     {
       "id": "translator.contextual_suggestions",
       "group": "general",
-      "title": "跨句上下文建议",
-      "description": "整句模型的额外选词选项；万象模型默认关闭，不影响当前整句评分。",
+      "title": "参考前文选词",
+      "description": "配合整句语言模型使用，按前面已经打出的字调整候选顺序。没有选用模型时不起作用。",
       "file": "schema",
       "keypath": "translator/contextual_suggestions",
       "type": "bool",
@@ -229,7 +240,7 @@
       "id": "grammar.language",
       "group": "general",
       "title": "整句语言模型",
-      "description": "本机模型改善长句选词；把 .gram 模型文件放进用户目录后在此选用，不发送输入内容。",
+      "description": "在本机运行的模型，让长句选词更准，不发送输入内容。需要先把 .gram 模型文件放进配置文件夹，再在这里选用。",
       "file": "schema",
       "keypath": "grammar/language",
       "type": "gramModel",
@@ -296,8 +307,8 @@
     {
       "id": "ascii_composer.good_old_caps_lock",
       "group": "switching",
-      "title": "Caps Lock 传统行为",
-      "description": "开启：Caps Lock 直接切换西文（老式大写锁）。关闭：Caps Lock 进入首字母大写模式，回车上屏后自动回中文。",
+      "title": "Caps Lock 亮着时输入大写字母",
+      "description": "打开：Caps Lock 亮着时打出大写字母。关闭：Caps Lock 只用来切换中英文，亮着时仍打小写字母。",
       "file": "default",
       "keypath": "ascii_composer/good_old_caps_lock",
       "type": "bool",
@@ -307,27 +318,27 @@
     {
       "id": "ascii_composer.caps_lock",
       "group": "switching",
-      "title": "Caps Lock 键行为",
-      "description": "按下 Caps Lock 时的动作。",
+      "title": "按 Caps Lock",
+      "description": "正在打拼音时按下 Caps Lock，已经打的字母怎么处理。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Caps_Lock",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时西文（内联，回车后回中文）"
+          "title": "临时输入英文，回车后回中文"
         },
         {
           "value": "commit_text",
-          "title": "上屏文字并切西文"
+          "title": "候选上屏，切到英文"
         },
         {
           "value": "commit_code",
-          "title": "上屏输入码并切西文"
+          "title": "字母上屏，切到英文"
         },
         {
           "value": "clear",
-          "title": "清空输入并切西文"
+          "title": "清空拼音，切到英文"
         },
         {
           "value": "noop",
@@ -340,27 +351,27 @@
     {
       "id": "ascii_composer.shift_l",
       "group": "switching",
-      "title": "左 Shift 键行为",
-      "description": "按下左 Shift 时的动作。",
+      "title": "单按左 Shift",
+      "description": "单独按一下左 Shift 时做什么；和其他键一起按时照常输入大写或符号。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_L",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时西文（内联，回车后回中文）"
+          "title": "临时输入英文，回车后回中文"
         },
         {
           "value": "commit_text",
-          "title": "上屏文字并切西文"
+          "title": "候选上屏，切到英文"
         },
         {
           "value": "commit_code",
-          "title": "上屏输入码并切西文"
+          "title": "字母上屏，切到英文"
         },
         {
           "value": "clear",
-          "title": "清空输入并切西文"
+          "title": "清空拼音，切到英文"
         },
         {
           "value": "noop",
@@ -373,27 +384,27 @@
     {
       "id": "ascii_composer.shift_r",
       "group": "switching",
-      "title": "右 Shift 键行为",
-      "description": "按下右 Shift 时的动作。",
+      "title": "单按右 Shift",
+      "description": "单独按一下右 Shift 时做什么；和其他键一起按时照常输入大写或符号。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_R",
       "type": "enum",
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时西文（内联，回车后回中文）"
+          "title": "临时输入英文，回车后回中文"
         },
         {
           "value": "commit_text",
-          "title": "上屏文字并切西文"
+          "title": "候选上屏，切到英文"
         },
         {
           "value": "commit_code",
-          "title": "上屏输入码并切西文"
+          "title": "字母上屏，切到英文"
         },
         {
           "value": "clear",
-          "title": "清空输入并切西文"
+          "title": "清空拼音，切到英文"
         },
         {
           "value": "noop",
@@ -406,7 +417,7 @@
     {
       "id": "ascii_composer.control_l",
       "group": "switching",
-      "title": "左 Control 键行为",
+      "title": "单按左 Control",
       "description": "单按左 Control 时做什么。通常不处理，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_L",
@@ -414,19 +425,19 @@
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时西文"
+          "title": "临时输入英文，回车后回中文"
         },
         {
           "value": "commit_text",
-          "title": "上屏文字并切西文"
+          "title": "候选上屏，切到英文"
         },
         {
           "value": "commit_code",
-          "title": "上屏输入码并切西文"
+          "title": "字母上屏，切到英文"
         },
         {
           "value": "clear",
-          "title": "清空输入并切西文"
+          "title": "清空拼音，切到英文"
         },
         {
           "value": "noop",
@@ -439,7 +450,7 @@
     {
       "id": "ascii_composer.control_r",
       "group": "switching",
-      "title": "右 Control 键行为",
+      "title": "单按右 Control",
       "description": "单按右 Control 时做什么。通常不处理，避免和其他快捷键冲突。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Control_R",
@@ -447,19 +458,19 @@
       "options": [
         {
           "value": "inline_ascii",
-          "title": "临时西文"
+          "title": "临时输入英文，回车后回中文"
         },
         {
           "value": "commit_text",
-          "title": "上屏文字并切西文"
+          "title": "候选上屏，切到英文"
         },
         {
           "value": "commit_code",
-          "title": "上屏输入码并切西文"
+          "title": "字母上屏，切到英文"
         },
         {
           "value": "clear",
-          "title": "清空输入并切西文"
+          "title": "清空拼音，切到英文"
         },
         {
           "value": "noop",
@@ -472,8 +483,8 @@
     {
       "id": "spelling.fuzzy.zh_z",
       "group": "spelling",
-      "title": "模糊音：zh/ch/sh → z/c/s",
-      "description": "平舌音也能打出翘舌音的字（zi 也能出「知」）。",
+      "title": "打 z、c、s 也出 zh、ch、sh",
+      "description": "例如打 zi 也能选到「知」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -486,8 +497,8 @@
     {
       "id": "spelling.fuzzy.z_zh",
       "group": "spelling",
-      "title": "模糊音：z/c/s → zh/ch/sh",
-      "description": "翘舌音也能打出平舌音的字（zhi 也能出「资」）。",
+      "title": "打 zh、ch、sh 也出 z、c、s",
+      "description": "例如打 zhi 也能选到「资」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -500,8 +511,8 @@
     {
       "id": "spelling.fuzzy.n_l",
       "group": "spelling",
-      "title": "模糊音：n → l",
-      "description": "l 开头的拼写也能出 n 声母的字。",
+      "title": "打 l 也出 n",
+      "description": "例如打 lan 也能选到「南」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -514,8 +525,8 @@
     {
       "id": "spelling.fuzzy.l_n",
       "group": "spelling",
-      "title": "模糊音：l → n",
-      "description": "n 开头的拼写也能出 l 声母的字。",
+      "title": "打 n 也出 l",
+      "description": "例如打 nan 也能选到「蓝」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -528,8 +539,8 @@
     {
       "id": "spelling.fuzzy.f_h",
       "group": "spelling",
-      "title": "模糊音：f → h",
-      "description": "h 开头的拼写也能出 f 声母的字。",
+      "title": "打 h 也出 f",
+      "description": "例如打 hei 也能选到「飞」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -542,8 +553,8 @@
     {
       "id": "spelling.fuzzy.h_f",
       "group": "spelling",
-      "title": "模糊音：h → f",
-      "description": "f 开头的拼写也能出 h 声母的字。",
+      "title": "打 f 也出 h",
+      "description": "例如打 fei 也能选到「黑」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -556,8 +567,8 @@
     {
       "id": "spelling.fuzzy.en_eng",
       "group": "spelling",
-      "title": "模糊音：en ↔ eng",
-      "description": "前后鼻音 en/eng 不分（含 in/ing，可再细分）。",
+      "title": "en 和 eng、in 和 ing 不分",
+      "description": "例如打 min 也能选到「明」，打 ming 也能选到「民」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -571,8 +582,8 @@
     {
       "id": "spelling.fuzzy.an_ang",
       "group": "spelling",
-      "title": "模糊音：an ↔ ang",
-      "description": "前后鼻音 an/ang 不分（含 ian/iang、uan/uang）。",
+      "title": "an 和 ang 不分",
+      "description": "包括 ian 和 iang、uan 和 uang。例如打 lan 也能选到「浪」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -588,8 +599,8 @@
     {
       "id": "spelling.jianpin",
       "group": "spelling",
-      "title": "超级简拼",
-      "description": "多字词可只输入各字声母（如 zhrmghg 出「中华人民共和国」）。",
+      "title": "简拼",
+      "description": "只打每个字的声母也能出词，例如 zhrmghg 出「中华人民共和国」。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -607,8 +618,8 @@
     {
       "id": "spelling.uv_compat",
       "group": "spelling",
-      "title": "v/u 智能容错",
-      "description": "ju/jv、nue/nve 等写法互通（v 键代 ü）。",
+      "title": "ü 可以打成 u 或 v",
+      "description": "ju 和 jv、nue 和 nve 都能打出同样的字。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -624,8 +635,8 @@
     {
       "id": "spelling.auto_correct",
       "group": "spelling",
-      "title": "常见错别字拼自动纠错",
-      "description": "纠正常见误拼（如 wia→wai、nag→ang 类），雾凇拼音内置规则集。",
+      "title": "自动纠正打错的拼音",
+      "description": "纠正常见的按错顺序或漏打，例如 wia 当作 wai，wnag 当作 wang。",
       "file": "schema",
       "keypath": "speller/algebra",
       "type": "bool",
@@ -642,7 +653,7 @@
       "id": "key_binder.select_first_character",
       "group": "keys",
       "title": "以词定字：取首字键",
-      "description": "候选词上屏时按此键只取第一个字（需 lua_processor@select_character）。默认 [，可清除。",
+      "description": "选中一个词时，按这个键只上屏它的第一个字。默认 [，可以清除。",
       "file": "default",
       "keypath": "key_binder/select_first_character",
       "type": "hotkey",
@@ -653,7 +664,7 @@
       "id": "key_binder.select_last_character",
       "group": "keys",
       "title": "以词定字：取尾字键",
-      "description": "候选词上屏时按此键只取最后一个字。默认 ]，可清除。",
+      "description": "选中一个词时，按这个键只上屏它的最后一个字。默认 ]，可以清除。",
       "file": "default",
       "keypath": "key_binder/select_last_character",
       "type": "hotkey",
@@ -710,7 +721,7 @@
       "id": "keys.paging_comma_period",
       "group": "keys",
       "title": "用 , . 翻页",
-      "description": "翻页状态下按 , 上翻、. 下翻。",
+      "description": "翻过一次页以后，按 , 上翻、. 下翻。",
       "file": "default",
       "keypath": "key_binder/bindings",
       "type": "bool",
@@ -745,7 +756,7 @@
       "id": "keys.paging_brackets",
       "group": "keys",
       "title": "用 [ ] 翻页",
-      "description": "翻页状态下按 [ 上翻、] 下翻。开启后，仍用 [ ] 的以词定字键会被清除。",
+      "description": "翻过一次页以后，按 [ 上翻、] 下翻。开启后，仍用 [ ] 的以词定字键会被清除。",
       "file": "default",
       "keypath": "key_binder/bindings",
       "type": "bool",
@@ -809,8 +820,8 @@
     {
       "id": "keys.toggle_ascii_punct",
       "group": "keys",
-      "title": "中英标点切换热键",
-      "description": "随时按 Control+Shift+3 切换中/英标点。",
+      "title": "用 ⌃⇧3 切换中英文标点",
+      "description": "",
       "file": "default",
       "keypath": "key_binder/bindings",
       "type": "bool",
@@ -834,8 +845,8 @@
     {
       "id": "keys.toggle_traditionalization",
       "group": "keys",
-      "title": "简繁切换热键",
-      "description": "随时按 Control+Shift+4 切换简体/繁体输出。",
+      "title": "用 ⌃⇧4 切换简体和繁体",
+      "description": "",
       "file": "default",
       "keypath": "key_binder/bindings",
       "type": "bool",
@@ -860,7 +871,7 @@
       "id": "appearance.color_scheme",
       "group": "appearance",
       "title": "配色方案（浅色模式）",
-      "description": "浅色外观使用的配色方案名，对应 preset_color_schemes 中的键。",
+      "description": "浅色模式下候选窗的配色。",
       "file": "frontend",
       "keypath": "style/color_scheme",
       "type": "string",
@@ -871,7 +882,7 @@
       "id": "appearance.color_scheme_dark",
       "group": "appearance",
       "title": "配色方案（深色模式）",
-      "description": "深色外观使用的配色方案名；留空则深浅色共用 color_scheme。",
+      "description": "深色模式下候选窗的配色；不设置时和浅色模式相同。",
       "file": "frontend",
       "keypath": "style/color_scheme_dark",
       "type": "string",
@@ -902,8 +913,8 @@
     {
       "id": "appearance.inline_preedit",
       "group": "appearance",
-      "title": "内联预编辑",
-      "description": "输入码直接显示在 App 光标处而非候选窗内。",
+      "title": "拼音显示在光标处",
+      "description": "打开时，正在打的拼音直接显示在光标处；关闭时显示在候选窗里。",
       "file": "frontend",
       "keypath": "style/rimelingo/inline_preedit",
       "type": "bool",
@@ -913,8 +924,8 @@
     {
       "id": "appearance.inline_candidate",
       "group": "appearance",
-      "title": "首选候选内联预上屏",
-      "description": "把第一候选直接内联显示在编辑区（类似系统输入法）。",
+      "title": "第一个候选显示在光标处",
+      "description": "光标处直接显示第一个候选词，不显示拼音，和系统拼音输入法相似。",
       "file": "frontend",
       "keypath": "style/rimelingo/inline_candidate",
       "type": "bool",
@@ -925,7 +936,7 @@
       "id": "appearance.corner_radius",
       "group": "appearance",
       "title": "候选窗圆角",
-      "description": "候选窗四角圆角半径（点）。优先于配色方案自带的圆角，设为 0 即直角。",
+      "description": "候选窗四角的圆角大小（点），设为 0 就是直角。这里的设置优先于配色方案自带的圆角。",
       "file": "frontend",
       "keypath": "style/rimelingo/corner_radius",
       "type": "double",
@@ -979,8 +990,8 @@
     {
       "id": "appearance.border_height",
       "group": "appearance",
-      "title": "边框高度",
-      "description": "候选窗上下边框高度，负值为向内收缩。",
+      "title": "候选窗上下留白",
+      "description": "文字与候选窗上下边缘的距离（点）。",
       "file": "frontend",
       "keypath": "style/rimelingo/border_height",
       "type": "double",
@@ -992,8 +1003,8 @@
     {
       "id": "appearance.border_width",
       "group": "appearance",
-      "title": "边框宽度",
-      "description": "候选窗左右边框宽度，负值为向内收缩。",
+      "title": "候选窗左右留白",
+      "description": "文字与候选窗左右边缘的距离（点）。",
       "file": "frontend",
       "keypath": "style/rimelingo/border_width",
       "type": "double",
@@ -1031,8 +1042,8 @@
     {
       "id": "appearance.base_offset",
       "group": "appearance",
-      "title": "文字基线偏移",
-      "description": "微调候选文字垂直位置（点），用于字体垂直居中修正。",
+      "title": "文字上下微调",
+      "description": "候选文字看起来偏高或偏低时，用它移动几个点。",
       "file": "frontend",
       "keypath": "style/rimelingo/base_offset",
       "type": "double",
@@ -1069,7 +1080,7 @@
       "id": "appearance.font_face",
       "group": "appearance",
       "title": "候选字体",
-      "description": "候选文字体名（PostScript 名称），留空用系统默认。",
+      "description": "候选文字用的字体；不选就用系统默认字体。",
       "file": "frontend",
       "keypath": "style/rimelingo/font_face",
       "type": "font",
@@ -1115,7 +1126,7 @@
       "id": "appearance.label_font_face",
       "group": "appearance",
       "title": "序号字体",
-      "description": "候选序号标签的字体，留空跟随候选字体。",
+      "description": "候选序号用的字体；不选就和候选字体相同。",
       "file": "frontend",
       "keypath": "style/rimelingo/label_font_face",
       "type": "font",
@@ -1161,7 +1172,7 @@
       "id": "appearance.comment_font_face",
       "group": "appearance",
       "title": "注释字体",
-      "description": "候选注释（拼写提示等）的字体，留空跟随候选字体。",
+      "description": "拼音提示等注释用的字体；不选就和候选字体相同。",
       "file": "frontend",
       "keypath": "style/rimelingo/comment_font_face",
       "type": "font",
@@ -1206,8 +1217,8 @@
     {
       "id": "appearance.candidate_format",
       "group": "appearance",
-      "title": "候选格式串",
-      "description": "候选显示模板，如 \"%c　%@\"（%c=候选，%@=注释）；旧式 [label] 占位符已废弃。",
+      "title": "候选显示格式",
+      "description": "每个候选词显示哪些内容：序号、词、注释。",
       "file": "frontend",
       "keypath": "style/rimelingo/candidate_format",
       "type": "enum",
@@ -1257,7 +1268,7 @@
     {
       "id": "appearance.custom.text_color",
       "group": "appearance",
-      "title": "自定义配色：预编辑文字",
+      "title": "自定义配色：拼音文字",
       "description": "还没选词的拼音文字。",
       "file": "frontend",
       "keypath": "preset_color_schemes/rimelingo_custom/text_color",
@@ -1344,9 +1355,9 @@
     },
     {
       "id": "switches.emoji",
-      "group": "switches",
-      "title": "Emoji 候选默认开启",
-      "description": "候选词里默认带 Emoji。",
+      "group": "general",
+      "title": "候选里带表情",
+      "description": "打「笑」也能选到 😄。在方案选单里也能临时开关。",
       "file": "schema",
       "keypath": "switches/@name=emoji/reset",
       "type": "bool",
@@ -1366,9 +1377,9 @@
     },
     {
       "id": "switches.full_shape",
-      "group": "switches",
-      "title": "全角字符默认开启",
-      "description": "默认输出全角字符。",
+      "group": "general",
+      "title": "字母和数字用全角",
+      "description": "打开后，英文字母、数字和空格各占一个汉字宽，例如 ＡＢＣ１２３。通常保持关闭。",
       "file": "schema",
       "keypath": "switches/@name=full_shape/reset",
       "type": "bool",
@@ -1388,9 +1399,9 @@
     },
     {
       "id": "switches.search_single_char",
-      "group": "switches",
-      "title": "辅码查词单字优先默认开启",
-      "description": "用辅码查词时，默认先显示单字。",
+      "group": "general",
+      "title": "辅码查词时先显示单字",
+      "description": "打完拼音再按 ` 加部件或笔画筛选时，单字排在词的前面。",
       "file": "schema",
       "keypath": "switches/@name=search_single_char/reset",
       "type": "bool",
@@ -1421,8 +1432,8 @@
     {
       "id": "punctuator.digit_separators",
       "group": "advanced",
-      "title": "数字内标点分隔符",
-      "description": "数字中间出现这些符号时不转换为中文标点（如输入 3.14 直接得 3.14）。",
+      "title": "数字中间的标点",
+      "description": "打 3.14、1,000、12:30 时，数字中间保持英文标点。",
       "file": "default",
       "keypath": "punctuator/digit_separators",
       "type": "enum",
@@ -1443,7 +1454,7 @@
       "id": "menu.alternative_select_keys",
       "group": "advanced",
       "title": "第二组选词键",
-      "description": "除数字键外的备用选词键序列（逐字符）。",
+      "description": "除数字键以外，再用一组键选词：第一个键选第一个候选，依次类推。",
       "file": "default",
       "keypath": "menu/alternative_select_keys",
       "type": "enum",
@@ -1471,8 +1482,8 @@
     {
       "id": "recognizer.punct_prefix",
       "group": "advanced",
-      "title": "符号模式前缀（v 模式）",
-      "description": "触发符号表的输入模式正则，默认 v 开头；双拼方案建议大写 V 避免与编码冲突。",
+      "title": "符号输入的触发规则",
+      "description": "正则表达式。雾凇拼音默认 v 开头，例如 vjt 打出箭头；双拼用到 v 键时，可以改成大写 V。",
       "file": "schema",
       "keypath": "recognizer/patterns/punct",
       "type": "string",
@@ -1482,8 +1493,8 @@
     {
       "id": "advanced.custom_phrase_path",
       "group": "advanced",
-      "title": "自定义短语表名",
-      "description": "table_translator@custom_phrase 读取的用户词典名（对应 <名称>.txt，Tab 分隔 词汇/编码/权重）。",
+      "title": "自定义短语的文件名",
+      "description": "主方案读取配置文件夹里的「文件名.txt」，每行是词汇、编码、权重，用 Tab 分隔。",
       "file": "schema",
       "keypath": "custom_phrase/user_dict",
       "type": "string",
@@ -1493,8 +1504,8 @@
     {
       "id": "advanced.chord_duration",
       "group": "advanced",
-      "title": "和弦按键时长",
-      "description": "判定组合键（和弦）的时间窗口（秒）。",
+      "title": "并击判定时间",
+      "description": "供宫保拼音这类几个键同时按下的方案使用（秒）。",
       "file": "frontend",
       "keypath": "chord_duration",
       "type": "double",

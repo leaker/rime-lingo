@@ -20,6 +20,15 @@ struct CatalogTests {
         }
     }
 
+    /// Settings are read by people who have never opened a Rime file.
+    @Test func settingsAreNamedWithoutRimeTerms() {
+        let terms = ["上屏输入码", "西文", "预编辑", "内联", "格式串", "@", "正则", "patch", "PostScript", "preset_"]
+        for setting in catalog.settings where setting.group != "advanced" {
+            let text = ([setting.title, setting.description ?? ""] + (setting.options ?? []).map(\.title)).joined(separator: " ")
+            #expect(terms.allSatisfy { !text.contains($0) }, "\(setting.id): \(text)")
+        }
+    }
+
     @Test func resolvesNamedSelectors() throws {
         let paths = RimeLingoPaths(userDataDir: FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cat-\(UUID().uuidString)"))
         try FileManager.default.createDirectory(at: paths.stagingDir, withIntermediateDirectories: true)

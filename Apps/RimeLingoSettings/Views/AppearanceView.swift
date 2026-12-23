@@ -16,12 +16,12 @@ struct AppearanceView: View {
 
             Section {
                 VStack(spacing: 14) {
-                    Picker("预览模式", selection: Binding(get: { dark }, set: { previewDark = $0 })) {
+                    Picker("正在设置", selection: Binding(get: { dark }, set: { previewDark = $0 })) {
                         Label("浅色", systemImage: "sun.max").tag(false)
                         Label("深色", systemImage: "moon").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    .fixedSize()
                     PanelPreview(theme: theme)
                         .padding(30)
                         .frame(maxWidth: .infinity)
@@ -59,7 +59,7 @@ struct AppearanceView: View {
                 Toggle(isOn: Binding(get: { model.features.panelMenuButton }, set: { on in model.updateFeatures { $0.panelMenuButton = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("在候选窗末尾显示灵译菜单按钮")
-                        Text("点按钮或按 \(model.keys(.quickMenu)) 打开。长按触发键和这个组合键在「快捷键 → 快捷菜单」中设置。")
+                        Text("点按钮或按 \(model.keys(.quickMenu)) 打开。长按哪个键、按哪个组合键在「快捷键 → 快捷菜单」中设置。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
