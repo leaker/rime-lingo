@@ -98,6 +98,8 @@ struct AIAssistantView: View {
     // rimelingo/features.json is the only place these are kept: the input method reads it, and
     // a restored backup or a synced file has to show here.
     private var usesEndpoint: Bool { model.features.aiProvider == "openai" }
+    /// Translation may use the endpoint while everything else stays with Apple's model.
+    private var showsEndpoint: Bool { usesEndpoint || model.features.translationSource == .endpoint }
     private var baseURL: String { model.features.aiBaseURL }
     private var modelName: String { model.features.aiModel }
     private var extraJSON: String { model.features.aiExtraJSON }
@@ -282,7 +284,10 @@ struct AIAssistantView: View {
                 } else {
                     Text("润色、自定义动作和本页的工具用这里选的模型；翻译用哪个，在「翻译」页另外选。").font(.caption).foregroundStyle(.secondary)
                 }
-                if usesEndpoint {
+                if showsEndpoint {
+                    if !usesEndpoint {
+                        Text("「翻译」页选了自备接口，在下面填写。").font(.caption).foregroundStyle(.secondary)
+                    }
                     LabeledContent("接口地址") {
                         CommitTextField(value: baseURL, placeholder: "https://api.openai.com/v1", maxWidth: 320, commit: saveAddress)
                             .multilineTextAlignment(.trailing).frame(width: 320)
@@ -356,8 +361,8 @@ struct AIAssistantView: View {
                         .font(.caption)
                     }
                 }
-                LabeledContent("状态") {
-                    if usesEndpoint {
+                if showsEndpoint {
+                    LabeledContent(usesEndpoint ? "状态" : "接口状态") {
                         HStack(spacing: 10) {
                             connectionStatus
                             if case .passed = check, !model.features.aiRemoteAllowed {
@@ -366,7 +371,10 @@ struct AIAssistantView: View {
                             Button("验证") { Task { await verify() } }
                                 .disabled(check == .running || !(hasSavedKey || keyIsOptional))
                         }
-                    } else {
+                    }
+                }
+                if !usesEndpoint {
+                    LabeledContent(showsEndpoint ? "Apple 端侧模型" : "状态") {
                         switch availability {
                         case .available: Label("可用", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
                         case let .unavailable(reason): Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
