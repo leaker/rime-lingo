@@ -47,6 +47,8 @@ final class SettingsModel {
     private(set) var phrasesReadable = true
     /// The phrases deleted last, until the next edit.
     private(set) var deletedPhrases: [CustomPhrases.Removed]?
+    /// The phrases copied from other tables last, until the next edit.
+    private(set) var copiedPhrases: [CustomPhrases.Phrase]?
     /// Which phrase table the phrases page edits (全拼 custom_phrase / 双拼 custom_phrase_double…).
     private(set) var phraseTable = PhraseTable(name: "custom_phrase", schemas: [])
     private(set) var phraseNotice: PhraseNotice?
@@ -725,6 +727,7 @@ final class SettingsModel {
 
     private func loadPhrases() {
         deletedPhrases = nil
+        copiedPhrases = nil
         do {
             phrases = try CustomPhrases.read(from: store.phraseTableURL(phraseTable))
             phrasesReadable = true
@@ -759,6 +762,7 @@ final class SettingsModel {
         var changed = current
         body(&changed)
         deletedPhrases = nil
+        copiedPhrases = nil
         guard changed != current else {
             phrases = current
             return true
@@ -791,9 +795,28 @@ final class SettingsModel {
         phraseNotice = PhraseNotice(text: "已删除 \(removed.count) 条")
     }
 
-    func undoPhraseDeletion() {
-        guard let removed = deletedPhrases else { return }
-        updatePhrases { $0.restore(removed) }
+    /// What the empty table of the scheme in use could take over from the other tables.
+    var phrasesToCopy: [CustomPhrases.Phrase] {
+        _ = revision
+        guard phrasesReadable, phrases.phrases.isEmpty, phraseTable.name == store.primaryPhraseTable().name else { return [] }
+        return store.phrasesElsewhere(for: phraseTable)
+    }
+
+    func copyPhrases() {
+        let found = phrasesToCopy
+        var added: [CustomPhrases.Phrase] = []
+        guard updatePhrases({ phrases in added = found.filter { phrases.add($0) } }), !added.isEmpty else { return }
+        copiedPhrases = added
+        phraseNotice = PhraseNotice(text: "已复制 \(added.count) 条")
+    }
+
+    /// Takes back the last deletion or copy.
+    func undoPhraseChange() {
+        if let removed = deletedPhrases {
+            updatePhrases { $0.restore(removed) }
+        } else if let added = copiedPhrases {
+            updatePhrases { phrases in for phrase in added { phrases.remove(text: phrase.text, code: phrase.code) } }
+        }
         phraseNotice = nil
     }
 

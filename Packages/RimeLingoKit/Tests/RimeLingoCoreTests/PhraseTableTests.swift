@@ -132,4 +132,20 @@ struct PhraseTableTests {
         #expect(table(["rime_ice", "double_pinyin_abc"]).code(for: "智能") == "zhineng")
         #expect(table([]).code(for: "智能") == "zhineng")
     }
+
+    /// What 「复制过来」 takes over from the other tables.
+    @Test func offersTheOtherTablesPhrasesCodedForTheSchemeReadingThisOne() throws {
+        let store = SettingsStore(paths: paths)
+        defer { try? FileManager.default.removeItem(at: paths.userDataDir) }
+        try CustomPhrases(phrases: [
+            .init(text: "智能", code: "zhineng", weight: 9), .init(text: "北京市朝阳区", code: "dz"),
+            .init(text: "a@example.com", code: "yx"), .init(text: "智能", code: "ving")
+        ]).save(to: paths.userDataDir.appendingPathComponent("custom_phrase.txt"))
+        let target = PhraseTable(name: "custom_phrase_double", schemas: ["double_pinyin_abc"])
+        #expect(store.phrasesElsewhere(for: target) == [
+            .init(text: "智能", code: "aing", weight: 9), .init(text: "北京市朝阳区", code: "dz"),
+            .init(text: "a@example.com", code: "yx")
+        ])
+        #expect(store.phrasesElsewhere(for: PhraseTable(name: "custom_phrase", schemas: ["rime_ice"])).isEmpty)
+    }
 }

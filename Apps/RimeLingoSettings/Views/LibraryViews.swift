@@ -817,6 +817,19 @@ struct PhrasesView: View {
                 }
                 .fixedSize()
             }
+            Text(model.phraseTable.schemas.isEmpty
+                 ? "启用的方案都不读这张表，这里的短语打不出来。"
+                 : "「\(model.phraseTable.schemas.map(model.schemaName).joined(separator: "」「"))」读这张表。")
+                .font(.caption).foregroundStyle(.secondary)
+            let elsewhere = model.phrasesToCopy.count
+            if elsewhere > 0 {
+                HStack(spacing: 10) {
+                    Label("另外的短语表里有 \(elsewhere) 条短语，这张表还是空的。", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                    Button("复制过来") { model.copyPhrases() }
+                }
+                .font(.callout)
+            }
             if !model.phrasesReadable {
                 Label("读不了 \(model.phraseTable.fileName)，为免覆盖原来的内容，这里暂时不能修改。请把它另存为 UTF-8 编码，再重新打开设置。",
                       systemImage: "exclamationmark.triangle.fill")
@@ -826,8 +839,8 @@ struct PhrasesView: View {
                 HStack(spacing: 10) {
                     Label(notice.text, systemImage: notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
                         .foregroundStyle(notice.isWarning ? Theme.warning : Theme.success)
-                    if model.deletedPhrases != nil {
-                        Button("撤销") { model.undoPhraseDeletion() }.buttonStyle(.link)
+                    if model.deletedPhrases != nil || model.copiedPhrases != nil {
+                        Button("撤销") { model.undoPhraseChange() }.buttonStyle(.link)
                     }
                 }
                 .font(.callout)
@@ -838,6 +851,7 @@ struct PhrasesView: View {
             Group { editor(filtered) }.disabled(!model.phrasesReadable)
         }
         .paneColumn()
+        .onAppear { model.openPrimaryPhraseTable() }
     }
 
     @ViewBuilder private func editor(_ filtered: [CustomPhrases.Phrase]) -> some View {

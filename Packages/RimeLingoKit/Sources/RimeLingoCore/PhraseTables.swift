@@ -21,6 +21,17 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
         guard let pinyin = VocabularyParser.pinyin(for: word) else { return nil }
         return layout?.code(forPinyin: pinyin) ?? pinyin.replacingOccurrences(of: " ", with: "")
     }
+
+    /// A phrase from another table as it is typed here. A code that spells the Chinese text's
+    /// pinyin, in full or in a double pinyin layout, is written over; any other code is one the
+    /// user chose (`dz` for an address) and is typed the same everywhere, so it stays.
+    public func adopting(_ phrase: CustomPhrases.Phrase) -> CustomPhrases.Phrase {
+        guard phrase.text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }),
+              let pinyin = VocabularyParser.pinyin(for: phrase.text), let code = code(for: phrase.text) else { return phrase }
+        let spellings = [pinyin.replacingOccurrences(of: " ", with: "")] + DoublePinyin.allCases.compactMap { $0.code(forPinyin: pinyin) }
+        guard spellings.contains(phrase.code) else { return phrase }
+        return .init(text: phrase.text, code: code, weight: phrase.weight)
+    }
 }
 
 public struct PhraseMergeResult: Sendable, Equatable {
@@ -97,6 +108,16 @@ extension SettingsStore {
 
     public func phraseTableURL(_ table: PhraseTable) -> URL {
         paths.userDataDir.appendingPathComponent(table.fileName)
+    }
+
+    /// The phrases of every other table, each once, as they are typed in `table`.
+    public func phrasesElsewhere(for table: PhraseTable) -> [CustomPhrases.Phrase] {
+        var found = CustomPhrases()
+        for other in phraseTables() where other.name != table.name {
+            let phrases = CustomPhrases.load(from: phraseTableURL(other)).phrases
+            found.merge(CustomPhrases(phrases: phrases.map(table.adopting)))
+        }
+        return found.phrases
     }
 
     /// Merges phrases from `source` into `table`, backing the table up first. `code` gives a
