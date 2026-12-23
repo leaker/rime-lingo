@@ -134,7 +134,7 @@ private struct QuickMenuShortcutsSection: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("长按哪个键打开")
-                    Text("打字时单独按住约 0.35 秒，打开常用语、符号和表情菜单；与其他键组合时不触发。")
+                    Text("在输入框里单独按住约 0.35 秒，打开快捷菜单：AI 处理、实时翻译、常用语、符号、表情和高频词；与其他键组合时不触发。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
