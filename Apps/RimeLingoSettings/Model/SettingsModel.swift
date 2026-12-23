@@ -1339,6 +1339,8 @@ final class SettingsModel {
     @ObservationIgnored private var installWanted: Date?
     /// Set when the input method on disk is newer than this running settings app.
     private(set) var reopenForVersion: String?
+    /// Reopening by itself did not work; the user has to quit and open the app.
+    private(set) var reopenFailed = false
     /// Signed with the team's Developer ID certificate (a release), not a development build.
     let isDistributionBuild = SecCodeSignatureEvaluator().evaluateRunningProcess().satisfiesDeveloperID
     @ObservationIgnored private var observingUpdates = false
@@ -1457,6 +1459,7 @@ final class SettingsModel {
     func reopenSettings() async {
         guard await updater.relaunch(pid: getpid(), target: Bundle.main.bundleURL, background: false) else {
             updateNotice = "无法自动重新打开，请手动退出后再打开设置"
+            reopenFailed = true
             return
         }
         NSApp.terminate(nil)

@@ -110,6 +110,10 @@ struct RootView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
             detail(for: selection ?? .overview)
+                // On whichever page is open.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if model.reopenForVersion != nil { UpdateCard().padding([.horizontal, .top], 16) }
+                }
                 .background(Theme.canvas)
                 .overlay(alignment: .top) { DeployProgressBar() }
                 .toolbar {

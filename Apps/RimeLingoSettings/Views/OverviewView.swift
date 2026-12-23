@@ -13,7 +13,6 @@ struct OverviewView: View {
         PaneColumn {
             VStack(alignment: .leading, spacing: 20) {
                 hero
-                if model.reopenForVersion != nil { UpdateCard() }
                 statusGrid
                 applyFailure
                 importCard
@@ -234,7 +233,9 @@ struct UpdateCard: View {
                 Image(systemName: "arrow.triangle.2.circlepath.circle.fill").font(.title).foregroundStyle(Theme.accentText)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("输入法已更新到 \(version)").font(.headline)
-                    Text(model.isTransferring ? "等正在进行的下载完成后，再重新打开设置" : "重新打开设置以使用新版本").font(.callout).foregroundStyle(Theme.secondaryText)
+                    Text(model.reopenFailed ? "没能自动重新打开：请退出设置后再打开一次"
+                        : model.isTransferring ? "等正在进行的下载完成后，再重新打开设置" : "重新打开设置以使用新版本")
+                        .font(.callout).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer()
                 Button("重新打开") { Task { await model.reopenSettings() } }
