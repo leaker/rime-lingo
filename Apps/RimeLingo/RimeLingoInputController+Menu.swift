@@ -98,7 +98,7 @@ extension RimeLingoInputController {
         var content = QuickMenu.Content(
             phrases: phrases, symbols: .load(paths), frequentWords: Array(words),
             usageStatsEnabled: engine.features.usageStats, polishEnabled: engine.features.aiPolish,
-            customActions: engine.features.aiActions.map(\.name), snippets: Snippets.load(paths).menuCategories,
+            customActions: engine.features.runnableAIActions.map(\.name), snippets: Snippets.load(paths).menuCategories,
             emojis: .loadEmojis(paths))
         // Nothing typed or selected: no AI entry (there is nothing for it to work on).
         content.hasActionTarget = hasActionTarget(client: client)

@@ -41,6 +41,12 @@ private struct CustomActionsSection: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    if let note = model.features.note(for: action) {
+                        Label(note, systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             Menu {

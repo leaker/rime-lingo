@@ -185,6 +185,16 @@ struct QuickMenuTests {
         #expect(menu.handle(.digit(2)) == .perform(.liveTranslation(.japanese)))
     }
 
+    @Test func anUnfinishedCustomActionIsNotOffered() {
+        var features = RimeLingoFeatures()
+        features.aiActions = [.init(name: "  ", prompt: "改短"), .init(name: "新动作", prompt: " \n"), .init(name: "总结", prompt: "总结一下")]
+        #expect(features.runnableAIActions.map(\.name) == ["总结"])
+        #expect(features.note(for: features.aiActions[0])?.hasPrefix("还没写完") == true)
+        #expect(features.note(for: features.aiActions[2]) == nil)
+        features.aiActions.append(.init(name: "总结", prompt: "一句话"))
+        #expect(features.note(for: features.aiActions[2])?.hasPrefix("有另一个动作") == true)
+    }
+
     @Test func aSentenceStaysLongerThanAWord() {
         #expect(ReadingTime.of("中文") == .milliseconds(900))
         #expect(ReadingTime.of("没有可处理的文字：先打一段字，或选中一段文字") > .seconds(3))

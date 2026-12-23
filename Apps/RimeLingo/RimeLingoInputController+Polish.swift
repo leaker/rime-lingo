@@ -40,7 +40,7 @@ extension RimeLingoInputController {
         case .translate: return .translate(LiveTranslator.menuTarget(for: text, languages: InputEngine.shared.shortcutBindings.languages))
         case let .translateInto(target): return .translate(target)
         case let .custom(index):
-            let actions = InputEngine.shared.features.aiActions
+            let actions = InputEngine.shared.features.runnableAIActions
             guard actions.indices.contains(index) else { return nil }
             return .custom(name: actions[index].name, prompt: actions[index].prompt)
         case .convertScript:

@@ -113,6 +113,22 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
             self.name = name
             self.prompt = prompt
         }
+
+        /// It has a name to be listed under and a prompt to send.
+        public var isComplete: Bool {
+            [name, prompt].allSatisfy { !$0.allSatisfy(\.isWhitespace) }
+        }
+    }
+
+    /// The actions the quick menu lists and the input method runs. The menu names one by its
+    /// position here, so both sides read this list.
+    public var runnableAIActions: [AIAction] { aiActions.filter(\.isComplete) }
+
+    /// What Settings says under an action that needs attention; nil when nothing is wrong.
+    public func note(for action: AIAction) -> String? {
+        guard action.isComplete else { return "还没写完：名称和提示词都填好后，才会出现在快捷菜单里。" }
+        let sameName = runnableAIActions.contains { $0.id != action.id && $0.name == action.name }
+        return sameName ? "有另一个动作也叫这个名字，在快捷菜单里分不清，建议改名。" : nil
     }
 
     public init(usageStats: Bool = false) { self.usageStats = usageStats }
