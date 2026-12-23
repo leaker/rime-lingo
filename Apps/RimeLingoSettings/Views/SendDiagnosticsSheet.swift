@@ -7,7 +7,6 @@ import SwiftUI
 struct SendDiagnosticsSheet: View {
     @Environment(SettingsModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var note = ""
     @State private var sending: Task<Void, Never>?
     @State private var code: String?
     @State private var failure: String?
@@ -29,20 +28,25 @@ struct SendDiagnosticsSheet: View {
         }
     }
 
+    /// Kept by the model until it is sent: closing the sheet must not lose it.
+    private var note: String {
+        get { model.diagnosticsNote }
+        nonmutating set { model.diagnosticsNote = String(newValue.prefix(Diagnostics.maximumNoteLength)) }
+    }
+
     @ViewBuilder private var form: some View {
+        // Read the switch so that the list follows it.
+        let logging = model.features.debugLog
         header("发送诊断信息给开发者", symbol: "paperplane.fill")
         VStack(alignment: .leading, spacing: 6) {
             Text("遇到了什么问题？（可选）").font(.callout)
-            TextField("", text: $note, prompt: Text("大概几点、在哪个应用、做了什么；需要回复的话请留下联系方式"), axis: .vertical)
+            TextField("", text: Binding(get: { note }, set: { note = $0 }), prompt: Text("大概几点、在哪个应用、做了什么；需要回复的话请留下联系方式"), axis: .vertical)
                 .lineLimit(4...8)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("问题描述")
                 .disabled(sending != nil)
-                .onChange(of: note) {
-                    if note.count > Diagnostics.maximumNoteLength { note = String(note.prefix(Diagnostics.maximumNoteLength)) }
-                }
         }
-        Text(Diagnostics.disclosure + "服务器保存 30 天后自动删除；上面写的问题描述会同时通过 Telegram 通知开发者。想先看看内容，可以用「概览」页底部的「导出诊断信息…」。")
+        Text(Diagnostics(paths: model.paths).disclosure + (logging ? "" : "想带上日志，先在「概览」页底部打开「保留最近 7 天的诊断日志」，再重现一次问题。") + "服务器保存 30 天后自动删除；上面写的问题描述会同时通过 Telegram 通知开发者。想先看看内容，可以用「概览」页底部的「导出诊断信息…」。")
             .font(.callout).foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
         if let failure {
@@ -94,6 +98,7 @@ struct SendDiagnosticsSheet: View {
                 }.value
                 try Task.checkCancellation()
                 code = try await DiagnosticsUpload().send(zip)
+                model.diagnosticsNote = ""
             } catch is CancellationError {
             } catch let error as DiagnosticsUpload.Failure {
                 failure = error.errorDescription

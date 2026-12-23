@@ -12,6 +12,6 @@ struct DiagnosticsCommand: AsyncParsableCommand {
     func run() async throws {
         let report = Diagnostics(paths: workspace.paths, librimeVersion: RimeEngine.shared.version)
         try report.export(to: URL(fileURLWithPath: (output as NSString).expandingTildeInPath))
-        print("诊断信息已导出。\(Diagnostics.disclosure)")
+        print("诊断信息已导出。\(report.disclosure)")
     }
 }

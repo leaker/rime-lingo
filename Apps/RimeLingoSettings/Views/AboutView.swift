@@ -142,7 +142,7 @@ struct AboutView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("反馈问题").font(.body.weight(.medium)).foregroundStyle(Theme.text)
-                    Text("写下遇到的情况，连同最近 7 天的诊断日志发给开发者。日志里没有你打的字。")
+                    Text("写下遇到的情况，连同诊断信息发给开发者。里面没有你打的字。")
                         .font(.callout).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

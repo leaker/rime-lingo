@@ -38,7 +38,20 @@ public struct Diagnostics: Sendable {
         return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates.last!
     }
 
-    public static let disclosure = "包含版本、安装状态、配置文件名与大小、更新状态、RIME 引擎日志及最近 7 天的输入法日志（用过输入法的应用、按键时间和文字长度）；不包含输入内容、词频、常用语、统计、配置原文或密钥。"
+    /// What a report holds, said before it is made.
+    public static func disclosure(includesDebugLog: Bool) -> String {
+        let log = includesDebugLog ? "及最近 7 天的输入法日志（用过输入法的应用、按键时间和文字长度）" : ""
+        let none = includesDebugLog ? "" : "现在没有输入法日志可带。"
+        return "包含版本、安装状态、配置文件名与大小、更新状态、RIME 引擎日志\(log)；不包含输入内容、词频、常用语、统计、配置原文或密钥。\(none)"
+    }
+
+    /// Whether a report made now would hold days of the input method's debug log.
+    public var includesDebugLog: Bool {
+        let debugLog = DebugLogFiles(directory: paths.logDir)
+        return safeFiles(paths.logDir).contains { debugLog.keeps($0.lastPathComponent, now: now) }
+    }
+
+    public var disclosure: String { Self.disclosure(includesDebugLog: includesDebugLog) }
 
     public static func filename(date: Date = Date()) -> String {
         let formatter = DateFormatter()
@@ -80,7 +93,7 @@ public struct Diagnostics: Sendable {
         let fm = FileManager.default
         let credentials = regularData(credentialsURL).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
         var secrets = credentials.values.filter { !$0.isEmpty }
-        var info: [String: Any] = ["privacy": Self.disclosure,
+        var info: [String: Any] = ["privacy": disclosure,
             "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
             "architecture": Self.architecture,
             "installations": appURLs.enumerated().map { index, url in

@@ -72,6 +72,13 @@ import Testing
         report.credentialsURL = root.appendingPathComponent("absent.json")
         report.appURLs = []
         report.now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
+        #expect(report.includesDebugLog)
+        #expect(report.disclosure.contains("最近 7 天的输入法日志"))
+        var empty = Diagnostics(paths: RimeLingoPaths(userDataDir: root.appendingPathComponent("elsewhere/Rime")),
+                                settingsURL: report.settingsURL)
+        empty.now = report.now
+        #expect(!empty.includesDebugLog)
+        #expect(empty.disclosure.contains("现在没有输入法日志可带"))
         let zip = root.appendingPathComponent("diagnostics.zip")
         try report.export(to: zip, note: " 菜单打不开\n" + String(repeating: "长", count: 3000))
         let unpacked = root.appendingPathComponent("unpacked")

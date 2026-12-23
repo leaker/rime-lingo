@@ -41,6 +41,8 @@ final class SettingsModel {
     private var changeCount = 0
     private var autoDeployTask: Task<Void, Never>?
     private(set) var lastError: String?
+    /// The problem described in 发送诊断信息, kept until it is sent.
+    var diagnosticsNote = ""
 
     private(set) var phrases = CustomPhrases()
     /// False while the table's file cannot be read: nothing is written over it then.
@@ -1030,6 +1032,11 @@ final class SettingsModel {
         guard features != before else { return }
         do {
             try features.save(paths)
+            // Also when the input method is not running to remove it itself.
+            if before.debugLog, !features.debugLog {
+                let log = DebugLogFiles(directory: paths.logDir)
+                log.removeAll()
+            }
             DistributedNotificationCenter.default().postNotificationName(
                 RimeLingoFeatures.changedNotification, object: nil, userInfo: nil, deliverImmediately: true)
         } catch {

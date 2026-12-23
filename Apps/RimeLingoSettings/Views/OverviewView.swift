@@ -273,11 +273,11 @@ struct VersionFooter: View {
             HStack(spacing: 12) {
                 Button("发送诊断信息…") { showsSend = true }
                     .controlSize(.small)
-                    .help("把最近 7 天的日志发给开发者，用来排查问题")
+                    .help("把诊断信息发给开发者，用来排查问题")
                 Button("导出诊断信息…") { exportDiagnostics() }
                     .disabled(exporting)
                     .controlSize(.small)
-                    .help(Diagnostics.disclosure)
+                    .help(Diagnostics(paths: model.paths).disclosure)
                 if let exportNotice { Text(exportNotice).font(.caption).foregroundStyle(Theme.secondaryText) }
             }
             Toggle("保留最近 7 天的诊断日志", isOn: Binding(
@@ -358,7 +358,7 @@ struct VersionFooter: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.zip]
         panel.nameFieldStringValue = Diagnostics.filename()
-        panel.message = Diagnostics.disclosure
+        panel.message = Diagnostics(paths: model.paths).disclosure
         panel.begin { response in
             guard response == .OK, let destination = panel.url else { return }
             exporting = true
