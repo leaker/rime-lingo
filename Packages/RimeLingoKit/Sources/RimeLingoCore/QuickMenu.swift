@@ -11,6 +11,8 @@ public struct QuickMenu: Sendable, Equatable {
         /// Commit this text and keep the menu open (several symbols in a row).
         case insertAndStay(String)
         case openSettings(pane: String?)
+        /// Turn live translation on or off.
+        case toggleLiveTranslation
         /// Run an AI action on the draft, the selection or the text just typed.
         case text(TextActionKind)
         /// Not available: show the message, stay on the page.
@@ -18,7 +20,10 @@ public struct QuickMenu: Sendable, Equatable {
     }
 
     public enum TextActionKind: Sendable, Equatable {
-        case polish, translate
+        case polish
+        /// Into the language that fits the text (see `LiveTranslator.menuTarget`).
+        case translate
+        case translateInto(TranslationTarget)
         /// 简繁转换: local, no AI involved.
         case convertScript
         /// Index into the user's custom actions.
@@ -225,6 +230,10 @@ public struct QuickMenu: Sendable, Equatable {
         /// There is text an AI action could work on (a composition, a draft, a selection
         /// or something just typed). Without it the menu offers no AI entry.
         public var hasActionTarget = true
+        /// Whether live translation is on; nil when it is switched off in Settings.
+        public var liveTranslationOn: Bool?
+        /// The languages the user translates into.
+        public var languages: [TranslationTarget] = []
         /// Names of the user's custom AI actions.
         public var customActions: [String]
         /// The user's 常用语 categories (证件, 手机号, 地址…).
@@ -261,14 +270,17 @@ public struct QuickMenu: Sendable, Equatable {
     func makePage(_ id: PageID) -> Page {
         switch id {
         case .root:
-            let items = [
+            var items = [
                 Item("常用语", symbol: "text.quote", action: .open(.phrases)),
                 Item("符号", symbol: "number", action: .open(.symbols)),
                 Item("高频词", symbol: "chart.bar.xaxis", action: .open(.frequentWords)),
                 Item("表情", symbol: "face.smiling", action: .open(.emojis)),
                 Item("设置", symbol: "gearshape", selectionKey: 0, action: .openSettings(pane: nil))
             ]
-            var page = Page(id: id, title: "RimeLingo", layout: .grid, items: items, emptyMessage: "")
+            if let on = content.liveTranslationOn {
+                items.insert(Item(on ? "关闭翻译" : "实时翻译", symbol: "character.bubble", action: .toggleLiveTranslation), at: 4)
+            }
+            var page = Page(id: id, title: "灵译", layout: .grid, items: items, emptyMessage: "")
             // AI is the main action: Space opens it, digits pick the rest. When AI is off
             // it leads to its settings.
             guard content.hasActionTarget else { return page }
@@ -278,16 +290,22 @@ public struct QuickMenu: Sendable, Equatable {
             return page
         case .ai:
             // The actions work on the draft, the selection, or what was just typed.
-            // With AI off its actions lead to the setting; 简繁转换 runs locally either way.
+            // With AI off its actions lead to the setting. 翻译 has its own model and setting,
+            // 简繁转换 is local: both work either way.
             let on = content.polishEnabled
             func ai(_ kind: TextActionKind) -> Action { on ? .text(kind) : .openSettings(pane: "ai") }
             var items = [
-                Item("翻译", detail: on ? "中英互译" : "AI 未开启", symbol: "character.bubble", action: ai(.translate)),
+                Item("翻译", detail: "中文译成\(Self.defaultLanguage(in: content.languages).displayName)，其他译成中文",
+                     symbol: "character.bubble", action: .text(.translate)),
                 Item("润色", detail: on ? "更通顺，意思不变" : "AI 未开启", symbol: "wand.and.stars", action: ai(.polish)),
                 Item("简繁转换", detail: "本地转换", symbol: "arrow.triangle.2.circlepath", action: .text(.convertScript))
             ]
             for (index, name) in content.customActions.enumerated() {
                 items.append(Item(name, symbol: "sparkle", action: ai(.custom(index))))
+            }
+            // After the user's own actions, whose digits stay what they were.
+            for language in content.languages {
+                items.append(Item("翻译成\(language.displayName)", symbol: "character.bubble", action: .text(.translateInto(language))))
             }
             items.append(Item("添加自定义动作…", symbol: "plus", action: .openSettings(pane: "ai")))
             return Page(id: id, title: "AI 处理   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
@@ -319,6 +337,12 @@ public struct QuickMenu: Sendable, Equatable {
             let empty = content.usageStatsEnabled ? "还没有统计数据，打一会儿字再来看" : "高频词统计未开启，按回车前往设置"
             return Page(id: id, title: "高频词", layout: .list, items: items, emptyMessage: empty)
         }
+    }
+
+    /// What Chinese is translated into when no language is named: the first one in the user's
+    /// list that is not Chinese itself.
+    public static func defaultLanguage(in languages: [TranslationTarget]) -> TranslationTarget {
+        languages.first { !$0.code.hasPrefix("zh") } ?? .english
     }
 
     /// Jumps straight to a page (a hotkey); Esc still goes back to the root.

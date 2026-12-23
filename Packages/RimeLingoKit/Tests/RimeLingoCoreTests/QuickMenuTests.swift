@@ -128,6 +128,36 @@ struct QuickMenuTests {
         #expect(menu.handle(.back) == .show && menu.page.id == .root)
     }
 
+    @Test func translationIsOfferedForEveryLanguageOfTheUser() throws {
+        var content = QuickMenu.Content(polishEnabled: false, customActions: ["总结"])
+        let traditional = try #require(TranslationTarget(code: "zh-Hant"))
+        content.languages = [traditional, .japanese]
+        var menu = QuickMenu(content: content)
+        menu.open(.ai)
+        #expect(menu.page.items.map(\.title) == ["翻译", "润色", "简繁转换", "总结", "翻译成繁体中文", "翻译成日语", "添加自定义动作…"])
+        #expect(menu.page.items[0].detail == "中文译成日语，其他译成中文")
+        #expect(menu.handle(.digit(6)) == .perform(.text(.translateInto(.japanese))))
+        #expect(QuickMenu.defaultLanguage(in: [traditional]) == .english)
+    }
+
+    @Test func liveTranslationIsInTheMenuWhileItIsAvailable() {
+        var content = QuickMenu.Content()
+        #expect(!QuickMenu(content: content).page.items.contains { $0.action == .toggleLiveTranslation })
+        content.liveTranslationOn = false
+        var menu = QuickMenu(content: content)
+        #expect(menu.page.items.map(\.title) == ["常用语", "符号", "高频词", "表情", "实时翻译", "设置"])
+        #expect(menu.handle(.digit(5)) == .perform(.toggleLiveTranslation))
+        #expect(menu.handle(.digit(0)) == .perform(.openSettings(pane: nil)))
+        content.liveTranslationOn = true
+        #expect(QuickMenu(content: content).page.items[4].title == "关闭翻译")
+    }
+
+    @Test func aSentenceStaysLongerThanAWord() {
+        #expect(ReadingTime.of("中文") == .milliseconds(900))
+        #expect(ReadingTime.of("没有可处理的文字：先打一段字，或选中一段文字") > .seconds(3))
+        #expect(ReadingTime.of(String(repeating: "字", count: 500)) == .milliseconds(4500))
+    }
+
     @Test func noAIEntryWithoutTextToWorkOn() {
         var content = QuickMenu.Content(polishEnabled: true)
         content.hasActionTarget = false
@@ -265,7 +295,8 @@ struct ScriptConverterTests {
         var menu = QuickMenu(content: .init(polishEnabled: false))
         #expect(menu.handle(.space) == .show && menu.page.id == .ai)
         #expect(menu.page.items.map(\.title) == ["翻译", "润色", "简繁转换", "添加自定义动作…"])
-        #expect(menu.handle(.digit(1)) == .perform(.openSettings(pane: "ai")))
+        #expect(menu.handle(.digit(1)) == .perform(.text(.translate)))
+        #expect(menu.handle(.digit(2)) == .perform(.openSettings(pane: "ai")))
         #expect(menu.handle(.digit(3)) == .perform(.text(.convertScript)))
     }
 }

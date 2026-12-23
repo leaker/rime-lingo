@@ -593,13 +593,13 @@ struct ShortcutSettingsTests {
 
     // MARK: - Mode and panel content
 
-    @Test func theModeNeedsItsLanguageInTheListWithAShortcut() {
+    @Test func theModeNeedsItsLanguageInTheList() {
         #expect(bindings().sustainsLive(.english) && bindings().sustainsLive(.japanese))
         // Not in the list.
         #expect(!bindings().sustainsLive(Self.french))
         #expect(!bindings { $0.translationLanguages.removeAll { $0.code == "ja" } }.sustainsLive(.japanese))
-        // In the list, the shortcut cleared: an empty draft would leave no key to turn it off.
-        #expect(!bindings { $0[shortcut: .english] = "" }.sustainsLive(.english))
+        // In the list, the shortcut cleared: the menus still turn it off.
+        #expect(bindings { $0[shortcut: .english] = "" }.sustainsLive(.english))
         #expect(bindings { $0[shortcut: .english] = "" }.sustainsLive(.japanese))
         #expect(!bindings { $0.translationLanguages = [] }.sustainsLive(.english))
     }

@@ -34,10 +34,11 @@ struct PolishSession {
 /// not the composition, not learned frequencies — is involved.
 extension RimeLingoInputController {
     /// Maps a quick-menu choice to the action (custom ones come from features.json).
-    func textAction(for kind: QuickMenu.TextActionKind) -> TextAction? {
+    func textAction(for kind: QuickMenu.TextActionKind, on text: String) -> TextAction? {
         switch kind {
         case .polish: return .polish
-        case .translate: return .translate
+        case .translate: return .translate(LiveTranslator.menuTarget(for: text, languages: InputEngine.shared.shortcutBindings.languages))
+        case let .translateInto(target): return .translate(target)
         case let .custom(index):
             let actions = InputEngine.shared.features.aiActions
             guard actions.indices.contains(index) else { return nil }
@@ -97,23 +98,29 @@ extension RimeLingoInputController {
         return actionTarget(client: client, committed: nil) != nil
     }
 
-    func startAction(_ action: TextAction, client: (any IMKTextInput)?, committed: String? = nil) {
+    func startAction(_ kind: QuickMenu.TextActionKind, client: (any IMKTextInput)?, committed: String? = nil) {
         guard !blockedBySecureContext(client: client) else { return }
         let engine = InputEngine.shared
         let features = engine.features
-        guard features.aiPolish else { return engine.showStatus("AI 动作未开启：设置 › AI 助手") }
+        // Translation has its own model and consent (设置 › 翻译); the rest is behind the AI switch.
+        let translates = switch kind {
+        case .translate, .translateInto: true
+        case .polish, .convertScript, .custom: false
+        }
+        guard translates || features.aiPolish else { return engine.showStatus("AI 动作未开启：设置 › AI 助手") }
         guard let client = client ?? self.client() else { return }
         guard let target = actionTarget(client: client, committed: committed) else {
             return engine.showStatus("没有可处理的文字：先打一段字，或选中一段文字")
         }
         let text = target.text
+        guard let action = textAction(for: kind, on: text) else { return }
         guard text.utf16.count <= TextPolisher.maxLength else {
             return engine.showStatus("文字太长（上限 \(TextPolisher.maxLength) 字）")
         }
 
         // Nil: the translation model on this Mac translates.
         let provider: (any AIProvider)?
-        let source: RimeLingoFeatures.TranslationSource = if action == .translate {
+        let source: RimeLingoFeatures.TranslationSource = if translates {
             features.translationSource
         } else {
             features.aiProvider == "openai" ? .endpoint : .builtIn
@@ -122,7 +129,7 @@ extension RimeLingoInputController {
             provider = nil
         } else if source == .endpoint {
             guard features.aiRemoteAllowed, let url = URL(string: features.aiBaseURL) else {
-                return engine.showStatus("未允许把文字发送到自备接口：设置 › \(action == .translate ? "翻译" : "AI 助手")")
+                return engine.showStatus("未允许把文字发送到自备接口：设置 › \(translates ? "翻译" : "AI 助手")")
             }
             provider = OpenAICompatibleProvider(baseURL: url, model: features.aiModel, extraFieldsJSON: features.aiExtraJSON)
         } else {
@@ -138,10 +145,12 @@ extension RimeLingoInputController {
                 return
             }
             do {
-                let variants = if let provider {
+                let variants = if provider == nil, case let .translate(language) = action {
+                    try await LiveTranslator.menuTranslation(of: text, into: language, features: features)
+                } else if let provider {
                     try await TextActionRunner(provider: provider).run(action, on: text)
                 } else {
-                    try await LiveTranslator.menuTranslation(of: text, features: features)
+                    [TextPolisher.Variant]()
                 }
                 guard !Task.isCancelled, let self, self.polish?.target == target else { return }
                 // The context is judged again now: a result that arrives in a secure

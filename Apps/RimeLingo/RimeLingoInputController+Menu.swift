@@ -4,7 +4,7 @@ import RimeLingoCore
 import RimeLingoPanel
 
 /// Quick menu in the candidate window: 常用语 / 符号 / 高频词 / 表情 / AI 处理 / 设置.
-/// Opened by holding a modifier (⌥ by default), with the panel's RimeLingo button or its shortcut;
+/// Opened by holding a modifier (⌥ by default), with the panel's menu button or its shortcut;
 /// digits, arrows, Return and Esc walk it — no mouse needed.
 extension RimeLingoInputController {
     /// Starts the hold timer; when the modifier is still held on its own afterwards, the
@@ -101,6 +101,10 @@ extension RimeLingoInputController {
             emojis: .loadEmojis(paths))
         // Nothing typed or selected: no AI entry (there is nothing for it to work on).
         content.hasActionTarget = hasActionTarget(client: client)
+        content.languages = engine.shortcutBindings.languages
+        if engine.features.liveTranslation, engine.liveTarget != nil || !content.languages.isEmpty {
+            content.liveTranslationOn = engine.liveTarget != nil
+        }
         quickMenu = QuickMenu(content: content)
         cancelPolish()
         engine.cancelStatus()
@@ -251,8 +255,10 @@ extension RimeLingoInputController {
                     startConversion(client: client, committed: commitForAction(client: client))
                     return true
                 }
-                guard let action = textAction(for: kind) else { closeMenu(); return true }
-                startAction(action, client: client, committed: commitForAction(client: client))
+                startAction(kind, client: client, committed: commitForAction(client: client))
+            case .toggleLiveTranslation:
+                closeMenu()
+                toggleLiveTranslation(client: client)
             case let .notice(message):
                 InputEngine.shared.showStatus(message)
             }

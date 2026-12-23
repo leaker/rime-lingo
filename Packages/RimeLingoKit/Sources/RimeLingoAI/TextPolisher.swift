@@ -1,4 +1,5 @@
 import Foundation
+public import RimeLingoCore
 
 /// Rewrites text the user explicitly selected and asked to polish (AI actions in the input
 /// method). Only that selection is sent — never what is being composed, never learned
@@ -50,8 +51,7 @@ public struct TextPolisher: Sendable {
 /// the user picks the action.
 public enum TextAction: Sendable, Equatable {
     case polish
-    /// Chinese → English, anything else → Simplified Chinese.
-    case translate
+    case translate(TranslationTarget)
     case custom(name: String, prompt: String)
 
     public var title: String {
@@ -68,10 +68,12 @@ public struct TextActionRunner: Sendable {
 
     public init(provider: any AIProvider) { self.provider = provider }
 
-    static let translateInstructions = """
-    你是翻译助手。判断用户文字的主要语言：如果是中文，译成自然地道的英文；否则译成简体中文。
-    不要解释，不要添加原文没有的内容。严格只输出 JSON：{"translation":"最自然的译文","alternative":"另一种说法"}
-    """
+    static func translateInstructions(_ target: TranslationTarget) -> String {
+        """
+        你是翻译助手。把用户的文字译成自然地道的\(target.displayName)（\(target.promptName)）。
+        不要解释，不要添加原文没有的内容。严格只输出 JSON：{"translation":"最自然的译文","alternative":"另一种说法"}
+        """
+    }
 
     /// Runs `action` on `text` and returns the variants to offer (at least one).
     public func run(_ action: TextAction, on text: String) async throws -> [TextPolisher.Variant] {
@@ -83,8 +85,8 @@ public struct TextActionRunner: Sendable {
         switch action {
         case .polish:
             return try await TextPolisher(provider: provider).polish(input)
-        case .translate:
-            let reply = try await provider.complete(instructions: Self.translateInstructions, prompt: input)
+        case let .translate(target):
+            let reply = try await provider.complete(instructions: Self.translateInstructions(target), prompt: input)
             return try Self.parseTranslation(reply, original: input)
         case let .custom(name, prompt):
             let instructions = prompt.trimmingCharacters(in: .whitespacesAndNewlines)

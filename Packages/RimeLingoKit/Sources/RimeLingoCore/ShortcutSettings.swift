@@ -287,12 +287,9 @@ public struct ShortcutBindings: Sendable, Equatable {
         return actions.first { self[$0] == notation }
     }
 
-    /// Whether live translation may stay on with `target`: the language is in the list
-    /// and has a shortcut in effect. Without one nothing could turn the mode off while
-    /// the draft is empty.
-    public func sustainsLive(_ target: TranslationTarget) -> Bool {
-        languages.contains(target) && !self[.language(target)].isEmpty
-    }
+    /// Whether live translation may stay on with `target`: the language is in the list. It
+    /// needs no shortcut: the input menu and the quick menu turn the mode off as well.
+    public func sustainsLive(_ target: TranslationTarget) -> Bool { languages.contains(target) }
 
     // MARK: - Hints
 

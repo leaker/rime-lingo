@@ -76,11 +76,15 @@ public struct LiveTranslator: Sendable {
         }
     }
 
-    /// 翻译 in the quick menu, which names no language: Chinese becomes English, anything
-    /// else Simplified Chinese.
-    public static func menuTranslation(of text: String, features: RimeLingoFeatures) async throws -> [TextPolisher.Variant] {
-        let code = HyMT3Prompt.isChinese(text) ? "en" : "zh-Hans"
-        guard let target = TranslationTarget(code: code) else { return [] }
+    /// 翻译 in the quick menu, which names no language: Chinese becomes the user's first
+    /// language, anything else Simplified Chinese.
+    public static func menuTarget(for text: String, languages: [TranslationTarget]) -> TranslationTarget {
+        let language = QuickMenu.defaultLanguage(in: languages)
+        return HyMT3Prompt.isChinese(text) ? language : TranslationTarget(code: "zh-Hans") ?? language
+    }
+
+    public static func menuTranslation(of text: String, into target: TranslationTarget,
+                                       features: RimeLingoFeatures) async throws -> [TextPolisher.Variant] {
         let translation = try await resolve(features: features).get().translate(text, into: target).get()
         return [.init(label: "译文", text: translation)]
     }

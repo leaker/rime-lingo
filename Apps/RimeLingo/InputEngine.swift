@@ -39,7 +39,7 @@ final class InputEngine {
     private(set) var shortcutBindings = ShortcutBindings(features: RimeLingoFeatures())
     /// Live translation is on with this target. Process-wide and memory only: every
     /// field that gets the keyboard starts its own session for it, and a restart of the
-    /// input method turns it off.
+    /// input method turns it off, except the one of an update (`resumeLiveAfterUpdate`).
     var liveTarget: TranslationTarget? {
         didSet { if liveTarget == nil, oldValue != nil { translationEnded() } }
     }
@@ -840,7 +840,9 @@ final class InputEngine {
 
     // MARK: - Status bubble
 
-    func showStatus(_ text: String, for duration: Duration = .milliseconds(900), at anchor: NSRect? = nil) {
+    /// Without a duration the bubble stays long enough to be read.
+    func showStatus(_ text: String, for duration: Duration? = nil, at anchor: NSRect? = nil) {
+        let duration = duration ?? ReadingTime.of(text)
         // No bubble in a secure context, and no cursor lookup in its client. With no
         // active field the frontmost application is what Secure Event Input is judged by.
         // Whatever the panel still shows there (a busy action, an earlier status) goes.

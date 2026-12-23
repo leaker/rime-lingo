@@ -1118,6 +1118,11 @@ final class RimeLingoInputController: IMKInputController {
             menu.addItem(update)
         }
         menu.addItem(.separator())
+        // The way to live translation for everyone who does not know its shortcut yet.
+        if let entry = liveTranslationMenuTitle {
+            menu.addItem(item(entry, #selector(toggleLiveTranslationFromMenu(_:))))
+            menu.addItem(.separator())
+        }
         menu.addItem(item(String(localized: "重新部署"), #selector(deploy(_:))))
         menu.addItem(item(String(localized: "同步用户数据"), #selector(syncUserData(_:))))
         menu.addItem(item(String(localized: "打开用户文件夹"), #selector(openUserFolder(_:))))
@@ -1145,6 +1150,15 @@ final class RimeLingoInputController: IMKInputController {
         }
     }
 
+    private var liveTranslationMenuTitle: String? {
+        guard engine.features.liveTranslation else { return nil }
+        if let target = engine.liveTarget { return "关闭实时翻译（\(target.displayName)）" }
+        guard let target = engine.shortcutBindings.languages.first else { return nil }
+        let shortcut = engine.shortcutBindings[.language(target)]
+        return "开启实时翻译：\(target.displayName)" + (shortcut.isEmpty ? "" : "   \(HotkeyFormatter.display(shortcut))")
+    }
+
+    @objc func toggleLiveTranslationFromMenu(_ sender: Any?) { toggleLiveTranslation(client: nil) }
     @objc func updateFromMenu(_ sender: Any?) { UpdateService.shared.performMenuEntry() }
     @objc func deploy(_ sender: Any?) { engine.redeploy() }
     @objc func syncUserData(_ sender: Any?) { engine.syncUserData() }

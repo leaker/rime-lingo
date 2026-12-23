@@ -122,9 +122,9 @@ struct PolishTests {
 struct TextActionTests {
     @Test func translatesWithAlternativeAndBareFallback() async throws {
         let json = #"{"translation":"See you tomorrow.","alternative":"Talk to you tomorrow."}"#
-        let variants = try await TextActionRunner(provider: MockProvider(reply: json)).run(.translate, on: "明天见")
+        let variants = try await TextActionRunner(provider: MockProvider(reply: json)).run(.translate(.english), on: "明天见")
         #expect(variants.map(\.text) == ["See you tomorrow.", "Talk to you tomorrow."])
-        let bare = try await TextActionRunner(provider: MockProvider(reply: "“明天见。”")).run(.translate, on: "See you tomorrow.")
+        let bare = try await TextActionRunner(provider: MockProvider(reply: "“明天见。”")).run(.translate(.japanese), on: "See you tomorrow.")
         #expect(bare == [.init(label: "译文", text: "明天见。")])
     }
 
@@ -140,7 +140,7 @@ struct TextActionTests {
         let runner = TextActionRunner(provider: MockProvider(reply: "x"))
         let empty = try await runner.run(.polish, on: "   ")
         #expect(empty.isEmpty)
-        await #expect(throws: AIError.self) { try await runner.run(.translate, on: String(repeating: "字", count: 2001)) }
+        await #expect(throws: AIError.self) { try await runner.run(.translate(.english), on: String(repeating: "字", count: 2001)) }
     }
 }
 
@@ -226,6 +226,13 @@ struct CredentialAndErrorTests {
                                                 session: URLSession(configuration: config))
         #expect(await provider.availability().isAvailable)
         #expect(try await provider.verify().reply == "OK")
+    }
+
+    @Test func theMenuTranslatesIntoTheLanguageThatFits() {
+        #expect(LiveTranslator.menuTarget(for: "明天见", languages: [.japanese, .english]) == .japanese)
+        #expect(LiveTranslator.menuTarget(for: "明天见", languages: []) == .english)
+        #expect(LiveTranslator.menuTarget(for: "See you tomorrow", languages: [.english]).code == "zh-Hans")
+        #expect(TextActionRunner.translateInstructions(.japanese).contains("Japanese"))
     }
 
     @Test func aKeyOnlyGoesToTheServerItWasEnteredFor() async throws {

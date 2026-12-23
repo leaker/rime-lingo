@@ -6,7 +6,7 @@ import RimeLingoPanel
 
 // Live translation input: a session translates the draft (never the unfinished pinyin)
 // and shows the result in a second panel. The mode (`InputEngine.liveTarget`) is
-// process-wide and stays on until a language shortcut or Esc turns it off; a session
+// process-wide and stays on until a language shortcut, a menu or Esc turns it off; a session
 // belongs to one field and ends when that field loses the keyboard. The panel is on
 // screen only while the draft has text, or briefly for a hint when the mode changes.
 // Decisions live in RimeLingoCore (TranslationDispatch, LiveSessionKey,
@@ -60,6 +60,17 @@ extension RimeLingoInputController {
             }
         }
         return true
+    }
+
+    /// The menus' entry: on with the first of the user's languages, or off.
+    func toggleLiveTranslation(client: (any IMKTextInput)?) {
+        guard liveEngine.liveTarget == nil else {
+            if isComposing { return liveEngine.showStatus(LiveSubmitBlock.composing.message) }
+            return exitLive(client: client)
+        }
+        guard liveEngine.features.liveTranslation, let target = liveEngine.shortcutBindings.languages.first,
+              !blockedBySecureContext(client: client) else { return }
+        startLive(target, announce: true)
     }
 
     private var liveTextClient: (any IMKTextInput)? { client() }
