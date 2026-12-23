@@ -48,6 +48,10 @@ public struct PanelState: Sendable, Equatable {
     public enum Presentation: Sendable, Equatable { case candidates, grid, list, row, paragraphs }
     public static let paragraphLines = 8
     public static let paragraphWidth = 560.0
+    /// The tag of a wrapped item that shows only the beginning of its text.
+    static func cutNotice(comment: String, count: Int) -> String {
+        [comment, "只显示开头，共 \(count) 字"].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     /// Symbol keyboard: category tabs over a fixed grid of cells (`candidates` are the
     /// visible cells), with a scroll position and a key hint.
@@ -182,6 +186,12 @@ public final class CandidateView: NSView {
     }
     private var symbolImages: [String: NSImage] = [:]
     public var onPage: ((_ backward: Bool) -> Void)?
+    /// The notice on each wrapped item whose text does not fit, by its index.
+    private var cutNotices: [Int: String] = [:]
+    var shownCutNotices: [Int: String] {
+        if needsLayoutPass { performLayout() }
+        return cutNotices
+    }
 
     private struct Item {
         var line: CTLine
@@ -344,6 +354,7 @@ public final class CandidateView: NSView {
     private func performLayout() {
         needsLayoutPass = false
         items.removeAll(keepingCapacity: true)
+        cutNotices = [:]
         preeditLine = nil
 
         // Edge-to-edge highlights only for plain candidate pages; menus, boards and
@@ -507,16 +518,19 @@ public final class CandidateView: NSView {
             }
             // Wrapped items show the comment ("正式", "另一种说法") as a small tag instead
             // of trailing text in the comment font.
-            var tagLine: CTLine?
-            if wraps, !candidate.comment.isEmpty {
+            func makeTag(_ text: String) -> CTLine {
                 let color = nsColor(highlighted ? theme.hilitedCandidateTextColor : theme.candidateTextColor)
-                tagLine = CTLineCreateWithAttributedString(NSAttributedString(string: candidate.comment, attributes: [
+                return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
                     .font: font(theme.labelFontFace, tagFontPoint),
                     NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.withAlphaComponent(0.72).cgColor
                 ]))
+            }
+            var tagLine: CTLine?
+            if wraps, !candidate.comment.isEmpty {
+                tagLine = makeTag(candidate.comment)
                 shown.comment = ""
             }
-            let firstIndent = Double(tagSpace(tagLine))
+            var firstIndent = Double(tagSpace(tagLine))
             // Without its label the formatted text may start with a space; wrapped items
             // would then have continuation lines left of the first one.
             let formatted = NSMutableAttributedString(attributedString: candidateLine(shown, highlighted: highlighted))
@@ -532,25 +546,38 @@ public final class CandidateView: NSView {
                 let full = formatted
                 let typesetter = CTTypesetterCreateWithAttributedString(full)
                 let limit = highlighted ? PanelState.paragraphLines : 2
-                var lines: [CTLine] = []
-                var start = 0
-                while start < full.length, lines.count < limit {
-                    let width = lines.isEmpty ? wrapWidth - firstIndent : wrapWidth
-                    let count = max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
-                    if lines.count == limit - 1, start + count < full.length {
-                        let rest = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: full.length - start))
-                        let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
-                            .font: font(theme.fontFace, theme.fontPoint),
-                            NSAttributedString.Key(kCTForegroundColorAttributeName as String):
-                                nsColor(highlighted ? theme.hilitedCandidateTextColor : theme.candidateTextColor).cgColor
-                        ]))
-                        lines.append(CTLineCreateTruncatedLine(rest, width, .end, ellipsis)
-                            ?? CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
-                        break
+                func wrap() -> (lines: [CTLine], cut: Bool) {
+                    var lines: [CTLine] = []
+                    var start = 0
+                    while start < full.length, lines.count < limit {
+                        let width = lines.isEmpty ? wrapWidth - firstIndent : wrapWidth
+                        let count = max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
+                        if lines.count == limit - 1, start + count < full.length {
+                            let rest = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: full.length - start))
+                            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
+                                .font: font(theme.fontFace, theme.fontPoint),
+                                NSAttributedString.Key(kCTForegroundColorAttributeName as String):
+                                    nsColor(highlighted ? theme.hilitedCandidateTextColor : theme.candidateTextColor).cgColor
+                            ]))
+                            lines.append(CTLineCreateTruncatedLine(rest, width, .end, ellipsis)
+                                ?? CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
+                            return (lines, true)
+                        }
+                        lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
+                        start += count
                     }
-                    lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
-                    start += count
+                    return (lines, false)
                 }
+                var wrapped = wrap()
+                if wrapped.cut {
+                    // What gets written is the whole result: the tag says that this is not.
+                    let notice = PanelState.cutNotice(comment: candidate.comment, count: candidate.text.count)
+                    cutNotices[index] = notice
+                    tagLine = makeTag(notice)
+                    firstIndent = Double(tagSpace(tagLine))
+                    wrapped = wrap()
+                }
+                let lines = wrapped.lines
                 if let first = lines.first {
                     line = first
                     moreLines = Array(lines.dropFirst())

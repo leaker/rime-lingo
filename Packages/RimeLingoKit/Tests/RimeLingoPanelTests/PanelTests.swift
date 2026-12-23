@@ -417,6 +417,21 @@ extension PanelTests {
 }
 
 extension PanelTests {
+    /// A result that does not fit says so: applying it writes the whole text.
+    @MainActor
+    @Test func aCutResultSaysHowLongItIs() {
+        let long = String(repeating: "今天的会议主要讨论了下个季度的产品路线图，以及各个团队需要配合的事项。", count: 30)
+        let view = CandidateView()
+        view.theme = PanelTheme(frontend: Self.frontend, dark: false)
+        view.state = PanelState(candidates: [.init(label: "1", text: long, comment: "正式"), .init(label: "2", text: "好的。", comment: "简洁")],
+                                presentation: .paragraphs)
+        #expect(view.shownCutNotices == [0: "正式 · 只显示开头，共 \(long.count) 字"])
+        view.state = PanelState(candidates: [.init(label: "1", text: "好的。")], presentation: .paragraphs)
+        #expect(view.shownCutNotices.isEmpty)
+    }
+}
+
+extension PanelTests {
     /// The AI action list wears the ring; the next ordinary state drops it.
     @MainActor
     @Test func aiLayerGlows() throws {
