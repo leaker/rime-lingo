@@ -63,13 +63,9 @@ public struct SelectionCapture: Sendable, Equatable {
         return .success(SelectionCapture(context: context, range: range, text: text))
     }
 
-    /// The text that replaces the selection. The translator works on the trimmed source,
-    /// so the white space and line breaks around it are put back: a selection that ends
-    /// with a line break must not pull the next paragraph up.
+    /// The text that replaces the selection, inside the white space the selection had.
     public func replacement(for translation: String) -> String {
-        let leading = text.prefix(while: \.isWhitespace)
-        let trailing = text.dropFirst(leading.count).reversed().prefix(while: \.isWhitespace).reversed()
-        return String(leading) + translation + String(trailing)
+        SurroundingWhitespace.keeping(of: text, around: translation)
     }
 }
 

@@ -280,9 +280,9 @@ extension RimeLingoInputController {
               let client = client ?? self.client() else { return }
         let result = request.variants[index].text
         switch request.target {
-        case .draft:
+        case let .draft(original):
             polish = nil
-            draft.replace(with: result)
+            draft.replace(with: SurroundingWhitespace.keeping(of: original, around: result))
             flushDraft(client: client)
             InputEngine.shared.panel.hide()
         case let .range(range, original):
@@ -291,9 +291,11 @@ extension RimeLingoInputController {
             }
             polish = nil
             InputEngine.shared.panel.hide()
-            client.insertText(result, replacementRange: range)
+            // A paragraph taken with its line break keeps it.
+            let replacement = SurroundingWhitespace.keeping(of: original, around: result)
+            client.insertText(replacement, replacementRange: range)
             recentText.reset()
-            recentText.append(result)
+            recentText.append(replacement)
         }
     }
 }
