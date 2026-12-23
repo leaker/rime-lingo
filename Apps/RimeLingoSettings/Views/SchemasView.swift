@@ -14,6 +14,7 @@ struct SchemasView: View {
     var body: some View {
         let enabled = model.enabledSchemas
         let available = model.availableSchemas
+        let extras = model.typingExtras
         let byID = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
         Form {
             Section { PaneHeader(title: "输入方案", subtitle: subtitle, symbol: "character.book.closed") }
@@ -36,6 +37,25 @@ struct SchemasView: View {
                         }
                         .buttonStyle(.borderless)
                     }
+                }
+            }
+
+            if !extras.isEmpty {
+                Section {
+                    ForEach(extras) { item in
+                        LabeledContent {
+                            Text(item.example).foregroundStyle(.secondary).textSelection(.enabled)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(item.code).font(.body.monospaced()).textSelection(.enabled).frame(width: 96, alignment: .leading)
+                                Text(item.title)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("「\(enabled.first.map(model.schemaName) ?? "")」还能打出这些")
+                } footer: {
+                    Text("在中文状态下照着左边打，结果会出现在候选里。大写字母按住 ⇧ 输入。")
                 }
             }
 

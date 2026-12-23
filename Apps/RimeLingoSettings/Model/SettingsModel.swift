@@ -191,6 +191,13 @@ final class SettingsModel {
     /// A scheme by the name it gives itself.
     func schemaName(_ id: String) -> String { availableSchemas.first { $0.id == id }?.name ?? id }
 
+    /// What the primary scheme types besides words.
+    var typingExtras: [TypingExtras.Item] {
+        _ = revision
+        guard let schema = enabledSchemas.first, let built = store.built(.schema(schema)) else { return [] }
+        return TypingExtras(schema: built).items
+    }
+
     /// What the Shift key switches, by the scope in effect.
     var modeScopeDetail: String {
         guard let setting = setting("ascii_state.scope"), case let .string(scope)? = value(setting), scope != "global"

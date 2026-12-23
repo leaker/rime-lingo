@@ -301,6 +301,17 @@ struct DictionariesView: View {
                     }
                 }
             }
+            Section {
+                LabeledContent {
+                    Text("⇧ fn ⌫").font(.body.monospaced())
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("删除学到的词").font(.body.weight(.medium))
+                        Text("常打的词会自动记住。记错了的，用方向键选中它，再按这组键删除；带独立 ⌦ 键的键盘按 ⇧⌦。删除后仍会出现的，是词库里原有的词。")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } header: { Text("自动学词") }
             LanguageModelsSection()
             SubscriptionsSection()
             SchemeCatalogSection()
