@@ -43,7 +43,7 @@ struct OnboardingView: View {
             case .apps: "看看你装了哪些应用：写代码时默认英文，聊天和写作时默认中文。每个都可以改。"
             case .smart: "都是可选的，之后可以随时在设置里改。默认都在这台 Mac 上处理；填了自己的接口，翻译和润色的文字才会发给它。"
             case .practice: "切换到灵译输入法，在下面的输入框里跟着做。"
-            case .done: "设置都已生效。常用的操作记在这里。"
+            case .done: "常用的操作记在这里。"
             }
         }
     }
@@ -86,6 +86,8 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 32)
         }
+        // A setting that could not be written is said here as in the panes.
+        .overlay(alignment: .bottom) { ErrorBanner() }
         // A sheet does not inherit the window's tint.
         .tint(Theme.accent)
         .background(WindowReader { OnboardingWindow.window = $0 })
@@ -220,7 +222,7 @@ struct OnboardingView: View {
                     case .apps: AppsStep()
                     case .smart: SmartStep(choices: $choices)
                     case .practice: PracticeStep(samples: choices.samplePhrases ? Self.samples : [])
-                    default: DoneStep()
+                    default: DoneStep(importWanted: choices.importSquirrel)
                     }
                 }
                 Spacer(minLength: 0)
@@ -840,6 +842,47 @@ private struct PracticeStep: View {
 
 private struct DoneStep: View {
     @Environment(SettingsModel.self) private var model
+    /// The guide was asked to import Squirrel's setup.
+    let importWanted: Bool
+
+    private var importMissing: Bool { importWanted && !model.hasImported }
+
+    private var outcome: SetupOutcome {
+        var failure: String?
+        if case let .failed(message) = model.deployState { failure = message }
+        return .resolve(failure: failure, importMissing: importMissing,
+                        deploying: model.deployState == .deploying, pending: model.hasPendingChanges)
+    }
+
+    @ViewBuilder private var result: some View {
+        switch outcome {
+        case .applying:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在应用设置…").font(.callout).foregroundStyle(.secondary)
+            }
+        case .applied:
+            Label("设置已生效", systemImage: "checkmark.circle.fill").font(.callout.weight(.medium)).foregroundStyle(Theme.success)
+        case let .failed(reason):
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(importMissing ? "导入没有完成" : "设置没有应用成功，输入法仍在用之前的设置")
+                        .font(.callout.weight(.medium))
+                    Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled)
+                }
+                Spacer(minLength: 0)
+                Button("重试") {
+                    Task {
+                        if importMissing { await model.importSquirrel() }
+                        await model.deploy()
+                    }
+                }
+            }
+            .padding(12)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
 
     var body: some View {
         let bindings = ShortcutBindings(features: model.features)
@@ -855,6 +898,7 @@ private struct DoneStep: View {
             [(HotkeyFormatter.display(bindings[.language($0)]), "边打字边翻译", "再按一次关闭；选中文字时按它，翻译选中的部分")]
         } ?? [] : [])
         VStack(spacing: 10) {
+            result
             ForEach(tips + [("菜单栏", "打开设置", "用着灵译输入法时，点菜单栏里的输入法图标，选「设置…」")], id: \.0) { key, title, detail in
                 HStack(spacing: 14) {
                     Text(key).font(.system(.body, design: .rounded).weight(.semibold))
