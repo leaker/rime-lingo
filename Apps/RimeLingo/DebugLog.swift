@@ -4,22 +4,21 @@ import RimeLingoCore
 /// Diagnostics for the input path, kept for seven days in ~/Library/Logs/RimeLingo
 /// (`DebugLogFiles`) so that a problem can be looked into after it happened. Records event
 /// kinds, flags, application identifiers and text *lengths* only — never the characters
-/// typed. Nothing leaves the Mac unless the user sends it from Settings. To turn it off:
-///   defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO
-/// and restart the input method; what was recorded before is then removed.
+/// typed. Nothing leaves the Mac unless the user sends it from Settings, where it can also be
+/// turned off; what was recorded before is then removed. (The defaults key of earlier versions,
+/// `RimeLingoDebugLog -bool NO`, still turns it off.)
 @MainActor
 enum DebugLog {
-    /// Read once per launch, at the first event.
-    private static let isOn: Bool = {
-        let isOn = UserDefaults.standard.object(forKey: "RimeLingoDebugLog") as? Bool ?? true
-        if !isOn {
-            let files = DebugLogFiles(directory: RimeLingoPaths.standard.logDir)
-            DispatchQueue.global(qos: .utility).async { files.removeAll() }
-        }
-        return isOn
-    }()
+    private static let isRefused = UserDefaults.standard.object(forKey: "RimeLingoDebugLog") as? Bool == false
+
+    /// From features.json; the first events of a launch come after it was read.
+    static var isEnabled = true {
+        didSet { if !isOn, oldValue != isEnabled || isRefused { writer.removeAll() } }
+    }
+    private static var isOn: Bool { isEnabled && !isRefused }
     private static let writer: Writer = {
         let writer = Writer(directory: RimeLingoPaths.standard.logDir)
+        guard isOn else { return writer }
         let system = ProcessInfo.processInfo.operatingSystemVersion
         writer.append("launch version=\(AppVersion.current()) macOS=\(system.majorVersion).\(system.minorVersion).\(system.patchVersion) utcOffset=\(TimeZone.current.secondsFromGMT())")
         return writer
@@ -42,5 +41,7 @@ enum DebugLog {
             let now = Date()
             queue.async { self.files.append(message, at: now) }
         }
+
+        func removeAll() { queue.async { self.files.removeAll() } }
     }
 }

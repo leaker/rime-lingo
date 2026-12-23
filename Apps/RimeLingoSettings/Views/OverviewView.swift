@@ -246,6 +246,10 @@ struct VersionFooter: View {
                     .help(Diagnostics.disclosure)
                 if let exportNotice { Text(exportNotice).font(.caption).foregroundStyle(Theme.secondaryText) }
             }
+            Toggle("保留最近 7 天的诊断日志", isOn: Binding(
+                get: { model.features.debugLog }, set: { on in model.updateFeatures { $0.debugLog = on } }))
+                .toggleStyle(.checkbox).font(.caption)
+                .help("只记录按键种类、应用标识和文字长度，不记录打了什么字，也不会自动发送。关闭后立即删除已有的日志。")
         }
         .padding(.top, 4)
         .sheet(isPresented: $showsSend) { SendDiagnosticsSheet() }

@@ -225,6 +225,7 @@ final class InputEngine {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
         let previous = features
         features = RimeLingoFeatures.load(paths)
+        DebugLog.isEnabled = features.debugLog
         if isStartup { CredentialStore(account: "openai-compatible").bind(toAddress: features.aiBaseURL) }
         shortcutBindings = ShortcutBindings(features: features)
         // Checked right below like the mode of a running process: the language may be gone.
