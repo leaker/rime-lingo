@@ -440,6 +440,10 @@ private struct SchemeStep: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if model.squirrelDirExists, !model.hasImported {
+                if let failure = SquirrelImporter.Report.loadFailure(model.paths) {
+                    Label("没能自动导入鼠须管的配置：\(failure)。打开下面的开关可以再试一次。", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle(isOn: $choices.importSquirrel) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("导入鼠须管的配置")
@@ -450,8 +454,28 @@ private struct SchemeStep: View {
                 .padding(14)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             }
+            if let report = SquirrelImporter.Report.load(model.paths) {
+                imported(report)
+            }
         }
         .animation(.snappy, value: isDouble)
+    }
+
+    /// What an import brought over, the automatic one of the first launch included.
+    private func imported(_ report: SquirrelImporter.Report) -> some View {
+        let lines = report.summary(model.paths, schemes: model.enabledSchemas.map(model.schemaName))
+        let fromSquirrel = report.source == RimeLingoPaths.squirrelUserDir.path
+        return VStack(alignment: .leading, spacing: 4) {
+            Label(fromSquirrel ? "鼠须管的配置已经带过来了" : "你的 RIME 配置已经导入", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Theme.success)
+            ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            ForEach(report.warnings, id: \.self) {
+                Text($0).font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
 

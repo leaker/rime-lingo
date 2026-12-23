@@ -472,6 +472,7 @@ final class InputEngine {
             logger.info("imported existing RIME config: \(report.copied.count, privacy: .public) entries")
         } catch {
             logger.error("first-run import failed: \(String(describing: error), privacy: .public)")
+            SquirrelImporter.Report.recordFailure(userText(error), paths: paths)
         }
     }
 

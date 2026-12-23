@@ -48,6 +48,16 @@ struct SquirrelImporterTests {
         return result
     }
 
+    @Test func theSummarySaysWhatCameOver() throws {
+        SquirrelImporter.Report.recordFailure("读不了", paths: paths)
+        let importer = SquirrelImporter(paths: paths, source: source)
+        let report = try importer.execute(importer.plan())
+        // A failure recorded before is over once an import works.
+        #expect(SquirrelImporter.Report.loadFailure(paths) == nil)
+        #expect(report.summary(paths, schemes: ["雾凇拼音"])
+            == ["方案：雾凇拼音", "自定义短语：1 条", "词频记录：1 份", "你手写的个性化设置：3 个"])
+    }
+
     @Test func plansSkipsAndLayers() throws {
         let plan = try SquirrelImporter(paths: paths, source: source).plan()
         #expect(plan.copies.sorted() == ["custom_phrase.txt", "lua", "rime_ice.schema.yaml"])

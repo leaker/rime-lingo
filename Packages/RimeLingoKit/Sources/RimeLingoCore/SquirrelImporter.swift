@@ -71,6 +71,38 @@ public struct SquirrelImporter: Sendable {
             try? report.save(paths)
         }
 
+        /// What this import brought over, a line per kind. `schemes` are the names of the
+        /// schemes now enabled.
+        public func summary(_ paths: RimeLingoPaths, schemes: [String]) -> [String] {
+            var lines: [String] = []
+            if !schemes.isEmpty { lines.append("方案：" + schemes.joined(separator: "、")) }
+            let phrases = copied.reduce(0) { total, entry in
+                // A merged table is listed as "name (merged +n)".
+                let name = entry.components(separatedBy: " (merged +").first ?? entry
+                let file = paths.userDataDir.appendingPathComponent(name)
+                let isTable = (name.hasPrefix("custom_phrase") && name.hasSuffix(".txt")) || CustomPhrases.looksLikeTable(file)
+                return total + (isTable ? CustomPhrases.load(from: file).phrases.count : 0)
+            }
+            if phrases > 0 { lines.append("自定义短语：\(phrases) 条") }
+            if !snapshots.isEmpty { lines.append("词频记录：\(snapshots.count) 份") }
+            if !customLayers.isEmpty { lines.append("你手写的个性化设置：\(customLayers.count) 个") }
+            return lines
+        }
+
+        private static func failureURL(_ paths: RimeLingoPaths) -> URL { paths.rimelingoDir.appendingPathComponent("import-failure.txt") }
+
+        /// An import the input method did by itself and could not finish: the guide says so.
+        public static func recordFailure(_ reason: String, paths: RimeLingoPaths) {
+            try? FileManager.default.createDirectory(at: paths.rimelingoDir, withIntermediateDirectories: true)
+            try? reason.write(to: failureURL(paths), atomically: true, encoding: .utf8)
+        }
+
+        public static func loadFailure(_ paths: RimeLingoPaths) -> String? {
+            try? String(contentsOf: failureURL(paths), encoding: .utf8)
+        }
+
+        static func clearFailure(_ paths: RimeLingoPaths) { try? FileManager.default.removeItem(at: failureURL(paths)) }
+
         static let mergeFailedSuffix = " 份词频快照未能合并，学习到的词频可能没有完全迁移；可稍后重新导入。"
 
         public static func mergeFailed(_ count: Int) -> String { "\(count)\(mergeFailedSuffix)" }
@@ -230,6 +262,7 @@ public struct SquirrelImporter: Sendable {
         }
 
         try report.save(paths)
+        Report.clearFailure(paths)
         return report
     }
 
