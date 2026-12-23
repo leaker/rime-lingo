@@ -333,8 +333,14 @@ public struct SubscriptionManager: Sendable {
             }
             var item = list[index]
             // Nothing was asked of the feed while the network was away: it is still due, and
-            // the next pass tries again instead of a day or a week later.
-            if case let .failure(error) = fetched, !force, Self.isOffline(error) {
+            // the next pass tries again instead of a day or a week later. A server that cannot
+            // be found is said as well: the network may be fine and the feed gone.
+            if case let .failure(error) = fetched, !force, let reachability = Self.unreached(error) {
+                if reachability == .server {
+                    item.lastError = userText(error)
+                    list[index] = item
+                    try save(list)
+                }
                 return UpdateResult(item: item, contentChanged: false)
             }
             item.lastChecked = now
@@ -376,10 +382,14 @@ public struct SubscriptionManager: Sendable {
         }
     }
 
-    private static func isOffline(_ error: any Error) -> Bool {
+    private enum Unreached { case network, server }
+
+    /// What was out of reach when the feed gave no answer at all; nil for any other error.
+    private static func unreached(_ error: any Error) -> Unreached? {
         switch (error as? URLError)?.code {
-        case .notConnectedToInternet, .networkConnectionLost, .dnsLookupFailed, .cannotFindHost, .timedOut: true
-        default: false
+        case .notConnectedToInternet, .networkConnectionLost: .network
+        case .dnsLookupFailed, .cannotFindHost, .timedOut: .server
+        default: nil
         }
     }
 

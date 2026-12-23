@@ -323,6 +323,11 @@ extension SubscriptionTests {
         #expect(await offline.updateDue(now: due) == false)
         #expect(manager.subscriptions().first?.lastChecked == checked)
         #expect(manager.subscriptions().first?.lastError == nil)
+        // A feed whose server is gone is due as well, but it does not stay silent.
+        let gone = SubscriptionManager(paths: paths, fetch: { _, _ in throw URLError(.cannotFindHost) })
+        #expect(await gone.updateDue(now: due) == false)
+        #expect(manager.subscriptions().first?.lastChecked == checked)
+        #expect(manager.subscriptions().first?.lastError?.isEmpty == false)
         // Asked for by hand, it is said.
         #expect(await offline.refresh(mode: .manual, now: due).errors.count == 1)
         // A server that answers with an error was reached: that counts as checked.
