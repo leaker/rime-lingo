@@ -14,7 +14,7 @@ final class SettingsModel {
     enum DeployState: Equatable {
         case idle
         case deploying
-        case succeeded(Date)
+        case succeeded
         case failed(String)
     }
 
@@ -33,7 +33,16 @@ final class SettingsModel {
     private(set) var hasPendingChanges = false {
         didSet { if hasPendingChanges { changeCount += 1; scheduleAutoDeploy() } }
     }
-    private(set) var deployState: DeployState = .idle
+    /// Applying, importing and syncing, each with its own result.
+    private(set) var actions = ActionStatus()
+    /// Where applying the settings stands.
+    var deployState: DeployState {
+        if actions.isRunning(.apply) { return .deploying }
+        if let message = actions.failure(.apply) { return .failed(message) }
+        return actions.hasSucceeded(.apply) ? .succeeded : .idle
+    }
+    /// The folder of the last import, for trying it again.
+    @ObservationIgnored private var importSource = RimeLingoPaths.squirrelUserDir
     /// 0…1 while a deploy runs (estimated from the previous duration), nil otherwise.
     private(set) var deployProgress: Double?
     /// What the input method is doing right now, e.g. "正在编译 2 个方案…".
@@ -89,6 +98,7 @@ final class SettingsModel {
         // From the start, whichever pane is shown: an update installed by the input method
         // must not leave this app running old code unnoticed.
         observeUpdates()
+        observeApplying()
         compareWithInstalledVersion()
         // The guide was left before its end last time.
         removeSamplePhrases()
@@ -593,6 +603,31 @@ final class SettingsModel {
         return .resolve(failure: failure, importMissing: false, deploying: deployState == .deploying, pending: hasPendingChanges)
     }
 
+    /// Settings applied from the input menu (or by anyone but this window) count too: a
+    /// failure shown here is over then.
+    private func observeApplying() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: .init("com.leelib.rimelingo.deploy.result"), object: nil, queue: .main
+        ) { [weak self] note in
+            guard note.userInfo?["request"] == nil, note.userInfo?["ok"] as? Bool == true else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.actions.failure(.apply) != nil else { return }
+                self.actions.finish(.apply)
+                self.hasPendingChanges = !ConfigLayers(paths: self.paths).dirtyTargets().isEmpty
+                self.revision += 1
+            }
+        }
+    }
+
+    /// Does again what failed.
+    func retry(_ action: ActionStatus.Action) async {
+        switch action {
+        case .apply: await deploy()
+        case .importSetup: await importSquirrel(from: importSource)
+        case .sync: await syncNow()
+        }
+    }
+
     /// Applies pending changes. Automatic deploys are incremental (appearance changes
     /// reload in milliseconds); the manual 重新部署 rebuilds everything.
     func deploy(automatic: Bool = false) async {
@@ -616,7 +651,7 @@ final class SettingsModel {
         if automatic, !hasPendingChanges { return }
         let startedWith = changeCount
         justImported = false
-        deployState = .deploying
+        actions.begin(.apply)
         deployStage = "正在保存设置…"
         let started = Date()
         let expected = max(0.3, UserDefaults.standard.double(forKey: automatic ? "deploy.lastAutoDuration" : "deploy.lastDuration"))
@@ -633,7 +668,9 @@ final class SettingsModel {
         let reload = needsEngineReload
         needsEngineReload = false
         let result = await deployer.deploy(automatic: automatic && !reload) { [weak self] stage, total in
+            if stage == DeployService.slowStage { self?.actions.markSlow(.apply) }
             self?.deployStage = switch stage {
+            case DeployService.slowStage: ""
             case "frontend": "正在应用外观…"
             case "schemas" where total > 0: "正在编译 \(total) 个配置…"
             default: "正在应用…"
@@ -643,12 +680,12 @@ final class SettingsModel {
         UserDefaults.standard.set(Date().timeIntervalSince(started), forKey: automatic ? "deploy.lastAutoDuration" : "deploy.lastDuration")
         switch result {
         case .success:
-            deployState = .succeeded(Date())
+            actions.finish(.apply)
             deployProgress = 1
             if changeCount == startedWith { hasPendingChanges = false }
             followPrimaryScheme()
         case let .failure(message):
-            deployState = .failed(message)
+            actions.finish(.apply, failure: message)
             deployProgress = nil
             if reload { needsEngineReload = true }
         }
@@ -724,27 +761,30 @@ final class SettingsModel {
     }
 
     func importSquirrel(from source: URL = RimeLingoPaths.squirrelUserDir) async {
-        deployState = .deploying
+        importSource = source
+        actions.begin(.importSetup)
+        var failure: String?
         if deployer.usesInputMethod {
             // The running input method holds the user dictionaries: import here, then let it
             // deploy and merge the learned-frequency snapshots (#23).
             let result = await deployer.run(["import-squirrel", "--from", source.path, "--no-deploy"])
             if result.ok {
-                switch await deployer.deployImportedViaInputMethod() {
-                case .success: deployState = .succeeded(Date())
-                case let .failure(message): deployState = .failed(message)
+                let outcome = await deployer.deployImportedViaInputMethod { [weak self] stage, _ in
+                    if stage == DeployService.slowStage { self?.actions.markSlow(.importSetup) }
                 }
+                if case let .failure(message) = outcome { failure = message }
             } else {
-                deployState = .failed(result.output.suffix(400).description)
+                failure = result.output.suffix(400).description
             }
         } else {
             let result = await deployer.run(["import-squirrel", "--from", source.path])
-            deployState = result.ok ? .succeeded(Date()) : .failed(result.output.suffix(400).description)
+            if !result.ok { failure = result.output.suffix(400).description }
         }
+        actions.finish(.importSetup, failure: failure)
         justImported = true
         followPrimaryScheme()
         loadPhrases()
-        if case .succeeded = deployState { hasPendingChanges = false }
+        if failure == nil { hasPendingChanges = false }
         revision += 1
     }
 
@@ -1177,11 +1217,14 @@ final class SettingsModel {
     @discardableResult
     func syncNow() async -> Bool {
         justImported = false
-        deployState = .deploying
-        let outcome = await deployer.sync()
-        switch outcome {
-        case .success: deployState = .succeeded(Date())
-        case let .failure(message): deployState = .failed(message)
+        actions.begin(.sync)
+        let outcome = await deployer.sync { [weak self] stage, _ in
+            if stage == DeployService.slowStage { self?.actions.markSlow(.sync) }
+        }
+        if case let .failure(message) = outcome {
+            actions.finish(.sync, failure: message)
+        } else {
+            actions.finish(.sync)
         }
         revision += 1
         return outcome == .success
@@ -1260,7 +1303,13 @@ final class SettingsModel {
         hasPendingChanges = true
         revision += 1
         await deploy()
-        await syncNow()
+        let applied = actions.failure(.apply) == nil
+        let merged = await syncNow()
+        if !applied {
+            backupNotice = "备份里的内容已写回，但还没有应用成功：请点右上角「重试」。" + (backupNotice ?? "")
+        }
+        if !merged { backupNotice? += "。词频还没有合并：请到「同步与备份」点「同步」" }
+        backupNoticeIsWarning = !applied || !merged
         return true
     }
 
@@ -1378,7 +1427,7 @@ final class SettingsModel {
                 try? await Task.sleep(for: .milliseconds(600))
             }
             let editing = NSApp.windows.contains { $0.attachedSheet != nil }
-            if !hasPendingChanges, deployState != .deploying, !editing, !isTransferring {
+            if !hasPendingChanges, !actions.isBusy, !editing, !isTransferring {
                 await reopenSettings()
             } else {
                 reopenForVersion = version

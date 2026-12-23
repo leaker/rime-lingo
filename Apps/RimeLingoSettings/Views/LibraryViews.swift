@@ -1054,7 +1054,7 @@ struct SyncView: View {
                         }
                     }
                     Spacer()
-                    Button("同步") { Task { await model.syncNow() } }.disabled(model.deployState == .deploying)
+                    Button("同步") { Task { await model.syncNow() } }.disabled(model.actions.isBusy)
                 }
             }
         }

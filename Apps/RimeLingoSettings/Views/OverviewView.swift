@@ -137,7 +137,7 @@ struct OverviewView: View {
                 Button { showingImport = true } label: {
                     Text(model.hasImported ? "再次导入鼠须管 / RIME…" : "导入鼠须管 / RIME…").frame(maxWidth: .infinity)
                 }
-                .disabled(model.deployState == .deploying)
+                .disabled(model.actions.isBusy)
                 Button { selection = .phrases } label: { Text("导入搜狗短语或词表…").frame(maxWidth: .infinity) }
                     .help("在「自定义短语」页点「导入与导出」")
             }

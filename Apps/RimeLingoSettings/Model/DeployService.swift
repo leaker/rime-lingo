@@ -64,10 +64,7 @@ final class DeployService {
 
     func deploy(automatic: Bool = false, progress: @escaping @MainActor (String, Int) -> Void = { _, _ in }) async -> Outcome {
         if usesInputMethod {
-            // Never start a second writer on timeout: the input method may still be
-            // deploying. Report the unknown outcome instead.
             return await requestViaInputMethod(mode: automatic ? "auto" : "full", progress: progress)
-                ?? .failure("输入法 3 分钟内没有回应，设置可能还在应用；请稍后再看，日志在 \(paths.logDir.path)")
         }
         let result = await run(["deploy"])
         return result.ok ? .success : .failure(Self.summarize(result.output))
@@ -75,10 +72,9 @@ final class DeployService {
 
     /// Merges user dictionaries with the sync directory. The running input method holds
     /// the userdbs open, so it must do the export itself; the CLI only works without it.
-    func sync() async -> Outcome {
+    func sync(progress: @escaping @MainActor (String, Int) -> Void = { _, _ in }) async -> Outcome {
         if usesInputMethod {
-            return await requestViaInputMethod(mode: "sync", progress: { _, _ in })
-                ?? .failure("输入法未在 3 分钟内返回同步结果，可能仍在同步；请稍后查看日志 \(paths.logDir.path)")
+            return await requestViaInputMethod(mode: "sync", progress: progress)
         }
         let result = await run(["sync"])
         return result.ok ? .success : .failure(Self.summarize(result.output))
@@ -86,15 +82,19 @@ final class DeployService {
 
     /// After `import-squirrel --no-deploy`: the running input method deploys and merges the
     /// imported snapshots itself (a second process cannot open its user dictionaries).
-    func deployImportedViaInputMethod() async -> Outcome {
-        await requestViaInputMethod(mode: "import", progress: { _, _ in })
-            ?? .failure("输入法 3 分钟内没有回应，导入可能还在进行；请稍后再看，日志在 \(paths.logDir.path)")
+    func deployImportedViaInputMethod(progress: @escaping @MainActor (String, Int) -> Void) async -> Outcome {
+        await requestViaInputMethod(mode: "import", progress: progress)
     }
 
     /// Validates pending changes in a throwaway copy of the workspace.
     func dryRun() async -> CommandResult { await run(["deploy", "--dry-run"]) }
 
-    private func requestViaInputMethod(mode: String, progress: @escaping @MainActor (String, Int) -> Void) async -> Outcome? {
+    /// The `progress` stage reported once the answer takes longer than usual.
+    static let slowStage = "slow"
+
+    /// Asks the running input method and waits for its answer, however long it takes: only
+    /// its process ending means there will be none. A second writer is never started.
+    private func requestViaInputMethod(mode: String, progress: @escaping @MainActor (String, Int) -> Void) async -> Outcome {
         let center = DistributedNotificationCenter.default()
         let request = UUID().uuidString
         nonisolated(unsafe) let progressToken = center.addObserver(
@@ -120,13 +120,26 @@ final class DeployService {
         }
         center.postNotificationName(Notification.Name("com.leelib.rimelingo.reload"), object: nil,
                                     userInfo: ["request": request, "mode": mode], deliverImmediately: true)
+        let asked = Self.inputMethodProcess
         return await withTaskGroup(of: Outcome?.self) { group in
             group.addTask { for await outcome in stream { return outcome }; return nil }
-            group.addTask { try? await Task.sleep(for: .seconds(180)); return nil }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(180))
+                if !Task.isCancelled { await progress(Self.slowStage, 0) }
+                while !Task.isCancelled {
+                    if await Self.inputMethodProcess != asked { return nil }
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                return nil
+            }
             let first = await group.next() ?? nil
             group.cancelAll()
-            return first
+            return first ?? .failure("输入法中途退出了，这一步没有做完；请点「重试」（日志：\(logDir)）")
         }
+    }
+
+    private static var inputMethodProcess: pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Locations.inputMethodBundleID).first?.processIdentifier
     }
 
     /// Runs the bundled `rimelingo` CLI off the main thread.

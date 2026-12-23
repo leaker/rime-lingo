@@ -1,3 +1,4 @@
+import RimeLingoCore
 import SwiftUI
 
 enum Pane: String, CaseIterable, Identifiable, Hashable {
@@ -169,17 +170,18 @@ struct DeployStatus: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            switch model.deployState {
-            case .deploying:
+            switch model.actions.shown {
+            case let .running(action):
                 ProgressView().controlSize(.small)
-                Text(model.deployStage.isEmpty ? "正在应用…" : model.deployStage).foregroundStyle(.secondary)
-            case let .failed(message):
-                Label("应用失败", systemImage: "exclamationmark.triangle.fill")
+                Text(action == .apply && !model.deployStage.isEmpty ? model.deployStage : model.actions.runningText(action))
+                    .foregroundStyle(.secondary)
+            case let .failed(action, message):
+                Label(ActionStatus.failureTitle(action), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.warning)
                     .help(message)
-            case .succeeded where !model.hasPendingChanges:
+            case let .done(action) where !model.hasPendingChanges:
                 if !model.justImported || model.importWarnings.isEmpty {
-                    Label("已生效", systemImage: "checkmark.circle.fill")
+                    Label(ActionStatus.doneTitle(action), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Theme.success)
                         .labelStyle(.titleAndIcon)
                         .transition(.opacity)
@@ -197,22 +199,22 @@ struct DeployStatus: View {
         .font(.callout)
         .fixedSize()
         .padding(.horizontal, 12) // off the window edge
-        .animation(.easeOut(duration: 0.2), value: model.deployState)
+        .animation(.easeOut(duration: 0.2), value: model.actions)
     }
 }
 
-/// Shown only when an automatic deploy failed; ⇧⌘R still forces a full redeploy.
+/// Shown only when something failed, and does that again; ⇧⌘R still forces a full redeploy.
 struct DeployButton: View {
     @Environment(SettingsModel.self) private var model
 
     var body: some View {
-        if case .failed = model.deployState {
+        if case let .failed(action, _) = model.actions.shown {
             Button {
-                Task { await model.deploy() }
+                Task { await model.retry(action) }
             } label: {
                 Label("重试", systemImage: "arrow.clockwise").labelStyle(.titleAndIcon)
             }
-            .help("重新应用全部设置（⇧⌘R）")
+            .help(action == .apply ? "重新应用全部设置（⇧⌘R）" : action == .importSetup ? "重新导入" : "重新同步")
         }
     }
 }

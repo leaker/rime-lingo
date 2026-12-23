@@ -747,7 +747,7 @@ private struct PracticeStep: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 Spacer()
-                if case .deploying = model.deployState {
+                if model.actions.isBusy {
                     Label("正在应用你的设置…", systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -864,7 +864,7 @@ private struct DoneStep: View {
         var failure: String?
         if case let .failed(message) = model.deployState { failure = message }
         return .resolve(failure: failure, importMissing: importMissing,
-                        deploying: model.deployState == .deploying, pending: model.hasPendingChanges)
+                        deploying: model.actions.isBusy, pending: model.hasPendingChanges)
     }
 
     @ViewBuilder private var result: some View {

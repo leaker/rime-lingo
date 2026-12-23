@@ -58,7 +58,7 @@ struct ImportSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(plan.isEmpty || model.deployState == .deploying)
+                .disabled(plan.isEmpty || model.actions.isBusy)
             }
         }
         .padding(24)
