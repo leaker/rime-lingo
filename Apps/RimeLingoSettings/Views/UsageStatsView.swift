@@ -101,7 +101,7 @@ struct UsageStatsView: View {
                 Toggle(isOn: Binding(get: { enabled }, set: { model.setUsageStats($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("记录输入统计")
-                        Text("只保存数字：每天的字数、各时段与各应用的字数，以及 2–8 字中文词的次数；不保存句子与上下文，密码管理器中的输入不计。")
+                        Text("在这台 Mac 上保存：每天、各时段、各应用的字数，以及 2–8 字中文词本身和次数。不保存句子和上下文，密码管理器里的输入不计，也不会发到网上。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -229,7 +229,7 @@ private struct PrivacyBadge: View {
                 VStack(alignment: .leading, spacing: 6) {
                     bullet("数据保存在 ~/Library/Application Support/RimeLingo/Stats，只有你的账户能读写，不进 Time Machine 备份。")
                     bullet("不上传、不联网、不写日志，也不会交给 AI 助手。")
-                    bullet("只记录数字（字数、时段、应用、词的次数），不记录你打的句子。")
+                    bullet("记录字数（按天、时段、应用），以及高频词本身和次数；不记录你打的句子。")
                     bullet("随时可以关闭，或在本页底部一键清空。")
                 }
                 .font(.callout)
