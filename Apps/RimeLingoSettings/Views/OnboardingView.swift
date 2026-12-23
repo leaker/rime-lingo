@@ -458,7 +458,7 @@ private struct SmartStep: View {
     var body: some View {
         VStack(spacing: 10) {
             FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 润色与自定义动作",
-                          detail: "打字时长按 \(model.menuKeys) 或按 \(model.keys(.aiActions))，对选中或刚打的文字润色，或运行你自己写的动作。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。翻译是单独的功能，不受这个开关影响。")
+                          detail: "打字时\(model.menuGesture) 或按 \(model.keys(.aiActions))，对选中或刚打的文字润色，或运行你自己写的动作。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。翻译是单独的功能，不受这个开关影响。")
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
                           detail: "每天打了多少字、在哪些应用、2–8 字的高频词。不记句子，只存在本机，可随时清空。")
             FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "用示例短语练习",
@@ -800,8 +800,9 @@ private struct DoneStep: View {
         let language = bindings.languages.first { !bindings[.language($0)].isEmpty }
         let tips: [(String, String, String)] = [
             (model.modeKeyName.replacingOccurrences(of: " Shift", with: "⇧").replacingOccurrences(of: "Shift", with: "⇧"), "切换中英文", model.modeScopeDetail),
-            (model.menuKeys, "快捷菜单", "\(model.features.menuHoldKey == .off ? "打字时按一下" : "打字时长按")：常用语、符号、高频词、翻译"),
-            (model.keys(.aiActions), "AI 处理", "对选中或刚打的文字翻译、润色、简繁转换"),
+            (model.menuKeys, "快捷菜单", "打字时\(model.features.menuHoldKey == .off ? "按一下" : "长按")：常用语、符号、高频词、翻译"),
+            (model.keys(.aiActions), "处理选中或刚打的文字",
+             model.features.aiPolish ? "翻译、润色、简繁转换，或你自己写的动作" : "翻译、简繁转换；打开「AI 助手」后还能润色"),
             ("⌃⇧4", "简繁切换", "临时切换输出简体或繁体")
         ] + (model.features.liveTranslation ? language.map {
             [(HotkeyFormatter.display(bindings[.language($0)]), "边打字边翻译", "再按一次关闭；选中文字时按它，翻译选中的部分")]

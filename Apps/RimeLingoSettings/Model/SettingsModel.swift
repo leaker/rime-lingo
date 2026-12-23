@@ -217,6 +217,9 @@ final class SettingsModel {
     /// How the quick menu is opened from the keyboard, as the user set it up.
     var menuKeys: String { features.menuHoldKey.displayName ?? keys(.quickMenu) }
 
+    /// The same with how to press them, for the middle of a sentence.
+    var menuGesture: String { "\(features.menuHoldKey == .off ? "按" : "长按") \(menuKeys)" }
+
     /// The catalog's hotkey settings as stored, for duplicate detection.
     var catalogHotkeys: [(shortcut: String, title: String)] {
         catalog.settings.flatMap { setting -> [(shortcut: String, title: String)] in

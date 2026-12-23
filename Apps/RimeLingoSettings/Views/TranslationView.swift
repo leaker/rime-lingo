@@ -32,7 +32,7 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.liveTranslation }, set: { on in model.updateFeatures { $0.liveTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("实时翻译")
-                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了自己能改的文字时，同一个快捷键翻译选中的部分；网页正文、PDF 这类不能改的文字翻译不了。")
+                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了自己能改的文字时，同一个快捷键翻译选中的部分；网页正文、PDF 这类不能改的文字翻译不了。关闭后，翻译选中文字也一起停用；快捷菜单里的「翻译」仍然可用。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

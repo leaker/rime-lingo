@@ -14,7 +14,7 @@ struct SnippetsView: View {
         let snippets = model.snippets
         Form {
             Section {
-                PaneHeader(title: "常用语", subtitle: "从菜单里挑的内容，不用记编码，可以多行：证件号、地址、常用回复……打字时长按呼出键 → 1 常用语，数字切换分类，字母直接上屏。打几个字母就想出来的，放到「自定义短语」。",
+                PaneHeader(title: "常用语", subtitle: "从菜单里挑的内容，不用记编码，可以多行：证件号、地址、常用回复……打字时\(model.menuGesture) → 1 常用语，数字切换分类，字母直接上屏。打几个字母就想出来的，放到「自定义短语」。",
                            symbol: "list.bullet.rectangle")
             }
 

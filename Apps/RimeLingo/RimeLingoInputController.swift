@@ -1117,10 +1117,13 @@ final class RimeLingoInputController: IMKInputController {
         menu.addItem(item(String(localized: "立即同步词频"), #selector(syncUserData(_:))))
         menu.addItem(item(String(localized: "打开配置文件夹"), #selector(openUserFolder(_:))))
         menu.addItem(item(String(localized: "打开日志文件夹"), #selector(openLogFolder(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "帮助与反馈"), #selector(openHelp(_:))))
         return menu
     }
 
     @objc func openSettings(_ sender: Any?) { openSettings(pane: nil) }
+    @objc func openHelp(_ sender: Any?) { openSettings(pane: "about") }
 
     /// Opens RimeLingo Settings, optionally on a pane ("stats", "ai", …). A running
     /// Settings app is told to switch through a distributed notification.

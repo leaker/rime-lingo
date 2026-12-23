@@ -318,45 +318,49 @@ struct AIAssistantView: View {
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("自定义请求体")
-                        Text("顶层字段合并进每次请求的 body，可覆盖 temperature、max_tokens 等；model、messages、stream 由程序控制。")
-                            .font(.caption).foregroundStyle(.secondary)
-                        TextEditor(text: Binding(get: { extraJSON }, set: { text in model.updateFeatures { $0.aiExtraJSON = text } }))
-                            .font(.caption.monospaced())
-                            .frame(minHeight: 60, maxHeight: 140)
-                            .overlay(alignment: .topLeading) {
-                                if extraJSON.isEmpty {
-                                    Text("{\"thinking\": {\"type\": \"disabled\"}}")
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.tertiary)
-                                        .padding(.top, 8).padding(.leading, 5)
-                                        .allowsHitTesting(false)
+                    DisclosureGroup("高级选项：自定义请求体、关闭思考") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("顶层字段合并进每次请求的 body，可覆盖 temperature、max_tokens 等；model、messages、stream 由程序控制。")
+                                .font(.caption).foregroundStyle(.secondary)
+                            TextEditor(text: Binding(get: { extraJSON }, set: { text in model.updateFeatures { $0.aiExtraJSON = text } }))
+                                .font(.caption.monospaced())
+                                .frame(minHeight: 60, maxHeight: 140)
+                                .overlay(alignment: .topLeading) {
+                                    if extraJSON.isEmpty {
+                                        Text("{\"thinking\": {\"type\": \"disabled\"}}")
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.tertiary)
+                                            .padding(.top, 8).padding(.leading, 5)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                            HStack(spacing: 6) {
+                                extraJSONStatus
+                            }
+                            .font(.caption)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text("关闭思考").foregroundStyle(.secondary)
+                                ForEach(Self.thinkingPresets, id: \.title) { preset in
+                                    Button(preset.title) { mergeFields(preset.fields) }
+                                        .controlSize(.small)
+                                        .help(preset.hint)
                                 }
                             }
-                        HStack(spacing: 6) {
-                            extraJSONStatus
+                            Text("点按钮把该厂商官方文档里的关闭思考参数合并进上方 JSON；OpenAI 仅推理模型适用。")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         .font(.caption)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text("关闭思考").foregroundStyle(.secondary)
-                            ForEach(Self.thinkingPresets, id: \.title) { preset in
-                                Button(preset.title) { mergeFields(preset.fields) }
-                                    .controlSize(.small)
-                                    .help(preset.hint)
-                            }
-                        }
-                        Text("点按钮把该厂商官方文档里的关闭思考参数合并进上方 JSON；OpenAI 仅推理模型适用。")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .font(.caption)
                 }
                 LabeledContent("状态") {
                     if usesEndpoint {
                         HStack(spacing: 10) {
                             connectionStatus
+                            if case .passed = check, !model.features.aiRemoteAllowed {
+                                Text("还要打开上面的「允许发送」才能使用").foregroundStyle(Theme.warning)
+                            }
                             Button("验证") { Task { await verify() } }
                                 .disabled(check == .running || !(hasSavedKey || keyIsOptional))
                         }
@@ -382,7 +386,7 @@ struct AIAssistantView: View {
                             Text(model.keys(.aiActions)).font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                         }
-                        Text("按 \(model.keys(.aiActions))，或长按呼出键打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色、3 简繁转换，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
+                        Text("按 \(model.keys(.aiActions))，或打字时\(model.menuGesture) 打开快捷菜单后按空格，进入「AI 处理」，再按数字选择动作：1 翻译、2 润色、3 简繁转换，之后是你的自定义动作。正在选字时执行，会先把高亮的候选上屏再处理它；否则处理对象依次是：输入图层里的草稿、你选中的文字、刚在这个输入框里打的字。结果列在候选窗里，回车或数字应用，C 复制，Esc 取消；替换前会核对原文没有变化。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
