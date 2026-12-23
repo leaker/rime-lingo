@@ -198,11 +198,20 @@ final class SettingsModel {
         return TypingExtras(schema: built).items
     }
 
+    /// The Shift keys that switch between Chinese and English: rime-ice leaves the right one alone.
+    var modeKeyName: String {
+        let works = ["ascii_composer.shift_l", "ascii_composer.shift_r"].map { id in
+            setting(id).flatMap(value)?.stringValue != "noop"
+        }
+        return works == [true, false] ? "左 Shift" : works == [false, true] ? "右 Shift" : "Shift"
+    }
+
     /// What the Shift key switches, by the scope in effect.
     var modeScopeDetail: String {
+        let press = modeKeyName == "Shift" ? "单按 Shift" : "单按\(modeKeyName)"
         guard let setting = setting("ascii_state.scope"), case let .string(scope)? = value(setting), scope != "global"
-        else { return "单按 Shift；所有应用共用同一个状态，默认英文的应用除外" }
-        return scope == "app" ? "单按 Shift；每个应用记住自己的状态" : "单按 Shift；每个输入框记住自己的状态"
+        else { return "\(press)；所有应用共用同一个状态，默认英文的应用除外" }
+        return scope == "app" ? "\(press)；每个应用记住自己的状态" : "\(press)；每个输入框记住自己的状态"
     }
 
     /// How the quick menu is opened from the keyboard, as the user set it up.

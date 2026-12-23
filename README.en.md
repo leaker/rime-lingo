@@ -85,7 +85,11 @@ Every step can be repeated.
 
 ### Ordinary input
 
-It works like other pinyin input methods: type pinyin, pick a candidate with Space or a number key. Press Shift to switch between Chinese and English.
+It works like other pinyin input methods: type pinyin, pick a candidate with Space or a number key. Press the left Shift to switch between Chinese and English; what the right one does is set on the "中英切换" (Chinese/English) page.
+
+The default scheme, rime-ice, also types the date (`rq`), the time (`sj`), the lunar date (`nl`) and the result of a sum (`cC12*3+4`). For a character you cannot read, type `uU` and the pinyin of its parts: `uUmumu` gives 林. The full list is on the "输入方案" (Schemes) page in Settings.
+
+If a mistyped word has been learned, move to it with the arrow keys and press `⇧ fn ⌫` to delete it.
 
 ### Translate as you type
 
