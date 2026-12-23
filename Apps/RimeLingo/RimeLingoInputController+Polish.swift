@@ -20,7 +20,9 @@ struct PolishSession {
     }
 
     let target: Target
+    /// The action's name; the panel shows it with the beginning of the text (`heading`).
     let title: String
+    var heading: String { ActionTitle.text(action: title, source: target.text) }
     var variants: [TextPolisher.Variant] = []
     var highlighted = 0
     /// The translation model on this Mac works on it.
@@ -173,7 +175,7 @@ extension RimeLingoInputController {
     private func showPolishProgress(_ request: PolishSession, client: (any IMKTextInput)?, transition: CandidatePanel.Transition) {
         let engine = InputEngine.shared
         let isLoading = request.usesTranslationModel && engine.translationModelStatus.phase == .loading
-        var working = PanelState(status: isLoading ? TranslationModelNotice.loading : "正在\(request.title)")
+        var working = PanelState(status: isLoading ? TranslationModelNotice.loading : "正在\(request.heading)")
         working.busy = true
         let tip = isLoading ? TranslationModelNotice.tip(for: engine.features) : nil
         working.statusHint = ["Esc 取消", tip].compactMap(\.self).joined(separator: "   ")
@@ -256,7 +258,7 @@ extension RimeLingoInputController {
         panel.view.onPage = { _ in }
         let verb: String = if case .draft = request.target { "上屏" } else { "替换" }
         var state = PanelState(candidates: candidates, highlightedIndex: request.highlighted,
-                               title: "\(request.title)   ↩ \(verb) · C 复制 · Esc 取消", presentation: .paragraphs)
+                               title: "\(request.heading)   ↩ \(verb) · C 复制 · Esc 取消", presentation: .paragraphs)
         state.glow = true
         panel.show(state, at: cursorRect(client: client), transition: transition)
     }
