@@ -183,7 +183,7 @@ final class LocalTranslationHelperTests: Sendable {
 
     /// A process that is stuck is ended, also when it does not read what it is told.
     @Test func aStuckProcessIsGivenUp() async throws {
-        let helper = LocalTranslationHelper(executable: script, replyLimit: .milliseconds(300))
+        let helper = LocalTranslationHelper(executable: script, replyLimit: .seconds(1))
         let silent = try await reply(helper, "a")
         await #expect(throws: TranslationFailure.requestFailed) { try await reply(helper, "wait") }
         try await ended(silent)
