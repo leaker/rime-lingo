@@ -395,9 +395,8 @@ struct SettingRow: View {
     }
 
     private func enumControl(_ current: ConfigValue?) -> some View {
-        let options: [SettingCatalog.Option] = setting.options ?? []
-        let fallback: ConfigValue = setting.default ?? options.first?.value ?? .null
-        let binding = Binding<ConfigValue>(get: { current ?? fallback }, set: { model.set($0, for: setting) })
+        let (options, selection) = setting.picker(current: current)
+        let binding = Binding<ConfigValue>(get: { selection }, set: { model.set($0, for: setting) })
         // Segments only for a few short labels; long ones would be clipped at narrow widths.
         let segmented = options.count <= 3 && options.map(\.title.count).reduce(0, +) <= 12
         return Picker("", selection: binding) {

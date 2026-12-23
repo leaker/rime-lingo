@@ -32,6 +32,11 @@ public struct RimeLingoFeatures: Sendable, Codable, Equatable {
     public var draftLayer = false
     /// Seconds of inactivity before a draft is committed automatically (0 = never).
     public var draftAutoCommit = 0
+    /// The delays Settings offers, plus the saved one when it is another number of seconds,
+    /// so the picker always shows what is in effect.
+    public var draftAutoCommitChoices: [Int] {
+        Set([2, 3, 5, 10] + (draftAutoCommit > 0 ? [draftAutoCommit] : [])).sorted()
+    }
     /// Output Traditional Chinese by default (librime's `traditionalization` switch,
     /// applied to every new session; ⌃⇧4 still toggles it for the moment).
     public var traditional = false

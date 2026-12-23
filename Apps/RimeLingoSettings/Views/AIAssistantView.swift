@@ -436,10 +436,10 @@ struct AIAssistantView: View {
                 }
                 if features.draftLayer {
                     LabeledContent {
-                        Picker("", selection: Binding(get: { features.draftAutoCommit }, set: { value in model.updateFeatures { $0.draftAutoCommit = value } })) {
+                        // A negative value commits nothing, like 0.
+                        Picker("", selection: Binding(get: { max(0, features.draftAutoCommit) }, set: { value in model.updateFeatures { $0.draftAutoCommit = value } })) {
                             Text("不自动上屏").tag(0)
-                            Text("3 秒后").tag(3)
-                            Text("5 秒后").tag(5)
+                            ForEach(features.draftAutoCommitChoices, id: \.self) { Text("\($0) 秒后").tag($0) }
                         }
                         .labelsHidden().fixedSize()
                     } label: {

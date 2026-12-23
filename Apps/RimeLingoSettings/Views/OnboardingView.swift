@@ -218,7 +218,7 @@ struct OnboardingView: View {
                     switch step {
                     case .enable: EnableStep()
                     case .scheme: SchemeStep(choices: $choices)
-                    case .habits: HabitsStep(choices: $choices)
+                    case .habits: HabitsStep(choices: $choices, savedPageSize: initial.pageSize)
                     case .apps: AppsStep()
                     case .smart: SmartStep(choices: $choices)
                     case .practice: PracticeStep(samples: choices.samplePhrases ? Self.samples : [])
@@ -429,6 +429,8 @@ private struct HabitsStep: View {
     @Environment(SettingsModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @Binding var choices: OnboardingView.Choices
+    /// The page size in effect when the guide opened.
+    let savedPageSize: Int
 
     var body: some View {
         // Controls in one row, the preview below at full width: a horizontal row of nine
@@ -443,7 +445,8 @@ private struct HabitsStep: View {
                 }
                 row("每页候选") {
                     Picker("", selection: $choices.pageSize) {
-                        ForEach([5, 7, 9], id: \.self) { Text("\($0) 个").tag($0) }
+                        // A page size set elsewhere (6, say) is listed too, so it shows as selected.
+                        ForEach(Set([5, 7, 9, savedPageSize]).sorted(), id: \.self) { Text("\($0) 个").tag($0) }
                     }
                 }
                 row("默认输出") {

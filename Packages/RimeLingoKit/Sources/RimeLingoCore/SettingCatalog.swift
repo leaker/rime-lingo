@@ -57,6 +57,16 @@ public struct SettingCatalog: Sendable, Decodable {
             return value.stringValue ?? "—"
         }
 
+        /// What a picker over `options` shows for the saved value: the option that means the
+        /// same, and a value written by hand that none of them means is listed as it is.
+        public func picker(current: ConfigValue?) -> (options: [Option], selection: ConfigValue) {
+            var options = options ?? []
+            guard let value = current ?? `default` ?? options.first?.value, value != .null else { return (options, .null) }
+            if let match = options.first(where: { $0.value.isSameEntry(as: value) }) { return (options, match.value) }
+            options.append(Option(value: value, title: "当前值 \(text(for: value))"))
+            return (options, value)
+        }
+
         /// Saved in a scheme's own file: with several schemes enabled, a change reaches the
         /// primary one only.
         public var isPerScheme: Bool { file == "schema" }
