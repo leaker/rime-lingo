@@ -55,7 +55,12 @@ struct OverviewView: View {
                 .font(.title3).foregroundStyle(Theme.secondaryText)
             HStack(spacing: 8) {
                 Tag(text: "RIME 引擎 1.17", symbol: "cpu")
-                Tag(text: model.enabledSchemas.first.map { "主方案：\(model.schemaName($0))" } ?? "还没有输入方案", symbol: "character.book.closed")
+                // A scheme whose file is gone has no name to show: say that instead of its id.
+                // An empty list means discovery found nothing to judge by.
+                Tag(text: model.enabledSchemas.first.map { id in
+                    model.availableSchemas.isEmpty || model.availableSchemas.contains { $0.id == id }
+                        ? "主方案：\(model.schemaName(id))" : "主方案的文件不在了，请到「输入方案」页处理"
+                } ?? "还没有输入方案", symbol: "character.book.closed")
             }
         }
         .fixedSize()
