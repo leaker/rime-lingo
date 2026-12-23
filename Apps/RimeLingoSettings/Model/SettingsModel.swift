@@ -931,7 +931,12 @@ final class SettingsModel {
 
     // MARK: - Subscribed vocabularies
 
-    var subscriptions: [VocabularySubscription] { _ = revision; return SubscriptionManager(paths: paths).subscriptions() }
+    /// The input method updates these in the background: coming back to the window reads them again.
+    var subscriptions: [VocabularySubscription] {
+        _ = revision
+        _ = activationRevision
+        return SubscriptionManager(paths: paths).subscriptions()
+    }
 
     func setSubscriptionInterval(_ id: String, _ interval: VocabularySubscription.UpdateInterval) {
         do { try SubscriptionManager(paths: paths).setInterval(id: id, interval) } catch { lastError = userText(error) }
@@ -952,6 +957,7 @@ final class SettingsModel {
     /// False while the list's file cannot be read: nothing is written over it then.
     var subscriptionsReadable: Bool {
         _ = revision
+        _ = activationRevision
         return (try? SubscriptionManager(paths: paths).readSubscriptions()) != nil
     }
 
