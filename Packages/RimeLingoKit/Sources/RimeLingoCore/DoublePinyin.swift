@@ -7,67 +7,65 @@ public enum DoublePinyin: String, Sendable, CaseIterable {
     case flypy
     /// 自然码双拼 (double_pinyin)
     case ziranma
+    /// 微软双拼 (double_pinyin_mspy)
+    case mspy
+    /// 搜狗双拼 (double_pinyin_sogou)
+    case sogou
+    /// 智能 ABC (double_pinyin_abc)
+    case abc
+    /// 紫光双拼 (double_pinyin_ziguang)
+    case ziguang
+    /// 拼音加加 (double_pinyin_jiajia)
+    case jiajia
 
     /// Schema ids that use this layout.
     public var schemaIDs: [String] {
-        switch self {
-        case .flypy: ["double_pinyin_flypy"]
-        case .ziranma: ["double_pinyin"]
-        }
+        self == .ziranma ? ["double_pinyin"] : ["double_pinyin_\(rawValue)"]
     }
 
     public static func layout(forSchema id: String) -> DoublePinyin? {
         allCases.first { $0.schemaIDs.contains(id) }
     }
 
-    private var initials: [String: String] {
-        switch self {
-        case .flypy, .ziranma: ["zh": "v", "ch": "i", "sh": "u"]
-        }
-    }
+    private static let flypyInitials = ["zh": "v", "ch": "i", "sh": "u"]
 
-    private var finals: [String: String] {
-        switch self {
-        case .flypy: [
-            "iu": "q", "ei": "w", "uan": "r", "van": "r", "ue": "t", "ve": "t", "un": "y", "vn": "y", "uo": "o",
-            "ie": "p", "ong": "s", "iong": "s", "ai": "d", "en": "f", "eng": "g", "ang": "h", "an": "j",
-            "ing": "k", "uai": "k", "iang": "l", "uang": "l", "ou": "z", "ia": "x", "ua": "x", "ao": "c",
-            "ui": "v", "v": "v", "in": "b", "iao": "n", "ian": "m"
-        ]
-        case .ziranma: [
-            "iu": "q", "ia": "w", "ua": "w", "uan": "r", "van": "r", "ue": "t", "ve": "t",
-            "ing": "y", "uai": "y", "uo": "o", "un": "p", "vn": "p", "ong": "s", "iong": "s",
-            "iang": "d", "uang": "d", "en": "f", "eng": "g", "ang": "h", "ian": "m", "an": "j",
-            "iao": "c", "ao": "k", "ai": "l", "ei": "z", "ie": "x", "ui": "v", "ou": "b",
-            "in": "n", "v": "v"
-        ]
-        }
-    }
+    private static let flypyFinals = [
+        "iu": "q", "ei": "w", "uan": "r", "van": "r", "ue": "t", "ve": "t", "un": "y", "vn": "y", "uo": "o",
+        "ie": "p", "ong": "s", "iong": "s", "ai": "d", "en": "f", "eng": "g", "ang": "h", "an": "j",
+        "ing": "k", "uai": "k", "iang": "l", "uang": "l", "ou": "z", "ia": "x", "ua": "x", "ao": "c",
+        "ui": "v", "v": "v", "in": "b", "iao": "n", "ian": "m"
+    ]
 
-    /// Two-key code for one syllable, or nil if it is not a valid syllable.
+    /// Two-key code for one syllable, or nil if it is not a valid syllable. A code may contain `;`,
+    /// which 微软, 搜狗 and 紫光 type for "ing".
     public func code(forSyllable raw: String) -> String? {
         let syllable = raw.lowercased().replacingOccurrences(of: "ü", with: "v")
+        if self == .flypy { return Self.flypyCode(syllable) }
+        guard let column = DoublePinyinTable.columns.firstIndex(of: rawValue) else { return nil }
+        return DoublePinyinTable.codes[syllable]?[column]
+    }
+
+    private static func flypyCode(_ syllable: String) -> String? {
         guard !syllable.isEmpty, syllable.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
         // Zero-initial syllables: a/o/e-led ones double the vowel or use the final's key.
         if let first = syllable.first, "aoe".contains(first) {
             switch syllable.count {
             case 1: return syllable + syllable
             case 2: return syllable
-            default: return String(first) + (finals[syllable] ?? String(syllable.last!))
+            default: return String(first) + (flypyFinals[syllable] ?? String(syllable.last!))
             }
         }
         for initial in ["zh", "ch", "sh"] where syllable.hasPrefix(initial) {
             let rest = String(syllable.dropFirst(2))
-            guard let final = rest.count == 1 ? rest : finals[rest] else { return nil }
-            return initials[initial]! + final
+            guard let final = rest.count == 1 ? rest : flypyFinals[rest] else { return nil }
+            return flypyInitials[initial]! + final
         }
         let initial = String(syllable.first!)
         let rest = String(syllable.dropFirst())
-        // Flypy uses v for j/q/x/y + ü; Ziranma retains the written u (ju, qu, xu, yu).
-        let normalized = (self == .flypy && "jqxy".contains(initial) && rest.hasPrefix("u"))
-            ? "v" + rest.dropFirst() : rest
+        // v for j/q/x/y + ü.
+        let normalized = ("jqxy".contains(initial) && rest.hasPrefix("u")) ? "v" + rest.dropFirst() : rest
         if normalized.count == 1 { return initial + normalized }
-        guard let final = finals[normalized] ?? finals[rest] else { return nil }
+        guard let final = flypyFinals[normalized] ?? flypyFinals[rest] else { return nil }
         return initial + final
     }
 

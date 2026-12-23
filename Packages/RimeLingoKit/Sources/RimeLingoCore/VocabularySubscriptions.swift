@@ -167,7 +167,7 @@ public enum SubscriptionError: Error, CustomStringConvertible {
 }
 
 /// Downloads subscriptions, merges them with the bundled rimelingo_tech vocabulary and writes
-/// one text table per input layout (full pinyin, 小鹤双拼…) mounted into every enabled schema.
+/// one text table per input layout (full pinyin and each double pinyin layout) mounted into every enabled schema.
 public struct SubscriptionManager: Sendable {
     public static let automaticInterval: TimeInterval = 12 * 3600
     public static let maxBytes = 20 << 20
@@ -656,7 +656,7 @@ public struct SubscriptionManager: Sendable {
 
     func tableSignature(schemas: [String], items: [VocabularySubscription]) -> String {
         func digest(_ url: URL) -> String { (try? PackageManager.sha256(of: url)) ?? "missing" }
-        var parts = ["v4", schemas.sorted().joined(separator: ","), "quality=\(subscriptionQuality)"]
+        var parts = ["v5", schemas.sorted().joined(separator: ","), "quality=\(subscriptionQuality)"]
         if let shipped = paths.sharedDataDir?.appendingPathComponent("rimelingo/rimelingo_tech.tsv") { parts.append(digest(shipped)) }
         for item in items.sorted(by: { $0.id < $1.id }) { parts.append("\(item.id)=\(digest(cacheURL(item.id)))") }
         return parts.joined(separator: "|")

@@ -43,7 +43,7 @@ struct SubscriptionTests {
         // A real v3 signature had no quality component; its mounts used 6.
         let signatureURL = paths.rimelingoDir.appendingPathComponent("subscriptions/.signature")
         let signature = manager.tableSignature(schemas: manager.mountSchemas(), items: [])
-        #expect(signature.hasPrefix("v4|"))
+        #expect(signature.hasPrefix("v5|"))
         let oldSignature = signature.split(separator: "|").filter { !$0.hasPrefix("quality=") }.dropFirst()
         try (["v3"] + oldSignature.map(String.init)).joined(separator: "|").write(
             to: signatureURL, atomically: true, encoding: .utf8)
@@ -141,6 +141,22 @@ struct SubscriptionTests {
         #expect(layers.generatedValue(.schema("rime_ice"), keypath: "engine/translators/+") == ["table_translator@rimelingo_online"])
     }
 
+    @Test func rebuildWritesATableForEveryDoublePinyinLayout() async throws {
+        let source = root.appendingPathComponent("feed.txt")
+        try "应用\tying yong\t80\n".write(to: source, atomically: true, encoding: .utf8)
+        let manager = SubscriptionManager(paths: paths)
+        try await manager.add(url: source.absoluteString, name: nil)
+        try manager.rebuild(schemas: DoublePinyin.allCases.flatMap(\.schemaIDs))
+        for layout in DoublePinyin.allCases {
+            let file = SubscriptionManager.tableFileName(for: layout)
+            let table = try String(contentsOf: paths.userDataDir.appendingPathComponent(file), encoding: .utf8)
+            let code = try #require(layout.code(forPinyin: "ying yong"))
+            #expect(table.contains("应用\t\(code)\t80"), "\(layout)")
+            #expect(ConfigLayers(paths: paths).generatedValue(.schema(layout.schemaIDs[0]), keypath: "rimelingo_online")?["user_dict"]
+                    == .string(String(file.dropLast(4))))
+        }
+    }
+
     @Test func existingSubscriptionCacheAddsMissingZiranmaTableWithoutDownloading() async throws {
         try "schema_list:\n  - schema: double_pinyin\n".write(
             to: paths.sharedDataDir!.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
@@ -191,7 +207,7 @@ struct SubscriptionTests {
         #expect(try manager.ensureTables())
         let layers = ConfigLayers(paths: paths)
         #expect(layers.generatedValue(.schema("rime_ice"), keypath: "rimelingo_online") != nil)
-        #expect(layers.generatedValue(.schema("double_pinyin_mspy"), keypath: "rimelingo_online") == nil)
+        #expect(layers.generatedValue(.schema("double_pinyin_mspy"), keypath: "rimelingo_online")?["user_dict"] == "rimelingo_online_mspy")
         #expect(layers.generatedValue(.schema("t9"), keypath: "rimelingo_online") == nil)
         // The user deletes the generated layer: the next deploy mounts again.
         try FileManager.default.removeItem(at: paths.rimelingoDir.appendingPathComponent("generated/rime_ice.yaml"))

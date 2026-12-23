@@ -44,7 +44,48 @@ struct DoublePinyinTests {
         #expect(DoublePinyin.layout(forSchema: "double_pinyin") == .ziranma)
         #expect(DoublePinyin.layout(forSchema: "double_pinyin_flypy") == .flypy)
         #expect(DoublePinyin.layout(forSchema: "double_pinyin_custom") == nil)
-        #expect(DoublePinyin.layout(forSchema: "double_pinyin_mspy") == nil)
+        #expect(DoublePinyin.layout(forSchema: "double_pinyin_mspy") == .mspy)
         #expect(DoublePinyin.layout(forSchema: "rime_ice") == nil)
+    }
+
+    /// The expected keys come from each layout's speller/algebra in rime-ice.
+    @Test func convertsSyllablesInTheOtherLayouts() {
+        let syllables = "a o e ai an ang er ou zhi chong shang ju qu xu yu lv nv lve ying xiong guang".split(separator: " ")
+        let expected: [DoublePinyin: String] = [
+        .mspy: "aa oo ee al aj ah er ou vi is uh ju qu xu yu ly ny lt y; xs gd",
+        .sogou: "aa oo ee al aj ah er ou vi is uh ju qu xu yu ly ny lt y; xs gd",
+        .abc: "oa oo oe ol oj oh or ob ai es vh ju qu xu yu lv nv lm yy xs gt",
+        .ziguang: "oa oo oe op or os oj oz ui ah is ju qu xu yu lv nv ln y; xh gg",
+        .jiajia: "aa oo ee as af ag eq ou vi uy ig ju qu xu yu lv nv lx yq xy gh"
+        ]
+        for (layout, codes) in expected {
+            let codes = codes.split(separator: " ")
+            #expect(codes.count == syllables.count, "\(layout)")
+            for (syllable, code) in zip(syllables, codes) {
+                #expect(layout.code(forSyllable: String(syllable)) == String(code), "\(layout) \(syllable)")
+            }
+        }
+    }
+
+    @Test func convertsPhrasesInTheOtherLayouts() {
+        let expected: [DoublePinyin: String] = [.mspy: "vingti", .sogou: "vingti", .abc: "aingti", .ziguang: "uintti", .jiajia: "vintti"]
+        for (layout, code) in expected {
+            #expect(layout.code(forPinyin: "zhi neng ti") == code, "\(layout)")
+            #expect(layout.code(forPinyin: "zhi xq") == nil)
+        }
+        #expect(DoublePinyin.mspy.code(forPinyin: "ying yong") == "y;ys")
+    }
+
+    @Test func everyLayoutMountsAndCodesEverySyllableInTwoKeys() {
+        let ids = ["double_pinyin_flypy", "double_pinyin", "double_pinyin_mspy", "double_pinyin_sogou",
+                   "double_pinyin_abc", "double_pinyin_ziguang", "double_pinyin_jiajia"]
+        #expect(ids.compactMap(DoublePinyin.layout(forSchema:)) == DoublePinyin.allCases)
+        #expect(ids.allSatisfy(SubscriptionManager.canMount))
+        #expect(DoublePinyinTable.codes.count == 418)
+        for layout in DoublePinyin.allCases {
+            for syllable in DoublePinyinTable.codes.keys {
+                #expect(layout.code(forSyllable: syllable)?.count == 2, "\(layout) \(syllable)")
+            }
+        }
     }
 }
