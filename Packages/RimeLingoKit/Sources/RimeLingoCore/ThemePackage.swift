@@ -207,8 +207,9 @@ public struct ThemeImportPlan: Sendable, Equatable {
     /// selected `style/color_scheme(_dark)` keys change; `rimelingo_custom` is never touched.
     /// `adoptLayout` also writes the theme's geometry as the user's panel settings
     /// (`style/rimelingo/*`, which win over any scheme), so the panel matches the theme preview.
+    /// Only together with `activate`: importing alone changes nothing in use.
     public func apply(to patch: inout [ConfigValue.Entry], activate: Bool, target: Target, adoptLayout: Bool = false) {
-        if adoptLayout, let layout = package.layout {
+        if activate, adoptLayout, let layout = package.layout {
             for (key, _) in ThemePackage.layoutKeys {
                 guard let value = layout[key] else { continue }
                 patch.removeAll { $0.key == "style/rimelingo/\(key)" }

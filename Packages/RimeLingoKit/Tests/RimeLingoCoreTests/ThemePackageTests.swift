@@ -117,7 +117,10 @@ import Testing
         let plan = ThemeImportPlan(package: decoded.package, frontend: .map([]), generatedPatch: patch)
         plan.apply(to: &patch, activate: false, target: .light)
         #expect(patch.first { $0.key == "style/rimelingo/font_point" }?.value.doubleValue == 16)
+        // Importing alone changes nothing in use, whatever the switch says.
         plan.apply(to: &patch, activate: false, target: .light, adoptLayout: true)
+        #expect(patch.first { $0.key == "style/rimelingo/font_point" }?.value.doubleValue == 16)
+        plan.apply(to: &patch, activate: true, target: .light, adoptLayout: true)
         #expect(patch.filter { $0.key == "style/rimelingo/font_point" }.map(\.value.doubleValue) == [18])
         #expect(patch.first { $0.key == "style/rimelingo/corner_radius" }?.value.doubleValue == 14)
         #expect(patch.contains { $0.key == "style/rimelingo/font_face" })

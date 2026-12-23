@@ -51,8 +51,9 @@ struct ThemeImportSheet: View {
                 if package.layout != nil {
                     Toggle("同时采用主题的布局（圆角、边距、间距、字号），和主题作者看到的一样", isOn: $adoptLayout)
                         .toggleStyle(.checkbox)
-                    Text(adoptLayout ? "会替换你在「外观」里设置的这些数值；字体、横竖排与「我的配色」不变。"
-                         : "只导入颜色，沿用你当前的布局。")
+                    Text(!adoptLayout ? "只导入颜色，沿用你当前的布局。"
+                         : plan.isBuiltIn ? "会替换你在「外观」里设置的这些数值；字体、横竖排与「我的配色」不变。"
+                         : "点「导入并启用」时替换你在「外观」里设置的这些数值；点「仅导入」时现在用的外观保持原样。字体、横竖排与「我的配色」不变。")
                         .foregroundStyle(Theme.secondaryText)
                 } else {
                     Text("这个主题只包含颜色，不会改动你的字体、布局或「我的配色」。")
