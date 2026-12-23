@@ -11,6 +11,8 @@ struct UsageStatsView: View {
     @State private var wordRange: WordRange = .week
     @State private var confirmClear = false
     @State private var notice: String?
+    /// The notice is about a change on its way to the input method.
+    @State private var noticeFollowsApply = false
 
     enum Trend: String, CaseIterable, Identifiable {
         case days, weeks, months
@@ -143,11 +145,15 @@ struct UsageStatsView: View {
                 ForEach(Array(top.enumerated()), id: \.element.id) { index, word in
                     WordRow(rank: index + 1, word: word, fraction: Double(word.count) / Double(maxCount),
                             pinned: model.isPinned(word.text)) {
-                        if let code = model.pinUsageWord(word.text) { notice = "已置顶「\(word.text)」，打 \(code) 就能出来" }
+                        if let code = model.pinUsageWord(word.text) {
+                            notice = "已置顶「\(word.text)」，打 \(code) 就能出来"
+                            noticeFollowsApply = true
+                        }
                     } unpin: {
-                        notice = model.unpinUsageWord(word.text)
-                            ? "已取消置顶「\(word.text)」，正在自动应用"
+                        let removed = model.unpinUsageWord(word.text)
+                        notice = removed ? "已取消置顶「\(word.text)」"
                             : "「\(word.text)」是你在自定义短语里手写的，请在「自定义短语」中修改或删除"
+                        noticeFollowsApply = removed
                     } block: {
                         model.blockUsageWord(word.text)
                         notice = nil
@@ -176,7 +182,10 @@ struct UsageStatsView: View {
         } header: {
             HStack {
                 Text("高频词")
-                if let notice { Text(notice).font(.caption).foregroundStyle(Theme.accentText) }
+                if let notice {
+                    Text(noticeFollowsApply ? "\(notice) · \(model.applyOutcome.phrase)" : notice)
+                        .font(.caption).foregroundStyle(Theme.accentText)
+                }
                 Spacer()
                 Picker("", selection: $wordRange) { ForEach(WordRange.allCases) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()

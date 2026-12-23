@@ -95,7 +95,7 @@ private struct SmartSetupCard: View {
                 review
             case let .applied(count):
                 header(title: count == 0 ? "没有需要新增的配置" : "已配置 \(count) 个应用",
-                       detail: count == 0 ? "" : "已自动应用到输入法，可在下方逐个调整。", symbol: "checkmark.circle.fill", tint: Theme.success) {
+                       detail: count == 0 ? "" : "\(model.applyOutcome.phrase)。可在下方逐个调整。", symbol: "checkmark.circle.fill", tint: Theme.success) {
                     Button("重新扫描") { Task { await model.scanInstalledApps() } }
                 }
             }

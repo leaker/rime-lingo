@@ -571,6 +571,13 @@ final class SettingsModel {
         }
     }
 
+    /// Where the latest change stands, for lines that report one.
+    var applyOutcome: SetupOutcome {
+        var failure: String?
+        if case let .failed(message) = deployState { failure = message }
+        return .resolve(failure: failure, importMissing: false, deploying: deployState == .deploying, pending: hasPendingChanges)
+    }
+
     /// Applies pending changes. Automatic deploys are incremental (appearance changes
     /// reload in milliseconds); the manual 重新部署 rebuilds everything.
     func deploy(automatic: Bool = false) async {

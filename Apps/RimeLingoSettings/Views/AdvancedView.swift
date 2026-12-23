@@ -40,7 +40,8 @@ struct AdvancedView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.quaternary))
             HStack(alignment: .top) {
                 if let validation {
-                    Text(validation).font(.caption.monospaced()).foregroundStyle(validation.hasPrefix("✓") ? .green : .orange)
+                    Text(validation.hasPrefix("✓") ? "\(validation) · \(model.applyOutcome.phrase)" : validation)
+                        .font(.caption.monospaced()).foregroundStyle(validation.hasPrefix("✓") ? .green : .orange)
                         .textSelection(.enabled).lineLimit(4)
                 }
                 if validation == nil, text != loadedText {
@@ -119,7 +120,7 @@ struct AdvancedView: View {
         if result.ok {
             loadedText = submittedText
             drafts[savedTarget.customName] = text == submittedText ? nil : text
-            validation = "✓ 校验通过，正在自动应用"
+            validation = "✓ 校验通过，已保存"
         } else {
             // Roll back so a broken patch never reaches the input method. A layer that did
             // not exist before is removed rather than replaced by the editor placeholder.

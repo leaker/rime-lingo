@@ -102,6 +102,8 @@ struct AIAssistantView: View {
     @State private var terms: [VocabularyExtractor.Term] = []
     @State private var chosen = Set<String>()
     @State private var message: String?
+    /// The message is about words on their way to the input method.
+    @State private var messageFollowsApply = false
 
     // rimelingo/features.json is the only place these are kept: the input method reads it, and
     // a restored backup or a synced file has to show here.
@@ -499,7 +501,11 @@ struct AIAssistantView: View {
                         if sourceText.isEmpty { Text("粘贴一段文章、会议纪要或聊天记录…").foregroundStyle(.tertiary).padding(6).allowsHitTesting(false) }
                     }
                 HStack {
-                    if let message = message ?? blockedReason { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    if let message {
+                        Text(messageFollowsApply ? "\(message) · \(model.applyOutcome.phrase)" : message).font(.caption).foregroundStyle(.secondary)
+                    } else if let blockedReason {
+                        Text(blockedReason).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Button { Task { await extract() } } label: {
                         working == .extract ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("找出新词", systemImage: "text.magnifyingglass"))
@@ -529,6 +535,7 @@ struct AIAssistantView: View {
                                 for word in added { phrases.add(.init(text: word.text, code: word.code)) }
                             }) else {
                                 message = "没有加入：自定义短语表写不进去，请到「自定义短语」页查看"
+                                messageFollowsApply = false
                                 return
                             }
                             message = if added.count == 1, let word = added.first {
@@ -536,6 +543,7 @@ struct AIAssistantView: View {
                             } else {
                                 "已加入 \(added.count) 个词，打各自的编码就能出来，编码在「自定义短语」页"
                             }
+                            messageFollowsApply = true
                             terms = []
                             chosen = []
                         }
@@ -568,6 +576,7 @@ struct AIAssistantView: View {
             terms = try await VocabularyExtractor(provider: provider).extract(from: sourceText, excluding: existing)
             chosen = Set(terms.map(\.id))
             message = terms.isEmpty ? "没有找到新词" : nil
+            messageFollowsApply = false
         } catch {
             model.perform { throw error }
         }
