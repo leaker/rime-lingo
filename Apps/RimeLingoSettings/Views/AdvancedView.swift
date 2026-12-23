@@ -10,6 +10,7 @@ struct AdvancedView: View {
     @State private var loadedText = ""
     @State private var validation: String?
     @State private var validating = false
+    @State private var confirmsRevert = false
     /// Text not saved yet, by layer: kept when another layer or page is opened and after quitting.
     @AppStorage("advanced.drafts") private var draftData = Data()
 
@@ -48,7 +49,7 @@ struct AdvancedView: View {
                     Text("还没有保存。切换页面或退出后，这些修改会留在这里。").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("还原") { text = loadedText }.disabled(text == loadedText)
+                Button("还原…") { confirmsRevert = true }.disabled(text == loadedText)
                 Button {
                     Task { await save() }
                 } label: {
@@ -59,6 +60,11 @@ struct AdvancedView: View {
             }
         }
         .paneColumn()
+        .confirmationDialog("放弃没有保存的修改？", isPresented: $confirmsRevert) {
+            Button("放弃修改", role: .destructive) { text = loadedText }
+        } message: {
+            Text("编辑框会回到上次保存的内容，这次写的无法找回。")
+        }
         .onAppear(perform: load)
         .onChange(of: target) { load() }
         .onChange(of: text) { drafts[target] = text == loadedText ? nil : text }
