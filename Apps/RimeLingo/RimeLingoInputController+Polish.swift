@@ -115,7 +115,7 @@ extension RimeLingoInputController {
         let text = target.text
         guard let action = textAction(for: kind, on: text) else { return }
         guard text.utf16.count <= TextPolisher.maxLength else {
-            return engine.showStatus("文字太长（上限 \(TextPolisher.maxLength) 字）")
+            return engine.showStatus(SelectionCaptureFailure.tooLongMessage(length: text.utf16.count, limit: TextPolisher.maxLength))
         }
 
         // Nil: the translation model on this Mac translates.

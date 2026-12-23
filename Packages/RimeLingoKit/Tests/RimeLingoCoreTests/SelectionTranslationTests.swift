@@ -58,13 +58,13 @@ struct SelectionCaptureTests {
             asked = true
             return atLimit + "字"
         }
-        #expect(over == .failure(.tooLong))
+        #expect(over == .failure(.tooLong(length: 2001)))
         #expect(!asked)
     }
 
     @Test func failuresHaveShortMessages() {
         #expect(SelectionCaptureFailure.unreadable.message == "无法读取选中的文字")
-        #expect(SelectionCaptureFailure.tooLong.message == "选中的文字超过 2000 字符上限")
+        #expect(SelectionCaptureFailure.tooLong(length: 2500).message == "选中了 2500 字，上限 2000 字：请少选一些再试")
     }
 
     /// The translator trims its source; what surrounded it in the selection comes back.

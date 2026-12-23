@@ -24,13 +24,19 @@ public struct SelectionContext: Sendable, Equatable {
 public enum SelectionCaptureFailure: Error, Sendable, Equatable {
     /// The client gave no text, blank text, or text of another length than the range.
     case unreadable
-    case tooLong
+    /// `length`: that of the selection, in UTF-16 units.
+    case tooLong(length: Int)
 
     public var message: String {
         switch self {
         case .unreadable: "无法读取选中的文字"
-        case .tooLong: "选中的文字超过 \(SelectionCapture.maxLength) 字符上限"
+        case let .tooLong(length): Self.tooLongMessage(length: length, limit: SelectionCapture.maxLength)
         }
+    }
+
+    /// Also for AI actions, which work on a selection too.
+    public static func tooLongMessage(length: Int, limit: Int) -> String {
+        "选中了 \(length) 字，上限 \(limit) 字：请少选一些再试"
     }
 }
 
@@ -50,7 +56,7 @@ public struct SelectionCapture: Sendable, Equatable {
         context: SelectionContext, range: NSRange, text: () -> String?
     ) -> Result<SelectionCapture, SelectionCaptureFailure> {
         guard range.location != NSNotFound, range.length > 0 else { return .failure(.unreadable) }
-        guard range.length <= maxLength else { return .failure(.tooLong) }
+        guard range.length <= maxLength else { return .failure(.tooLong(length: range.length)) }
         guard let text = text(), text.utf16.count == range.length, !text.allSatisfy(\.isWhitespace) else {
             return .failure(.unreadable)
         }
