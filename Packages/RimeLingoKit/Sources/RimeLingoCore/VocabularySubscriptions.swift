@@ -151,6 +151,7 @@ public enum SubscriptionError: Error, CustomStringConvertible {
     case http(Int)
     case limitReached(Int)
     case unreadableList
+    case webPage
 
     public var description: String {
         switch self {
@@ -160,6 +161,7 @@ public enum SubscriptionError: Error, CustomStringConvertible {
         case let .http(code): "下载失败（HTTP \(code)）"
         case let .limitReached(limit): "最多订阅 \(limit) 个词库，请先移除不再使用的订阅"
         case .unreadableList: "读不了 subscriptions.json，为免覆盖原来的内容，词库订阅暂时不能修改"
+        case .webPage: "这个地址打开的是网页，不是词库文件。请换成文件本身的链接（在 GitHub 上是点「Raw」后的地址）"
         }
     }
 }
@@ -195,6 +197,7 @@ public struct SubscriptionManager: Sendable {
         public var etag: String?
         public var lastModified: Date?
         public var status: Int
+        public var contentType: String?
     }
 
     /// Per-call outcome; historical newEntries remains display metadata on the item.
@@ -370,6 +373,8 @@ public struct SubscriptionManager: Sendable {
                 } else {
                     guard let data = response.data else { throw SubscriptionError.empty }
                     guard data.count <= Self.maxBytes else { throw SubscriptionError.tooLarge }
+                    // Its source would read as a list of words.
+                    guard !Self.isWebPage(data, contentType: response.contentType) else { throw SubscriptionError.webPage }
                     let digest = PackageManager.sha256(of: data)
                     let entries = VocabularyParser.parse(String(decoding: data, as: UTF8.self))
                     guard !entries.isEmpty else { throw SubscriptionError.empty }
@@ -394,6 +399,16 @@ public struct SubscriptionManager: Sendable {
             try save(list)
             return UpdateResult(item: item, contentChanged: contentChanged)
         }
+    }
+
+    static func isWebPage(_ data: Data, contentType: String?) -> Bool {
+        let type = contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
+        if type == "text/html" || type == "application/xhtml+xml" { return true }
+        let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
+        var bytes = data[...]
+        if bytes.starts(with: bom) { bytes = bytes.dropFirst(bom.count) }
+        let head = String(decoding: bytes.drop { [0x20, 0x09, 0x0A, 0x0C, 0x0D].contains($0) }.prefix(9), as: UTF8.self).lowercased()
+        return head.hasPrefix("<!doctype") || head.hasPrefix("<html")
     }
 
     private enum Unreached { case network, server }
@@ -628,7 +643,8 @@ public struct SubscriptionManager: Sendable {
         let status = http?.statusCode ?? 0
         let lastModified = (http?.value(forHTTPHeaderField: "Last-Modified")).flatMap(Self.httpDate)
         return Response(data: status == 304 ? nil : data, etag: http?.value(forHTTPHeaderField: "ETag"),
-                        lastModified: lastModified, status: status)
+                        lastModified: lastModified, status: status,
+                        contentType: http?.value(forHTTPHeaderField: "Content-Type"))
     }
 
     static func httpDate(_ string: String) -> Date? {

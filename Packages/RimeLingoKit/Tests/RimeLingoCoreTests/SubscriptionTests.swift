@@ -789,3 +789,29 @@ extension SubscriptionTests {
         #expect(try String(contentsOf: manager.listURL, encoding: .utf8) == "[ broken")
     }
 }
+
+extension SubscriptionTests {
+    @Test(arguments: [
+        ("\u{feff}\n  <!DOCTYPE html><html></html>", nil), ("<HTML lang=\"zh\">\n词", "text/plain"),
+        ("词库\n", "text/html; charset=utf-8")
+    ] as [(String, String?)])
+    func aWebPageIsNotAVocabulary(body: String, type: String?) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let page = SubscriptionManager(paths: paths) { _, _ in
+            .init(data: Data(body.utf8), etag: "page", lastModified: nil, status: 200, contentType: type)
+        }
+        let added = try await page.add(url: "https://example.invalid/page", name: nil)
+        #expect(added.lastError == SubscriptionError.webPage.description && added.entryCount == 0)
+        #expect(!FileManager.default.fileExists(atPath: page.cacheURL(added.id).path))
+
+        // A feed that turns into a web page later keeps the words it had.
+        try page.remove(id: added.id)
+        let words = SubscriptionManager(paths: paths) { _, _ in
+            .init(data: Data("氛围编程\n".utf8), etag: "1", lastModified: nil, status: 200, contentType: "text/plain")
+        }
+        let good = try await words.add(url: "https://example.invalid/page", name: nil)
+        let updated = try await page.update(id: good.id, force: true)
+        #expect(updated?.contentChanged == false && updated?.lastError == SubscriptionError.webPage.description)
+        #expect(try String(contentsOf: words.cacheURL(good.id), encoding: .utf8) == "氛围编程\n")
+    }
+}
