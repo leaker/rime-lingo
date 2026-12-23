@@ -227,8 +227,7 @@ struct AIAssistantView: View {
     }
 
     private func removeKey() {
-        credentials.write(nil)
-        check = .idle
+        check = credentials.write(nil) ? .idle : .failed("Key 没有删掉，仍保存在这台 Mac 上。检查磁盘空间后再试")
         Task { availability = await provider.availability() }
     }
 
