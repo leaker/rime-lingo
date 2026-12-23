@@ -95,18 +95,38 @@ struct AIAssistantView: View {
         case failed(String)
     }
 
-    @State private var request = ""
-    /// The tool that is running; one at a time, and each button shows only its own.
-    @State private var working: Tool?
-    private enum Tool { case propose, extract }
-    @State private var result: ConfigAssistant.Result?
-
-    @State private var sourceText = ""
-    @State private var terms: [VocabularyExtractor.Term] = []
-    @State private var chosen = Set<String>()
-    @State private var message: String?
-    /// The message is about words on their way to the input method.
-    @State private var messageFollowsApply = false
+    private var request: String {
+        get { model.drafts.request }
+        nonmutating set { model.drafts.request = newValue }
+    }
+    private var working: PageDrafts.Tool? {
+        get { model.drafts.working }
+        nonmutating set { model.drafts.working = newValue }
+    }
+    private var result: ConfigAssistant.Result? {
+        get { model.drafts.result }
+        nonmutating set { model.drafts.result = newValue }
+    }
+    private var sourceText: String {
+        get { model.drafts.sourceText }
+        nonmutating set { model.drafts.sourceText = newValue }
+    }
+    private var terms: [VocabularyExtractor.Term] {
+        get { model.drafts.terms }
+        nonmutating set { model.drafts.terms = newValue }
+    }
+    private var chosen: Set<String> {
+        get { model.drafts.chosen }
+        nonmutating set { model.drafts.chosen = newValue }
+    }
+    private var message: String? {
+        get { model.drafts.message }
+        nonmutating set { model.drafts.message = newValue }
+    }
+    private var messageFollowsApply: Bool {
+        get { model.drafts.messageFollowsApply }
+        nonmutating set { model.drafts.messageFollowsApply = newValue }
+    }
 
     // rimelingo/features.json is the only place these are kept: the input method reads it, and
     // a restored backup or a synced file has to show here.
@@ -469,7 +489,7 @@ struct AIAssistantView: View {
             }
 
             Section("用一句话修改配置") {
-                TextField("例如：候选改成 7 个，开启 zh/z 模糊音", text: $request, axis: .vertical)
+                TextField("例如：候选改成 7 个，开启 zh/z 模糊音", text: Bindable(model.drafts).request, axis: .vertical)
                     .lineLimit(2...4)
                 HStack {
                     if let blockedReason { Text(blockedReason).font(.caption).foregroundStyle(.secondary) }
@@ -518,7 +538,7 @@ struct AIAssistantView: View {
             }
 
             Section("从文本中发现新词") {
-                TextEditor(text: $sourceText)
+                TextEditor(text: Bindable(model.drafts).sourceText)
                     .font(.body)
                     .frame(minHeight: 90)
                     .overlay(alignment: .topLeading) {

@@ -52,6 +52,7 @@ final class SettingsModel {
     private(set) var lastError: String?
     /// The problem described in 发送诊断信息, kept until it is sent.
     var diagnosticsNote = ""
+    let drafts = PageDrafts()
 
     private(set) var phrases = CustomPhrases()
     /// False while the table's file cannot be read: nothing is written over it then.

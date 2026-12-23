@@ -399,8 +399,14 @@ private struct LanguageModelsSection: View {
 /// Online vocabularies (e.g. a raw GitHub file), checked at each feed's chosen interval.
 private struct SubscriptionsSection: View {
     @Environment(SettingsModel.self) private var model
-    @State private var adding = false
-    @State private var url = ""
+    private var adding: Bool {
+        get { model.drafts.isAddingSubscription }
+        nonmutating set { model.drafts.isAddingSubscription = newValue }
+    }
+    private var url: String {
+        get { model.drafts.subscriptionURL }
+        nonmutating set { model.drafts.subscriptionURL = newValue }
+    }
 
     var body: some View {
         Section {
@@ -416,7 +422,7 @@ private struct SubscriptionsSection: View {
             ForEach(model.subscriptions) { item in SubscriptionRow(item: item) }
             if adding {
                 HStack {
-                    TextField("词库地址", text: $url, prompt: Text("https://github.com/…/words.txt"))
+                    TextField("词库地址", text: Bindable(model.drafts).subscriptionURL, prompt: Text("https://github.com/…/words.txt"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(add)
                     Button("粘贴") { url = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? url }
@@ -790,8 +796,14 @@ private struct AddonRow: View {
 struct PhrasesView: View {
     @Environment(SettingsModel.self) private var model
     @State private var search = ""
-    @State private var newText = ""
-    @State private var newCode = ""
+    private var newText: String {
+        get { model.drafts.phraseText }
+        nonmutating set { model.drafts.phraseText = newValue }
+    }
+    private var newCode: String {
+        get { model.drafts.phraseCode }
+        nonmutating set { model.drafts.phraseCode = newValue }
+    }
     /// Why the last change in the table was not taken.
     @State private var editProblem: String?
     @State private var selection = Set<CustomPhrases.Phrase.ID>()
@@ -868,8 +880,8 @@ struct PhrasesView: View {
 
     @ViewBuilder private func editor(_ filtered: [CustomPhrases.Phrase]) -> some View {
         HStack(spacing: 8) {
-            TextField("词条", text: $newText).textFieldStyle(.roundedBorder).frame(minWidth: 200).onSubmit(add)
-            TextField("编码", text: $newCode, prompt: Text(suggestedCode ?? "编码")).textFieldStyle(.roundedBorder).frame(width: 140).onSubmit(add)
+            TextField("词条", text: Bindable(model.drafts).phraseText).textFieldStyle(.roundedBorder).frame(minWidth: 200).onSubmit(add)
+            TextField("编码", text: Bindable(model.drafts).phraseCode, prompt: Text(suggestedCode ?? "编码")).textFieldStyle(.roundedBorder).frame(width: 140).onSubmit(add)
             Button(action: add) { Label("添加", systemImage: "plus") }
                 .disabled(!canAdd)
                 .help(newText.isEmpty || canAdd ? "" : "还要填编码：打哪几个字母时出现它")
