@@ -34,6 +34,8 @@ public struct BackupManager: Sendable {
         case archiveFailed(String)
         case unsafePath(String)
         case resourceLimit
+        case tooMuchToBackUp
+        case newerVersion
         case rollbackFailed(String)
 
         public var description: String {
@@ -43,6 +45,8 @@ public struct BackupManager: Sendable {
             case let .archiveFailed(detail): "压缩或解压失败：\(detail)"
             case let .unsafePath(path): "备份包含不安全的文件或恢复路径：\(path)"
             case .resourceLimit: "备份超过限制（最多 20000 个成员、展开后最多 512 MB）"
+            case .tooMuchToBackUp: "要备份的内容超过上限（最多 20000 个文件和文件夹、合计 512 MB），没有生成备份"
+            case .newerVersion: "这份备份来自更新的版本，请先更新灵译输入法再恢复"
             case let .rollbackFailed(path): "恢复失败且未能完全回滚，恢复前的文件保留在：\(path)"
             }
         }
@@ -52,6 +56,11 @@ public struct BackupManager: Sendable {
     public let statsDirectory: URL
     /// Where safety copies made before a restore go.
     public let safetyDirectory: URL
+    /// What `open` accepts, checked when a backup is written as well. Lowered in tests.
+    var memberLimit = maximumMembers
+    var byteLimit = maximumExpandedBytes
+    /// Packs the staged files. Injected in tests.
+    var pack: @Sendable ([String]) throws -> Void = { try BackupManager.ditto($0) }
 
     public init(paths: RimeLingoPaths, statsDirectory: URL = UsageStatsStore.defaultDirectory, safetyDirectory: URL? = nil) {
         self.paths = paths
@@ -159,6 +168,12 @@ public struct BackupManager: Sendable {
     /// Writes a backup to `destination` (overwriting it). Returns its manifest.
     @discardableResult
     public func create(at destination: URL, includeStats: Bool, appVersion: String? = nil, now: Date = Date()) throws -> Manifest {
+        try create(at: destination, includeStats: includeStats, appVersion: appVersion, now: now, limited: true)
+    }
+
+    /// `limited`: refuse what `open` would refuse. The safety copy before a restore is written
+    /// whatever its size: it can still be unpacked by hand.
+    private func create(at destination: URL, includeStats: Bool, appVersion: String?, now: Date, limited: Bool) throws -> Manifest {
         let fm = FileManager.default
         let staging = fm.temporaryDirectory.appendingPathComponent("rimelingo-backup-\(UUID().uuidString)")
         let content = staging.appendingPathComponent("RimeLingo Backup")
@@ -176,8 +191,19 @@ public struct BackupManager: Sendable {
             try fm.createDirectory(at: content.appendingPathComponent(directory), withIntermediateDirectories: true)
         }
         try Self.encoder.encode(manifest).write(to: content.appendingPathComponent("manifest.json"))
-        try? fm.removeItem(at: destination)
-        try Self.ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", content.path, destination.path])
+        if limited {
+            do { try Self.validateTree(staging, maximumMembers: memberLimit, maximumBytes: byteLimit) }
+            catch BackupError.resourceLimit { throw BackupError.tooMuchToBackUp }
+        }
+        // Beside the destination, so that an older backup there is replaced only by a whole one.
+        let partial = destination.deletingLastPathComponent().appendingPathComponent(".rimelingo-backup-\(UUID().uuidString).partial")
+        defer { try? fm.removeItem(at: partial) }
+        try pack(["-c", "-k", "--sequesterRsrc", "--keepParent", content.path, partial.path])
+        if fm.fileExists(atPath: destination.path) {
+            _ = try fm.replaceItemAt(destination, withItemAt: partial)
+        } else {
+            try fm.moveItem(at: partial, to: destination)
+        }
         return manifest
     }
 
@@ -199,7 +225,14 @@ public struct BackupManager: Sendable {
             try Self.ditto(["-x", "-k", archive.path, staging.path])
             try Self.validateTree(staging)
             let content = staging.appendingPathComponent("RimeLingo Backup")
-            guard let data = try? Data(contentsOf: content.appendingPathComponent("manifest.json")),
+            struct Header: Decodable { var format: String; var version: Int }
+            let data = try? Data(contentsOf: content.appendingPathComponent("manifest.json"))
+            // Read by itself: a later version may describe its files differently.
+            if let data, let header = try? Self.decoder.decode(Header.self, from: data), header.format == Self.format,
+               header.version > 2 {
+                throw BackupError.newerVersion
+            }
+            guard let data,
                   let manifest = try? Self.decoder.decode(Manifest.self, from: data), manifest.format == Self.format,
                   (1...2).contains(manifest.version) else {
                 throw BackupError.notABackup
@@ -260,7 +293,7 @@ public struct BackupManager: Sendable {
         try fm.createDirectory(at: safetyDirectory, withIntermediateDirectories: true)
         let stamp = Self.stamp(now)
         let safety = safetyDirectory.appendingPathComponent("恢复前自动备份 \(stamp).\(Self.fileExtension)")
-        try create(at: safety, includeStats: opened.manifest.includesStats, now: now)
+        _ = try create(at: safety, includeStats: opened.manifest.includesStats, appVersion: nil, now: now, limited: false)
 
         // Keep the public safety archive above. A move journal additionally preserves
         // exact replaced items (including hidden files, empty folders and metadata),

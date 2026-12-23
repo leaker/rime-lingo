@@ -377,4 +377,39 @@ struct BackupTests {
         #expect(try String(contentsOf: paths.userDataDir.appendingPathComponent("sync/y/rime_ice.userdb.txt"), encoding: .utf8) == "old")
         #expect(!fm.fileExists(atPath: shared.path))
     }
+
+    @Test func anOlderBackupSurvivesAFailedOne() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = root.appendingPathComponent(BackupManager.suggestedName())
+        try manager.create(at: archive, includeStats: false)
+        let before = try Data(contentsOf: archive)
+
+        var failing = manager
+        failing.pack = { _ in throw BackupManager.BackupError.archiveFailed("disk full") }
+        #expect(throws: BackupManager.BackupError.self) { try failing.create(at: archive, includeStats: false) }
+        var small = manager
+        small.memberLimit = 3
+        #expect(throws: BackupManager.BackupError.self) { try small.create(at: archive, includeStats: false) }
+        small = manager
+        small.byteLimit = 10
+        #expect(throws: BackupManager.BackupError.self) { try small.create(at: archive, includeStats: false) }
+        #expect(try Data(contentsOf: archive) == before)
+
+        // A good one replaces it and leaves nothing beside it.
+        try manager.create(at: archive, includeStats: true)
+        #expect(try Data(contentsOf: archive) != before)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).allSatisfy { !$0.hasSuffix(".partial") })
+    }
+
+    @Test func aBackupOfALaterVersionSaysSo() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let content = root.appendingPathComponent("later/RimeLingo Backup")
+        try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
+        try "{\"format\":\"rimelingo-backup\",\"version\":3}".write(
+            to: content.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let archive = root.appendingPathComponent("later.rimelingobackup")
+        try BackupManager.ditto(["-c", "-k", "--keepParent", content.path, archive.path])
+        let error = #expect(throws: BackupManager.BackupError.self) { try manager.open(archive) }
+        #expect(error?.description == BackupManager.BackupError.newerVersion.description)
+    }
 }
