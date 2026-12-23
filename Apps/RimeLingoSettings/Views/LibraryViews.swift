@@ -616,7 +616,8 @@ private struct SchemeCard: View {
         let offered = model.latestPackages[package.id] ?? package
         let update = model.update(for: package)
         let primary = model.enabledSchemas.first
-        let inUse = installed != nil && package.schemas.contains { $0 == primary }
+        let bundled = installed == nil && package.isBundledCopyInUse(mainScheme: primary, paths: model.paths)
+        let inUse = bundled || (installed != nil && package.schemas.contains { $0 == primary })
         let activity = model.packageActivity[package.id]
         let addon = model.registry.packages.first { $0.addonFor == package.id }
         HStack(alignment: .top, spacing: 14) {
@@ -636,7 +637,11 @@ private struct SchemeCard: View {
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Theme.success.opacity(0.15), in: Capsule()).foregroundStyle(Theme.success)
                     }
-                    Text(installed?.version ?? offered.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    if bundled {
+                        Text("应用自带 \(model.baseDictionaryVersion ?? package.version)").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(installed?.version ?? offered.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
                     if let update {
                         Text("有新版本 \(update.version)").font(.caption2.weight(.medium)).foregroundStyle(Theme.accentText)
                     }
@@ -671,6 +676,9 @@ private struct SchemeCard: View {
             VStack(alignment: .trailing, spacing: 6) {
                 if activity != nil {
                     ProgressView().controlSize(.small)
+                } else if bundled {
+                    Button("下载最新版") { install(package) }
+                        .help("现在用的是应用里带的版本；下载最新版后改用下载的这一份")
                 } else if installed == nil {
                     Button("安装") { install(package) }.buttonStyle(.borderedProminent)
                 } else {

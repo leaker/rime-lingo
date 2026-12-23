@@ -95,6 +95,18 @@ public struct DictionaryRegistry: Sendable, Codable {
     }()
 }
 
+extension DictionaryPackage {
+    /// Whether the main scheme is one of this package's and comes from the copy inside the
+    /// app: 雾凇拼音 types without ever having been installed.
+    public func isBundledCopyInUse(mainScheme: String?, paths: RimeLingoPaths) -> Bool {
+        guard id == "rime-ice", let mainScheme, schemas.contains(mainScheme), let shared = paths.sharedDataDir else { return false }
+        let file = "\(mainScheme).schema.yaml"
+        // A file of the user's own takes the place of the app's.
+        return !FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent(file).path)
+            && FileManager.default.fileExists(atPath: shared.appendingPathComponent(file).path)
+    }
+}
+
 /// What was installed, so packages can be upgraded or removed cleanly.
 public struct InstalledPackage: Sendable, Codable, Hashable {
     public var id: String
