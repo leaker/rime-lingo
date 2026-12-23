@@ -81,6 +81,9 @@ struct AIAssistantView: View {
     @State private var availability: AIAvailability?
     /// Outcome of the last connection check (OpenAI-compatible endpoint).
     @State private var check: ConnectionCheck = .idle
+    /// Counts what the shown status is about. An answer to an earlier question (another key,
+    /// address or model) is dropped.
+    @State private var checkNumber = 0
 
     /// What was typed as the address is no web address; it is not saved.
     @State private var addressIsWrong = false
@@ -211,6 +214,7 @@ struct AIAssistantView: View {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         NotificationCenter.default.post(name: .finishEditing, object: nil)
+        discardCheck()
         guard !addressIsWrong, let endpoint else {
             check = .failed("先填写有效的接口地址，再保存 Key")
             return
@@ -226,7 +230,14 @@ struct AIAssistantView: View {
         }
     }
 
+    /// Forgets the status, and with it any answer still on its way.
+    private func discardCheck() {
+        checkNumber += 1
+        check = .idle
+    }
+
     private func removeKey() {
+        discardCheck()
         check = credentials.write(nil) ? .idle : .failed("Key 没有删掉，仍保存在这台 Mac 上。检查磁盘空间后再试")
         Task { availability = await provider.availability() }
     }
@@ -239,8 +250,9 @@ struct AIAssistantView: View {
             check = .failed("接口地址不是有效的网址")
             return
         }
+        checkNumber += 1
+        let number = checkNumber
         check = .running
-        let asked = [baseURL, modelName, extraJSON]
         let outcome: ConnectionCheck
         do {
             outcome = .passed(try await OpenAICompatibleProvider(baseURL: endpoint, model: modelName, extraFieldsJSON: extraJSON).verify())
@@ -250,7 +262,7 @@ struct AIAssistantView: View {
             outcome = .failed(error.localizedDescription)
         }
         // Changed meanwhile: the answer is about something else.
-        check = asked == [baseURL, modelName, extraJSON] ? outcome : .idle
+        if number == checkNumber { check = outcome }
     }
 
     private var provider: any AIProvider {
@@ -394,7 +406,9 @@ struct AIAssistantView: View {
             }
             .task(id: [model.features.aiProvider, baseURL]) { availability = await provider.availability() }
             // Address or model changed: the previous check no longer says anything.
-            .onChange(of: [baseURL, modelName, extraJSON]) { check = .idle }
+            .onChange(of: [baseURL, modelName, extraJSON]) { discardCheck() }
+            // So does a new key being typed (an emptied field is the one just saved).
+            .onChange(of: apiKey) { if !apiKey.isEmpty { discardCheck() } }
 
             Section {
                 let features = model.features
