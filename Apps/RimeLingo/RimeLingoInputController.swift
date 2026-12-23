@@ -861,6 +861,7 @@ final class RimeLingoInputController: IMKInputController {
         hasMarkedText = false
         recentText.append(text)
         draftDidChange()
+        redrawPreviewKeys()
         if ownsPanel, !isComposing, quickMenu == nil, polish == nil { engine.panel.hide() }
     }
 
@@ -942,6 +943,7 @@ final class RimeLingoInputController: IMKInputController {
         guard !blockedBySecureContext(client: client) else { return }
         clearDiscardedComposition()
         guard let session = liveSession, let client else { return }
+        let before = (isComposing, hasPendingInput)
 
         if let text = session.consumeCommit() {
             DebugLog.write("commit length=\(text.count) hadMarked=\(hasMarkedText) draft=\(draftLayerActive)")
@@ -1015,6 +1017,7 @@ final class RimeLingoInputController: IMKInputController {
         // the shared panel belonging to the newly active field.
         guard ownsPanel else { return }
         defer {
+            if (isComposing, hasPendingInput) != before { redrawPreviewKeys() }
             repositionLivePreview(client: client)
             if liveDraftFull {
                 liveDraftFull = false

@@ -242,15 +242,29 @@ extension RimeLingoInputController {
             DebugLog.write("live render status=\(status) length=\(snapshot.text.count) stale=\(snapshot.isStale)")
             state = TranslationPreviewState(
                 targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
-                message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot), for: snapshot), footnote: tip ?? keys,
+                message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot, composing: isComposing), for: snapshot),
+                // With candidates open none of the named keys does what it says.
+                footnote: tip ?? (isComposing ? "" : keys),
                 // The one-time footnote already names the keys.
-                trailing: tip != nil || keys.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "",
+                trailing: tip != nil || keys.isEmpty || isComposing
+                    ? engine.shortcutBindings.liveTrailingHint(snapshot, composing: isComposing) : "",
                 canInsert: snapshot.canSubmit)
         }
         // While visible the panel stays where the last key put it (see `repositionLivePreview`);
         // the client is asked for the cursor only when the panel appears.
         panel.show(state, caret: panel.isVisible ? .zero : cursorRect(client: liveTextClient),
                    avoiding: engine.panel.occupiedFrame)
+    }
+
+    /// The keys a preview names depend on whether something is being typed: it is drawn
+    /// again when that changes.
+    func redrawPreviewKeys() {
+        guard ownsPanel else { return }
+        if liveEngine.selection.isActive {
+            if let snapshot = liveEngine.selection.session?.snapshot { liveEngine.renderSelectionPreview(snapshot) }
+        } else if live != nil {
+            refreshLivePreview()
+        }
     }
 
     /// After every sync: the preview follows the caret and keeps clear of the candidate panel.

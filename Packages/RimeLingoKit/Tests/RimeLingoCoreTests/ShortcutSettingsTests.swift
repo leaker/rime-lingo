@@ -686,6 +686,12 @@ struct ShortcutSettingsTests {
         #expect(bindings().liveTrailingHint(snapshot(.overLimit, "超过 200 字")).isEmpty)
     }
 
+    @Test func noKeyIsNamedWhileItWouldGoToUnfinishedInput() {
+        #expect(bindings().liveMessage(snapshot(.failed, "请求失败"), composing: true) == "请求失败")
+        #expect(bindings().liveTrailingHint(snapshot(.ready, ""), composing: true).isEmpty)
+        #expect(bindings().selectionFootnote(canReplace: true, canRetry: false, hasPendingInput: true) == "请先完成输入")
+    }
+
     @Test func theLiveMessageNamesTheKeyThatActsOnIt() {
         #expect(bindings().liveMessage(snapshot(.failed, "请求失败")) == "请求失败 · ⌥↩ 重试")
         #expect(bindings().liveMessage(snapshot(.overLimit, "超过 200 字")) == "超过 200 字 · ⌥↩ 翻译")

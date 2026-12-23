@@ -162,7 +162,8 @@ extension InputEngine {
         }
         DebugLog.write("selection render status=\(status) length=\(snapshot.text.count) replace=\(snapshot.canSubmit)")
         let keys = shortcutBindings.selectionFootnote(
-            canReplace: snapshot.canSubmit, canRetry: snapshot.canRetry, target: selection.session?.target)
+            canReplace: snapshot.canSubmit, canRetry: snapshot.canRetry, target: selection.session?.target,
+            hasPendingInput: activeController?.hasPendingInput == true)
         let tip = loadingTip(for: snapshot)
         let state = TranslationPreviewState(
             targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,

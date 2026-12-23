@@ -412,9 +412,11 @@ public struct ShortcutBindings: Sendable, Equatable {
     }
 
     /// The status line of the live preview: the snapshot's message, with the key that
-    /// acts on a failure or on a draft above the automatic limit.
-    public func liveMessage(_ snapshot: LiveTranslationSnapshot) -> String {
-        switch snapshot.status {
+    /// acts on a failure or on a draft above the automatic limit. While candidates are open
+    /// (`composing`) that key only asks to finish choosing, so no key is named.
+    public func liveMessage(_ snapshot: LiveTranslationSnapshot, composing: Bool = false) -> String {
+        if composing { return snapshot.message }
+        return switch snapshot.status {
         case .failed: snapshot.canRetry ? "\(snapshot.message) · \(submitKey) 重试" : snapshot.message
         case .overLimit: "\(snapshot.message) · \(submitKey) 翻译"
         case .waiting, .updating, .ready: snapshot.message
@@ -423,9 +425,10 @@ public struct ShortcutBindings: Sendable, Equatable {
 
     /// The key hint at the right end of the live preview's header: how to insert the
     /// translation, once there is one to insert. Empty where the status line already names
-    /// the key.
-    public func liveTrailingHint(_ snapshot: LiveTranslationSnapshot) -> String {
-        switch snapshot.status {
+    /// the key, and while candidates are open.
+    public func liveTrailingHint(_ snapshot: LiveTranslationSnapshot, composing: Bool = false) -> String {
+        if composing { return "" }
+        return switch snapshot.status {
         case .failed, .overLimit, .waiting, .updating: ""
         case .ready: snapshot.canSubmit && !self[.submit].isEmpty ? "\(submitKey) 上屏译文" : ""
         }
@@ -433,8 +436,12 @@ public struct ShortcutBindings: Sendable, Equatable {
 
     /// The line of keys under a selection preview. A language without a shortcut cannot be
     /// asked for by key: the line then names the way to the list of all of them, 「AI 处理」.
-    /// `target`: the language the preview shows.
-    public func selectionFootnote(canReplace: Bool, canRetry: Bool, target: TranslationTarget? = nil) -> String {
+    /// `target`: the language the preview shows. `hasPendingInput`: pinyin or a draft is
+    /// unfinished in the field, so Esc and the submit shortcut belong to that.
+    public func selectionFootnote(
+        canReplace: Bool, canRetry: Bool, target: TranslationTarget? = nil, hasPendingInput: Bool = false
+    ) -> String {
+        if hasPendingInput { return SelectionPreviewKey.pendingInputMessage }
         var keys: [String] = []
         if canReplace {
             keys.append("\(submitKey) 替换选区")
