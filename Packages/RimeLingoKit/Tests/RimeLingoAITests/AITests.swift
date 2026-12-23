@@ -182,7 +182,7 @@ struct CredentialAndErrorTests {
         // SSE, which the client cannot parse.
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cred-\(UUID().uuidString)/credentials.json")
         let store = CredentialStore(account: "openai-compatible", fileURL: url)
-        #expect(store.write("sk-test"))
+        #expect(store.write("sk-test", for: URL(string: "https://example.invalid/v1")))
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [BodyCapturingProtocol.self]
         let provider = OpenAICompatibleProvider(
@@ -239,9 +239,9 @@ struct CredentialAndErrorTests {
         #expect(store.read(for: try #require(URL(string: "http://api.example.com/v1"))) == nil)
         // Saved by an earlier version: tied to the address in use, once.
         store.write("sk-old")
-        #expect(store.read(for: other) == "sk-old")
-        store.bind(to: first)
-        store.bind(to: other)
+        #expect(store.read(for: first) == nil)
+        store.bind(toAddress: "https://api.example.com/v1/")
+        store.bind(toAddress: "http://localhost:11434/v1")
         #expect(store.read(for: first) == "sk-old" && store.read(for: other) == nil)
         store.write(nil)
         #expect(try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file)).isEmpty)

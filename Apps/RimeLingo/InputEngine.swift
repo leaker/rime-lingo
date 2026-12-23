@@ -225,6 +225,7 @@ final class InputEngine {
         let wasTraditional = features.traditional, wasAsciiPunct = features.asciiPunct
         let previous = features
         features = RimeLingoFeatures.load(paths)
+        if isStartup { CredentialStore(account: "openai-compatible").bind(toAddress: features.aiBaseURL) }
         shortcutBindings = ShortcutBindings(features: features)
         WithheldKeyWatch.shared.refresh()
         if features.traditional != wasTraditional { eligibleController?.applyScriptOption() }

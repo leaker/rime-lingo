@@ -181,16 +181,18 @@ public struct CredentialStore: Sendable {
         return value?.isEmpty == false ? value : nil
     }
 
-    /// The key, unless it was entered for another server: a new address never gets the old key.
+    /// The key, only for the server it was entered for: a new address never gets the old key.
     public func read(for url: URL) -> String? {
-        guard let key = read() else { return nil }
-        let origin = load()[originAccount]
-        return origin == nil || origin == Self.origin(of: url) ? key : nil
+        let all = load()
+        guard let key = all[account], !key.isEmpty, all[originAccount] == Self.origin(of: url) else { return nil }
+        return key
     }
 
-    /// Ties a key saved before keys remembered their server to the one in use now.
-    public func bind(to url: URL) {
-        guard let key = read(), load()[originAccount] == nil else { return }
+    /// Ties a key saved before keys remembered their server to the address in use now. Called
+    /// when either app starts, before the address can be changed.
+    public func bind(toAddress address: String) {
+        guard let key = read(), load()[originAccount] == nil,
+              let url = OpenAICompatibleProvider.normalizedAddress(address).flatMap({ URL(string: $0) }) else { return }
         write(key, for: url)
     }
 

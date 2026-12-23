@@ -404,7 +404,7 @@ struct RemotePolishTests {
     @Test func remoteTranslationPolishesInTheSameSingleRequest() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cred-\(UUID().uuidString)/credentials.json")
         let store = CredentialStore(account: "openai-compatible", fileURL: url)
-        #expect(store.write("sk-test"))
+        #expect(store.write("sk-test", for: URL(string: "https://example.invalid/v1")))
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [RecordingProtocol.self]
         let provider = OpenAICompatibleProvider(baseURL: URL(string: "https://example.invalid/v1")!, model: "m",

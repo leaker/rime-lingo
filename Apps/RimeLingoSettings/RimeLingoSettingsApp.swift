@@ -18,9 +18,7 @@ struct RimeLingoSettingsApp: App {
         // password when the input method read it. It now lives in an owner-only file.
         let credentials = CredentialStore(account: "openai-compatible")
         credentials.migrateFromKeychain()
-        if let address = OpenAICompatibleProvider.normalizedAddress(RimeLingoFeatures.load(.standard).aiBaseURL), let url = URL(string: address) {
-            credentials.bind(to: url)
-        }
+        credentials.bind(toAddress: RimeLingoFeatures.load(.standard).aiBaseURL)
         switch LaunchOptions.argument("--appearance") {
         case "dark": NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApplication.shared.appearance = NSAppearance(named: .aqua)
