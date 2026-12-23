@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 
 struct AppOptionsView: View {
     @Environment(SettingsModel.self) private var model
+    /// The app just chosen that was in the list before.
+    @State private var alreadyListed: String?
 
     var body: some View {
         Form {
@@ -25,6 +27,9 @@ struct AppOptionsView: View {
                     Label("手动添加应用…", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
+                if let alreadyListed {
+                    Text("「\(alreadyListed)」已经在上面的列表里，原来的设置没有变。").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.cards)
@@ -39,6 +44,12 @@ struct AppOptionsView: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = "添加"
         guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
+        // Chosen once more: what was set for it before stays.
+        guard !model.appOptions.contains(where: { $0.bundleID == bundleID }) else {
+            alreadyListed = url.deletingPathExtension().lastPathComponent
+            return
+        }
+        alreadyListed = nil
         model.setAppOption(.init(bundleID: bundleID, initialMode: .english))
     }
 }
