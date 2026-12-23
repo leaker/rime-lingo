@@ -15,12 +15,18 @@ public struct VocabularyEntry: Sendable, Hashable {
 }
 
 public enum VocabularyParser {
+    public static let maxWordLength = 32
+
     /// Parses a Rime `dict.yaml`, a `text<TAB>code[<TAB>weight]` table, or a plain word
     /// list (pinyin computed locally). Declared dictionary columns override the TSV order;
     /// malformed headers return no entries rather than guessing column roles.
-    public static func parse(_ content: String) -> [VocabularyEntry] {
+    public static func parse(_ content: String) -> [VocabularyEntry] { read(content).entries }
+
+    /// `parse`, with how many words were left out for being over `maxWordLength` characters.
+    public static func read(_ content: String) -> (entries: [VocabularyEntry], tooLong: Int) {
         let content = content.hasPrefix("\u{feff}") ? String(content.dropFirst()) : content
-        guard let (lines, declaredColumns) = splitHeader(content.components(separatedBy: .newlines)) else { return [] }
+        guard let (lines, declaredColumns) = splitHeader(content.components(separatedBy: .newlines)) else { return ([], 0) }
+        var tooLong = 0
         let textIndex = declaredColumns?.firstIndex(of: "text") ?? 0
         let codeIndex = declaredColumns == nil ? 1 : declaredColumns?.firstIndex(of: "code")
         let weightIndex = declaredColumns?.firstIndex(of: "weight")
@@ -36,7 +42,11 @@ public enum VocabularyParser {
                 return columns[index]
             }
             let text = field(textIndex)
-            guard !text.isEmpty, text.count <= 32 else { continue }
+            guard !text.isEmpty else { continue }
+            guard text.count <= maxWordLength else {
+                tooLong += 1
+                continue
+            }
             var code = field(codeIndex)
             // Undeclared tables accept `text weight`, `text code weight` and `text code tag weight` (rimelingo_tech).
             let weight = if declaredColumns != nil {
@@ -57,7 +67,7 @@ public enum VocabularyParser {
                 entries.append(VocabularyEntry(text: text, pinyin: code, weight: weight))
             }
         }
-        return entries
+        return (entries, tooLong)
     }
 
     private static func splitHeader(_ lines: [String]) -> (ArraySlice<String>, [String]?)? {
@@ -115,6 +125,8 @@ public struct VocabularySubscription: Sendable, Codable, Identifiable, Hashable 
     public var remoteUpdated: Date?
     public var etag: String?
     public var entryCount: Int = 0
+    /// Words of the file left out for being too long (absent in older files).
+    public var tooLongCount: Int?
     public var newEntries: Int = 0
     public var recentWords: [String] = []
     public var lastError: String?
@@ -414,7 +426,7 @@ public struct SubscriptionManager: Sendable {
                     // Its source would read as a list of words.
                     guard !Self.isWebPage(data, contentType: response.contentType) else { throw SubscriptionError.webPage }
                     let digest = PackageManager.sha256(of: data)
-                    let entries = VocabularyParser.parse(String(decoding: data, as: UTF8.self))
+                    let (entries, tooLong) = VocabularyParser.read(String(decoding: data, as: UTF8.self))
                     guard !entries.isEmpty else { throw SubscriptionError.empty }
                     if digest != previousDigest {
                         let previous = Set(VocabularyParser.parse((try? String(contentsOf: cached, encoding: .utf8)) ?? "").map(\.text))
@@ -426,6 +438,7 @@ public struct SubscriptionManager: Sendable {
                         item.recentWords = previous.isEmpty ? [] : Array(added.prefix(20))
                     }
                     item.entryCount = entries.count
+                    item.tooLongCount = tooLong
                     item.etag = response.etag
                 }
                 item.remoteUpdated = commitDate ?? response.lastModified ?? item.remoteUpdated

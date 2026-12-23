@@ -424,7 +424,7 @@ private struct SubscriptionsSection: View {
                     Button("订阅", action: add).buttonStyle(.borderedProminent).disabled(url.isEmpty || !model.canAddSubscription)
                 }
                 .controlSize(.small)
-                Text("支持 RIME dict.yaml、「词条⇥编码⇥权重」表格或每行一个词；拼音自动生成，全拼和自带的七种双拼都能打出。超过 32 个字的词条会跳过。")
+                Text("支持 RIME dict.yaml、「词条⇥编码⇥权重」表格或每行一个词；拼音自动生成，全拼和自带的七种双拼都能打出。文件最大 20 MB，超过 32 个字的词条会跳过。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let activity = model.subscriptionActivity {
@@ -455,7 +455,7 @@ private struct SubscriptionsSection: View {
             }
         } footer: {
             if model.subscriptionsReadable && model.subscriptions.isEmpty && !adding {
-                Text("粘贴词库文件的链接即可添加词库。每个词库可设为每天、每周自动更新或仅手动；新词在你停止打字后自动生效。")
+                Text("粘贴词库文件的链接即可添加词库（文件最大 20 MB）。每个词库可设为每天、每周自动更新或仅手动；新词在你停止打字后自动生效。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.subscriptions.count >= SubscriptionManager.maxSubscriptions {
@@ -509,6 +509,10 @@ private struct SubscriptionRow: View {
                 if !item.recentWords.isEmpty {
                     Text("最近新增：" + item.recentWords.prefix(8).joined(separator: "、"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if let tooLong = item.tooLongCount, tooLong > 0 {
+                    Text("跳过了 \(tooLong) 条超过 \(VocabularyParser.maxWordLength) 个字的词条")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let error = item.lastError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.warning)

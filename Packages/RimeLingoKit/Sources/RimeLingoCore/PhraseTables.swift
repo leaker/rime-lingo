@@ -51,11 +51,28 @@ public struct PhraseMergeResult: Sendable, Equatable {
     public var skipped: Int
     /// Those of the skipped that were words without a code, too long to be given one.
     public var tooLong = 0
+    /// Those of the skipped that the table already had.
+    public var duplicates = 0
+    /// Those of the skipped that were phrases of several lines.
+    public var multiline = 0
 
-    public init(added: Int, skipped: Int, tooLong: Int = 0) {
+    public init(added: Int, skipped: Int, tooLong: Int = 0, duplicates: Int = 0, multiline: Int = 0) {
         self.added = added
         self.skipped = skipped
         self.tooLong = tooLong
+        self.duplicates = duplicates
+        self.multiline = multiline
+    }
+
+    /// How many were skipped for each reason; empty when none was.
+    public var skippedDetail: String {
+        let unreadable = skipped - duplicates - multiline - tooLong
+        return [
+            duplicates > 0 ? "\(duplicates) 条重复" : nil,
+            multiline > 0 ? "\(multiline) 条是多行短语" : nil,
+            tooLong > 0 ? "\(tooLong) 条超过 \(PhraseFile.maxWordLength) 个字" : nil,
+            unreadable > 0 ? "\(unreadable) 条看不懂" : nil
+        ].compactMap { $0 }.joined(separator: "，")
     }
 }
 
@@ -72,6 +89,7 @@ extension CustomPhrases {
                 result.added += 1
             } else {
                 result.skipped += 1
+                if phrase.isValid { result.duplicates += 1 }
             }
         }
         return result
@@ -155,6 +173,7 @@ extension SettingsStore {
         var result = current.merge(CustomPhrases(phrases: file.phrases))
         result.skipped += file.skipped
         result.tooLong = file.tooLong
+        result.multiline = file.multiline
         guard result.added > 0 else { return result }
         if FileManager.default.fileExists(atPath: destination.path) {
             let backup = paths.rimelingoDir.appendingPathComponent("backup/phrases-\(Int(Date().timeIntervalSince1970))-\(table.fileName)")

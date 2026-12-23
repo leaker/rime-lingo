@@ -3,6 +3,12 @@ import Foundation
 import Testing
 
 struct VocabularyParserTests {
+    @Test func countsWordsLeftOutForBeingTooLong() {
+        let long = String(repeating: "长", count: VocabularyParser.maxWordLength + 1)
+        let read = VocabularyParser.read("短词\n\(long)\n")
+        #expect(read.entries.map(\.text) == ["短词"] && read.tooLong == 1)
+    }
+
     @Test func keepsHighestDuplicateWeightAndFirstOccurrenceOrder() {
         let parsed = VocabularyParser.parse("新词\txin ci\t20\n旧词\tjiu ci\t60\n新词\txin ci\t90\n新词\txin ci\t10\n")
         #expect(parsed == [

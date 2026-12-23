@@ -10,6 +10,8 @@ public struct PhraseFile: Sendable, Equatable {
     public private(set) var skipped = 0
     /// Those of the skipped that were words without a code, over `maxWordLength` characters.
     public private(set) var tooLong = 0
+    /// Those of the skipped that were phrases of several lines.
+    public private(set) var multiline = 0
     public static let maxWordLength = 40
 
     public init(parsing text: String, code: (String) -> String? = { _ in nil }) {
@@ -25,6 +27,7 @@ public struct PhraseFile: Sendable, Equatable {
                 continued = head.3.isEmpty
                 if continued {
                     skipped += 1
+                    multiline += 1
                 } else {
                     // Position 1 comes first; the table puts the highest weight first.
                     phrases.append(.init(text: String(head.3), code: head.1.lowercased(), weight: max(1, 100 - position)))
@@ -40,6 +43,7 @@ public struct PhraseFile: Sendable, Equatable {
                 if !continued {
                     phrases.removeLast()
                     skipped += 1
+                    multiline += 1
                     continued = true
                 }
                 continue

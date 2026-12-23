@@ -27,7 +27,7 @@ struct PhraseTableTests {
         try "# Rime table\n罗磊\tll\nRimeLingo\trimelingo\t9\nbad\thas\ttab\textra\n".write(to: source, atomically: true, encoding: .utf8)
         let result = try store.importPhrases(from: source, into: table)
         // Skipped: the one already there and the line that is no phrase.
-        #expect(result == PhraseMergeResult(added: 1, skipped: 2))
+        #expect(result == PhraseMergeResult(added: 1, skipped: 2, duplicates: 1))
         #expect(CustomPhrases.load(from: store.phraseTableURL(table)).phrases.map(\.text) == ["罗磊", "RimeLingo"])
         let backups = (try? FileManager.default.contentsOfDirectory(atPath: paths.rimelingoDir.appendingPathComponent("backup").path)) ?? []
         #expect(backups.contains { $0.hasSuffix("custom_phrase_double.txt") })
@@ -170,5 +170,17 @@ struct PhraseTableTests {
             .init(text: "a@example.com", code: "yx")
         ])
         #expect(store.phrasesElsewhere(for: PhraseTable(name: "custom_phrase", schemas: ["rime_ice"])).isEmpty)
+    }
+}
+
+@Suite struct PhraseSkipReasonTests {
+    @Test func countsEachReasonSeparately() {
+        let result = PhraseMergeResult(added: 1, skipped: 10, tooLong: 2, duplicates: 3, multiline: 4)
+        #expect(result.skippedDetail == "3 条重复，4 条是多行短语，2 条超过 40 个字，1 条看不懂")
+        #expect(PhraseMergeResult(added: 1, skipped: 0).skippedDetail.isEmpty)
+    }
+
+    @Test func aMultiLineSogouPhraseIsCountedAsSuch() {
+        #expect(PhraseFile(parsing: "dz,1=\nline one\nline two").multiline == 1)
     }
 }

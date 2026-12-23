@@ -676,11 +676,7 @@ final class SettingsModel {
         do {
             let result = try store.importPhrases(from: url, into: phraseTable, code: phraseCode)
             loadPhrases()
-            var reasons: [String] = []
-            if result.tooLong > 0 { reasons.append("\(result.tooLong) 条超过 \(PhraseFile.maxWordLength) 个字") }
-            let others = result.skipped - result.tooLong
-            if others > 0 { reasons.append("\(others) 条重复、多行或看不懂") }
-            let skipped = reasons.joined(separator: "，")
+            let skipped = result.skippedDetail
             phraseNotice = if result.added > 0 {
                 PhraseNotice(text: "已导入 \(result.added) 条" + (result.skipped > 0 ? "，跳过 \(result.skipped) 条（\(skipped)）" : ""))
             } else if result.skipped > 0 {
