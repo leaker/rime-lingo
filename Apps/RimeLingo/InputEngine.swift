@@ -225,7 +225,8 @@ final class InputEngine {
     }
 
     private func removeExpiredFiles() {
-        usage.pruneIfNewDay()
+        let logDir = paths.logDir
+        usage.pruneIfNewDay { EngineLogFiles(directory: logDir).prune() }
     }
 
     private func reloadFeatures(isStartup: Bool = false) {
