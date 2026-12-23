@@ -190,6 +190,10 @@ final class SettingsModel {
         perform { try store.reset(setting) }
     }
 
+    func reset(_ settings: [SettingCatalog.Setting]) {
+        perform { for setting in settings { try store.reset(setting) } }
+    }
+
     // MARK: - RimeLingo's own shortcuts
 
     /// The key of `action` as it is in effect, for texts that name it.

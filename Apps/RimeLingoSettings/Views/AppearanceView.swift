@@ -7,6 +7,7 @@ struct AppearanceView: View {
     @Environment(\.colorScheme) private var systemScheme
     @State private var previewDark: Bool?
 
+    @State private var confirmsReset = false
     private var dark: Bool { previewDark ?? (systemScheme == .dark) }
 
     var body: some View {
@@ -72,6 +73,16 @@ struct AppearanceView: View {
             Section("尺寸与间距") {
                 rows(["appearance.max_width", "appearance.corner_radius", "appearance.hilited_corner_radius", "appearance.border_width",
                       "appearance.border_height", "appearance.spacing", "appearance.line_spacing", "appearance.base_offset"])
+            }
+            // Colours the user mixed stay available under 「自定义」.
+            let changed = model.catalog.settings(in: "appearance").filter {
+                !$0.keypath.hasPrefix("preset_color_schemes/") && model.isCustomized($0)
+            }
+            Section {
+                Button("恢复默认外观…") { confirmsReset = true }.disabled(changed.isEmpty)
+                    .confirmationDialog("把外观恢复为默认？", isPresented: $confirmsReset) {
+                        Button("恢复默认", role: .destructive) { model.reset(changed) }
+                    } message: { Text("配色、字体、排列和尺寸都会改回默认。自己调的颜色会保留，可以再选用。") }
             }
         }
         .formStyle(.cards)
