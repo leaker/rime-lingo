@@ -96,7 +96,7 @@ If a mistyped word has been learned, move to it with the arrow keys and press `�
 1. In any input field press **⌃⌥⌘E** (to English) or **⌃⌥⌘J** (to Japanese) to turn live translation on. A hint next to the cursor shows the target language and the keys once.
 2. Type Chinese as usual. The translation appears next to the cursor and follows your input. Nothing is shown while you are not typing.
 3. Press **⌥↩** to insert the translation; if the translation failed, press **⌥↩** again to retry. Press **↩** to insert the Chinese text instead.
-4. Live translation stays on, also when you move to another input field. Press the same shortcut again to turn it off, or the shortcut of another language to switch the target. In applications set to start in English (terminals, editors, launchers) and in password managers it does not resume on its own: press the language shortcut there if you want it.
+4. Live translation stays on, also when you move to another input field. Press the same shortcut again to turn it off, or the shortcut of another language to switch the target. After the Mac restarts or you log in again it is off: press the shortcut once more when you need it. In applications set to start in English (terminals, editors, launchers) and in password managers it does not resume on its own: press the language shortcut there if you want it.
 
 Until you insert the translation you can keep editing the Chinese text: move the cursor with the arrow keys, insert or delete, and the translation updates. When you turn translation off, Chinese text that has not been inserted yet is written to the input field first, so nothing is lost.
 
@@ -130,7 +130,7 @@ Selections in read-only content (web page text, PDFs) are not supported.
 
 ### Password fields
 
-In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused.
+In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused. Meanwhile the top of the input menu in the menu bar says so too; Chinese input comes back by itself when you leave the password field.
 
 
 ## Configuration
@@ -149,7 +149,7 @@ Click the input method icon in the menu bar and choose "灵译输入法设置…
 
 ### Migrating from Squirrel
 
-On the "概览" (Overview) page click "导入 RIME 配置" (Import RIME configuration) to bring over your Squirrel schemas and custom configuration. Importing does not change `~/Library/Rime`.
+On the "概览" (Overview) page click "导入鼠须管 / RIME…" (Import from Squirrel / RIME) to bring over your Squirrel schemas and custom configuration. Importing does not change `~/Library/Rime`.
 
 ### Where data is kept
 
@@ -169,7 +169,7 @@ On the "概览" (Overview) page click "导入 RIME 配置" (Import RIME configur
 ## Updates and removal
 
 - **Updates**: RimeLingo checks for a new version once a day, verifies its signature and installs it while the Mac is idle. You can turn this off on the "概览" (Overview) page.
-- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app` (these folders are normally hidden: in Finder press ⇧⌘G and paste the path). To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too), `~/Library/Application Support/RimeLingo` and `~/Library/Logs/RimeLingo`.
+- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app` (these folders are normally hidden: in Finder press ⇧⌘G and paste the path). To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too), `~/Library/Application Support/RimeLingo` and `~/Library/Logs/RimeLingo`; preferences and caches are `com.leelib.inputmethod.rimelingo.plist` and `com.leelib.rimelingo.settings.plist` in `~/Library/Preferences`, and the folders `com.leelib.inputmethod.rimelingo.installer` and `com.leelib.rimelingo.settings` in `~/Library/Caches`.
 
 ## Troubleshooting
 
