@@ -195,3 +195,15 @@ struct PhraseTableTests {
         }
     }
 }
+
+struct PhraseImportUndoTests {
+    @Test func whatAnImportAddedCanBeToldApart() {
+        let before = CustomPhrases(phrases: [.init(text: "a", code: "aa", weight: 1)])
+        var after = before
+        after.merge(CustomPhrases(phrases: [.init(text: "a", code: "aa"), .init(text: "a", code: "ab"), .init(text: "b", code: "bb")]))
+        let added = after.added(since: before)
+        #expect(added.map(\.code) == ["ab", "bb"])
+        for phrase in added { after.remove(text: phrase.text, code: phrase.code) }
+        #expect(after.phrases == before.phrases)
+    }
+}

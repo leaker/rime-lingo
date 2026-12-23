@@ -863,7 +863,7 @@ struct PhrasesView: View {
                 HStack(spacing: 10) {
                     Label(notice.text, systemImage: notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
                         .foregroundStyle(notice.isWarning ? Theme.warning : Theme.success)
-                    if model.deletedPhrases != nil || model.copiedPhrases != nil {
+                    if model.deletedPhrases != nil || model.addedPhrases != nil {
                         Button("撤销") { model.undoPhraseChange() }.buttonStyle(.link)
                     }
                 }

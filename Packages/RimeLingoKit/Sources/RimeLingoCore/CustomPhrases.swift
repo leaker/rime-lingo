@@ -155,6 +155,13 @@ extension CustomPhrases {
         return result
     }
 
+    /// The phrases here that `earlier` did not have, for taking an import back with
+    /// `remove(text:code:)`.
+    public func added(since earlier: CustomPhrases) -> [Phrase] {
+        let known = Set(earlier.phrases.map { "\($0.text)\t\($0.code)" })
+        return phrases.filter { !known.contains("\($0.text)\t\($0.code)") }
+    }
+
     /// A phrase that was deleted, and where it stood.
     public struct Removed: Sendable, Equatable {
         public var index: Int

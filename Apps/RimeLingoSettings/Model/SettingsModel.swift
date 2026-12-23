@@ -59,8 +59,8 @@ final class SettingsModel {
     private(set) var phrasesReadable = true
     /// The phrases deleted last, until the next edit.
     private(set) var deletedPhrases: [CustomPhrases.Removed]?
-    /// The phrases copied from other tables last, until the next edit.
-    private(set) var copiedPhrases: [CustomPhrases.Phrase]?
+    /// The phrases copied from other tables or imported last, until the next edit.
+    private(set) var addedPhrases: [CustomPhrases.Phrase]?
     /// Which phrase table the phrases page edits (全拼 custom_phrase / 双拼 custom_phrase_double…).
     private(set) var phraseTable = PhraseTable(name: "custom_phrase", schemas: [])
     private(set) var phraseNotice: PhraseNotice?
@@ -768,8 +768,10 @@ final class SettingsModel {
     /// Merges phrases from a file into the current table (duplicates skipped).
     func importPhrases(from url: URL) {
         do {
+            let before = CustomPhrases.load(from: store.phraseTableURL(phraseTable))
             let result = try store.importPhrases(from: url, into: phraseTable, code: phraseCode)
             loadPhrases()
+            if result.added > 0 { addedPhrases = phrases.added(since: before) }
             let skipped = result.skippedDetail
             phraseNotice = if result.added > 0 {
                 PhraseNotice(text: "已导入 \(result.added) 条" + (result.skipped > 0 ? "，跳过 \(result.skipped) 条（\(skipped)）" : ""))
@@ -834,7 +836,7 @@ final class SettingsModel {
 
     private func loadPhrases() {
         deletedPhrases = nil
-        copiedPhrases = nil
+        addedPhrases = nil
         do {
             phrases = try CustomPhrases.read(from: store.phraseTableURL(phraseTable))
             phrasesReadable = true
@@ -869,7 +871,7 @@ final class SettingsModel {
         var changed = current
         body(&changed)
         deletedPhrases = nil
-        copiedPhrases = nil
+        addedPhrases = nil
         guard changed != current else {
             phrases = current
             return true
@@ -913,15 +915,15 @@ final class SettingsModel {
         let found = phrasesToCopy
         var added: [CustomPhrases.Phrase] = []
         guard updatePhrases({ phrases in added = found.filter { phrases.add($0) } }), !added.isEmpty else { return }
-        copiedPhrases = added
+        addedPhrases = added
         phraseNotice = PhraseNotice(text: "已复制 \(added.count) 条")
     }
 
-    /// Takes back the last deletion or copy.
+    /// Takes back the last deletion, copy or import.
     func undoPhraseChange() {
         if let removed = deletedPhrases {
             updatePhrases { $0.restore(removed) }
-        } else if let added = copiedPhrases {
+        } else if let added = addedPhrases {
             updatePhrases { phrases in for phrase in added { phrases.remove(text: phrase.text, code: phrase.code) } }
         }
         phraseNotice = nil
