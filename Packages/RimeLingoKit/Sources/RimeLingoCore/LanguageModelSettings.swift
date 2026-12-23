@@ -113,9 +113,11 @@ extension SettingsStore {
     @discardableResult
     public func uninstallPackage(_ id: String) throws -> (models: [String], removed: [String], kept: [String]) {
         let manager = PackageManager(paths: paths)
-        let models = (manager.installed(id)?.languageModelNames ?? []).filter(Self.isSafeLanguageModelName)
+        let record = manager.installed(id)
+        let models = (record?.languageModelNames ?? []).filter(Self.isSafeLanguageModelName)
         for name in models { try disableLanguageModelReferences(named: name) }
         let result = try manager.uninstall(id)
+        if let record { try dropSchemas(of: record) }
         return (models, result.removed, result.kept)
     }
 

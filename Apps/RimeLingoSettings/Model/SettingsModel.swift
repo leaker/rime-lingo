@@ -608,12 +608,10 @@ final class SettingsModel {
 
     func installed(_ id: String) -> InstalledPackage? { _ = revision; return PackageManager(paths: paths).installed(id) }
 
-    /// Installs a scheme after removing the packages it replaces (asked for in the UI).
+    /// Installs a scheme in place of the ones it cannot live beside (asked for in the UI).
+    /// They stay until it is there: a failed download leaves everything as it was.
     func installReplacing(_ package: DictionaryPackage) async {
-        for id in package.conflicts ?? [] where installed(id) != nil {
-            perform { _ = try PackageManager(paths: paths).uninstall(id) }
-        }
-        await install(package)
+        await install(package, replacing: (package.conflicts ?? []).filter { installed($0) != nil })
     }
 
     /// Makes `schema` the primary (first) enabled schema — what new sessions type with.
@@ -623,7 +621,7 @@ final class SettingsModel {
 
     /// Installs (or updates) `package` at its newest upstream version, or at the version this
     /// release was tested with (`tested`). Installed packages change only through here.
-    func install(_ package: DictionaryPackage, tested: Bool = false) async {
+    func install(_ package: DictionaryPackage, tested: Bool = false, replacing: [String] = []) async {
         packageActivity[package.id] = tested ? "准备下载…" : Self.describe(.checkingLatest)
         packageNotices[package.id] = nil
         let manager = PackageManager(paths: paths)
@@ -631,16 +629,17 @@ final class SettingsModel {
             Task { @MainActor in self.packageActivity[package.id] = Self.describe(step) }
         }
         do {
-            let previous = manager.installed(package.id)
+            let before = ([package.id] + replacing).map { manager.installed($0) }
             if tested {
-                try await manager.install(package.id, progress: progress)
+                try await manager.install(package.id, replacing: replacing, progress: progress)
             } else {
-                let result = try await manager.installLatest(package.id, progress: progress)
+                let result = try await manager.installLatest(package.id, replacing: replacing, progress: progress)
                 if result.fallback == nil { latestPackages[package.id] = result.package }
                 packageNotices[package.id] = result.fallback.map { Self.notice($0, installed: result.record.version) }
             }
             // A schema renamed upstream (or listed wrongly before) stays enabled under its name now.
-            try store.followSchemas(of: package, from: previous)
+            // One it replaces hands its place to it.
+            for record in before { try store.followSchemas(of: package, from: record) }
             packageActivity[package.id] = nil
             hasPendingChanges = true
         } catch {

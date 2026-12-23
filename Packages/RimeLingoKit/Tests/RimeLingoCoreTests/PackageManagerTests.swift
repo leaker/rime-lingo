@@ -105,6 +105,47 @@ struct PackageManagerTests {
         #expect(manager([]).installed("demo") == nil)
     }
 
+    @Test func aReplacedPackageStaysUntilTheNewOneIsThere() async throws {
+        let store = SettingsStore(paths: paths)
+        let old = try makeArchive("old", files: ["old.schema.yaml": "old\n", "shared.dict.yaml": "old words\n", "only.dict.yaml": "x\n"])
+        let previous = try await manager([try package("old", archive: old)]).install("old")
+        try store.setEnabledSchemas(["other", "old"])
+        let zip = try makeArchive("new", files: ["demo.schema.yaml": "new\n", "shared.dict.yaml": "new words\n"])
+        var new = try package("new", archive: zip)
+        let sha = new.sha256
+        new.sha256 = String(repeating: "0", count: 64)
+        await #expect(throws: PackageError.self) { try await manager([new]).install("new", replacing: ["old"]) }
+        let shared = paths.userDataDir.appendingPathComponent("shared.dict.yaml")
+        #expect(manager([]).installed("old") != nil)
+        #expect(try String(contentsOf: shared, encoding: .utf8) == "old words\n")
+
+        new.sha256 = sha
+        let record = try await manager([new]).install("new", replacing: ["old"])
+        #expect(record.backupDir == nil, "files of the replaced package are not the user's")
+        #expect(manager([]).installed("old") == nil)
+        #expect(try String(contentsOf: shared, encoding: .utf8) == "new words\n")
+        #expect(!FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent("only.dict.yaml").path))
+        #expect(try store.followSchemas(of: new, from: previous))
+        #expect(store.pendingSchemas() == ["other", "demo"])
+    }
+
+    @Test func uninstallingTheSchemaInUseLeavesOneToTypeWith() async throws {
+        let shared = root.appendingPathComponent("shared")
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        try "schema: {schema_id: rime_ice}\n".write(to: shared.appendingPathComponent("rime_ice.schema.yaml"), atomically: true, encoding: .utf8)
+        let store = SettingsStore(paths: RimeLingoPaths(userDataDir: paths.userDataDir, sharedDataDir: shared))
+        let zip = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n"])
+        let pkg = try package("demo", archive: zip)
+        _ = try await manager([pkg]).install("demo")
+        try store.setEnabledSchemas(["demo", "other"])
+        _ = try store.uninstallPackage("demo")
+        #expect(store.pendingSchemas() == ["other"])
+        _ = try await manager([pkg]).install("demo")
+        try store.setEnabledSchemas(["demo"])
+        _ = try store.uninstallPackage("demo")
+        #expect(store.pendingSchemas() == ["rime_ice"])
+    }
+
     @Test func updateFollowsARenamedSchema() async throws {
         let store = SettingsStore(paths: paths)
         let v1 = try makeArchive("v1", files: ["demo.schema.yaml": "v1\n", "demo_t9.schema.yaml": "t9\n"])

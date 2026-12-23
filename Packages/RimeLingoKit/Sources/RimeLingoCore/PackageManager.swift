@@ -110,6 +110,12 @@ public struct InstalledPackage: Sendable, Codable, Hashable {
     public var licenseURL: String?
     public var attribution: String?
 
+    /// Schemas this package brought (`<id>.schema.yaml` at its top).
+    var schemaIDs: [String] {
+        let suffix = ".schema.yaml"
+        return files.keys.compactMap { !$0.contains("/") && $0.hasSuffix(suffix) ? String($0.dropLast(suffix.count)) : nil }
+    }
+
     /// Whether `latest` (`PackageUpstream`) is another version than this one. Files are compared
     /// by SHA-256 when it is known before the download, so a release whose file was replaced
     /// counts as updated.
@@ -252,16 +258,18 @@ public struct PackageManager: Sendable {
     /// Downloads (or reads from cache) and installs a registry package at the version the
     /// registry pins.
     @discardableResult
-    public func install(_ id: String, progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
+    public func install(_ id: String, replacing: [String] = [],
+                        progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
         guard let package = registry.package(id) else { throw PackageError.unknownPackage(id) }
-        return try await install(package, progress: progress)
+        return try await install(package, replacing: replacing, progress: progress)
     }
 
     /// Downloads (or reads from cache) and installs `package` as it is given.
     @discardableResult
-    public func install(_ package: DictionaryPackage, progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
+    public func install(_ package: DictionaryPackage, replacing: [String] = [],
+                        progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> InstalledPackage {
         let archive = try await download(package, progress: progress)
-        return try install(package, archive: archive, progress: progress)
+        return try install(package, archive: archive, replacing: replacing, progress: progress)
     }
 
     public struct LatestInstall: Sendable {
@@ -276,7 +284,7 @@ public struct PackageManager: Sendable {
     /// version the registry pins when GitHub cannot be asked, or when the newest version no
     /// longer ships the schemas the registry lists. Installed packages change only this way,
     /// when the user asks for it.
-    public func installLatest(_ id: String, upstream: PackageUpstream = PackageUpstream(),
+    public func installLatest(_ id: String, replacing: [String] = [], upstream: PackageUpstream = PackageUpstream(),
                               progress: (@Sendable (PackageProgress) -> Void)? = nil) async throws -> LatestInstall {
         guard let pinned = registry.package(id) else { throw PackageError.unknownPackage(id) }
         progress?(.checkingLatest)
@@ -284,19 +292,19 @@ public struct PackageManager: Sendable {
         do {
             latest = try await upstream.latest(pinned)
         } catch {
-            let record = try await install(pinned, progress: progress)
+            let record = try await install(pinned, replacing: replacing, progress: progress)
             return LatestInstall(record: record, package: pinned, fallback: .unavailable(String(describing: error)))
         }
         guard latest != pinned else {
-            return LatestInstall(record: try await install(pinned, progress: progress), package: pinned, fallback: nil)
+            return LatestInstall(record: try await install(pinned, replacing: replacing, progress: progress), package: pinned, fallback: nil)
         }
         let archive = try await download(latest, progress: progress)
         if latest.sha256.isEmpty { latest.sha256 = try Self.sha256(of: archive) }
         do {
-            let record = try install(latest, archive: archive, requiring: latest.schemas, progress: progress)
+            let record = try install(latest, archive: archive, requiring: latest.schemas, replacing: replacing, progress: progress)
             return LatestInstall(record: record, package: latest, fallback: nil)
         } catch let PackageError.missingSchemas(missing) {
-            let record = try await install(pinned, progress: progress)
+            let record = try await install(pinned, replacing: replacing, progress: progress)
             return LatestInstall(record: record, package: pinned, fallback: .missingSchemas(version: latest.version, schemas: missing))
         }
     }
@@ -341,8 +349,9 @@ public struct PackageManager: Sendable {
 
     /// Installs from an already-downloaded payload. The payload is re-verified, and nothing is
     /// written when it lacks one of the `requiring` schemas (`<id>.schema.yaml` at its top).
+    /// The packages in `replacing` go once this one is in place; until then they stay usable.
     @discardableResult
-    public func install(_ package: DictionaryPackage, archive: URL, requiring: [String] = [],
+    public func install(_ package: DictionaryPackage, archive: URL, requiring: [String] = [], replacing: [String] = [],
                         progress: (@Sendable (PackageProgress) -> Void)? = nil) throws -> InstalledPackage {
         try Self.verify(package, payload: archive)
 
@@ -375,6 +384,7 @@ public struct PackageManager: Sendable {
         guard missing.isEmpty else { throw PackageError.missingSchemas(missing) }
 
         let previous = installed(package.id)
+        let replaced = replacing.filter { $0 != package.id }.compactMap { installed($0) }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
         let backupRoot = paths.rimelingoDir.appendingPathComponent("backup/\(package.id)-\(stamp)", isDirectory: true)
         var backedUp = false
@@ -390,7 +400,8 @@ public struct PackageManager: Sendable {
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try ensureInsideWorkspace(destination)
                 if fm.fileExists(atPath: destination.path) {
-                    let ownedByPrevious = previous?.files[relative].map { $0 == (try? Self.sha256(of: destination)) } ?? false
+                    let known = ([previous].compactMap { $0 } + replaced).compactMap { $0.files[relative] }
+                    let ownedByPrevious = !known.isEmpty && (try? Self.sha256(of: destination)).map(known.contains) == true
                     let backup = ownedByPrevious
                         ? fm.temporaryDirectory.appendingPathComponent("rimelingo-pkg-old-\(UUID().uuidString)")
                         : backupRoot.appendingPathComponent(relative)
@@ -430,6 +441,7 @@ public struct PackageManager: Sendable {
         )
         try fm.createDirectory(at: paths.packagesDir, withIntermediateDirectories: true)
         try Self.encoder.encode(record).write(to: manifestURL(package.id), options: .atomic)
+        for old in replaced { try uninstall(old.id) }
         return record
     }
 

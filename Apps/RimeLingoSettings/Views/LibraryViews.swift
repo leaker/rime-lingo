@@ -523,7 +523,7 @@ private struct SchemeCatalogSection: View {
                 Button("取消", role: .cancel) {}
             }
         } message: {
-            Text("同名文件会先备份到 rimelingo/backup/，之后可以重新安装原来的方案。")
+            Text("下载完成后才会替换，下载失败时仍用原来的方案。你改过的同名文件会先备份到 rimelingo/backup/。")
         }
     }
 
@@ -545,6 +545,7 @@ private struct SchemeCard: View {
     let card: [DictionaryPackage]
     @Binding var edition: String
     @Binding var confirm: DictionaryPackage?
+    @State private var confirmsUninstall = false
 
     var body: some View {
         let package = card.first { $0.id == edition } ?? card[0]
@@ -621,7 +622,7 @@ private struct SchemeCard: View {
                             Button("改用灵译测试过的 \(package.version)") { Task { await model.install(package, tested: true) } }
                         }
                         if let addon { addonButton(addon) }
-                        Button("卸载", role: .destructive) { model.uninstall(package) }
+                        Button("卸载…", role: .destructive) { confirmsUninstall = true }
                     } label: { Text("管理") }
                     .menuStyle(.borderlessButton).fixedSize()
                 }
@@ -629,6 +630,12 @@ private struct SchemeCard: View {
             .controlSize(.small)
         }
         .padding(.vertical, 6)
+        .confirmationDialog("卸载「\(package.title)」？", isPresented: $confirmsUninstall) {
+            Button("卸载", role: .destructive) { model.uninstall(package) }
+        } message: {
+            Text((inUse ? "它是现在的主方案，卸载后改用已启用的下一个方案，没有别的就用自带的雾凇拼音。" : "")
+                + "你改过的文件会保留，以后可以重新下载安装。")
+        }
     }
 
     private func addonButton(_ addon: DictionaryPackage) -> some View {
@@ -655,6 +662,7 @@ private struct SchemeCard: View {
 
 private struct AddonRow: View {
     @Environment(SettingsModel.self) private var model
+    @State private var confirmsUninstall = false
     let package: DictionaryPackage
 
     var body: some View {
@@ -694,9 +702,12 @@ private struct AddonRow: View {
                 if let update {
                     Button("更新到 \(update.version)") { Task { await model.install(package) } }.controlSize(.small)
                 }
-                Button("卸载", role: .destructive) { model.uninstall(package) }.controlSize(.small)
+                Button("卸载…", role: .destructive) { confirmsUninstall = true }.controlSize(.small)
             }
         }
+        .confirmationDialog("卸载「\(package.title)」？", isPresented: $confirmsUninstall) {
+            Button("卸载", role: .destructive) { model.uninstall(package) }
+        } message: { Text("以后可以重新下载安装。") }
     }
 }
 

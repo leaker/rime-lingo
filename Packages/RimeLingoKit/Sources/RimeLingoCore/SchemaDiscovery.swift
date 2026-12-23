@@ -66,18 +66,10 @@ extension SettingsStore {
     /// Returns whether the list changed; it is never emptied.
     @discardableResult
     public func followSchemas(of package: DictionaryPackage, from previous: InstalledPackage?) throws -> Bool {
-        let directories = [paths.userDataDir, paths.sharedDataDir].compactMap { $0 }
-        let suffix = ".schema.yaml"
-        func exists(_ id: String) -> Bool {
-            directories.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(id + suffix).path) }
-        }
-        let installedBefore = (previous.map { Array($0.files.keys) } ?? []).compactMap { path in
-            !path.contains("/") && path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : nil
-        }
-        let gone = Set(installedBefore + (package.formerSchemas ?? [])).filter { !exists($0) }
+        let gone = Set((previous?.schemaIDs ?? []) + (package.formerSchemas ?? [])).filter { !schemaExists($0) }
         let enabled = pendingSchemas()
         guard enabled.contains(where: gone.contains) else { return false }
-        let successor = package.schemas.first(where: exists)
+        let successor = package.schemas.first(where: schemaExists)
         var list: [String] = []
         for id in enabled {
             if let kept = gone.contains(id) ? successor : id, !list.contains(kept) { list.append(kept) }
@@ -85,6 +77,26 @@ extension SettingsStore {
         guard !list.isEmpty, list != enabled else { return false }
         try setEnabledSchemas(list)
         return true
+    }
+
+    /// After `package` was uninstalled: its schemas leave the list. When none is left, the one
+    /// RimeLingo ships takes over, so that typing goes on.
+    func dropSchemas(of package: InstalledPackage) throws {
+        let enabled = pendingSchemas()
+        let gone = Set(package.schemaIDs.filter { !schemaExists($0) })
+        guard enabled.contains(where: gone.contains) else { return }
+        var list = enabled.filter { !gone.contains($0) }
+        if list.isEmpty { list = [Self.shippedSchema].filter(schemaExists) }
+        guard !list.isEmpty else { return }
+        try setEnabledSchemas(list)
+    }
+
+    /// What types when nothing else is installed.
+    public static let shippedSchema = "rime_ice"
+
+    private func schemaExists(_ id: String) -> Bool {
+        [paths.userDataDir, paths.sharedDataDir].compactMap { $0 }
+            .contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(id + ".schema.yaml").path) }
     }
 
     /// `schema_list` including a pending (not yet deployed) change.
