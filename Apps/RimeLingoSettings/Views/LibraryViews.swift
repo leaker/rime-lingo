@@ -967,7 +967,7 @@ struct SyncView: View {
 
             Section("同步目录") {
                 LabeledContent("位置") {
-                    Text(model.syncDir ?? "默认（用户目录/sync）").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(model.syncDir ?? "默认（配置文件夹里的 sync）").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 HStack {
                     Button("选择文件夹…") { choose() }
@@ -987,7 +987,10 @@ struct SyncView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("立即同步").font(.body.weight(.medium))
-                        Text("导出本机词频快照到同步目录，并合并其他设备的快照。").font(.caption).foregroundStyle(.secondary)
+                        Text("把这台 Mac 学到的词频写进同步目录，并合并其他 Mac 写进去的。").font(.caption).foregroundStyle(.secondary)
+                        if let date = model.lastSync {
+                            Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("同步") { Task { await model.syncNow() } }.disabled(model.deployState == .deploying)
@@ -1037,7 +1040,13 @@ private struct BackupSection: View {
             if let activity = model.backupActivity {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(activity).font(.caption).foregroundStyle(.secondary) }
             } else if let notice = model.backupNotice {
-                Label(notice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)
+                HStack {
+                    Label(notice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success)
+                    if model.backupBeforeRestore != nil {
+                        Spacer()
+                        Button("退回恢复前") { Task { await model.undoRestore() } }.controlSize(.small)
+                    }
+                }
             }
         } header: {
             HStack {

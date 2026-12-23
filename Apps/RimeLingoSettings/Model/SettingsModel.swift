@@ -955,6 +955,16 @@ final class SettingsModel {
     var syncDir: String? { _ = revision; return store.syncDir }
     var installationID: String? { _ = revision; return store.installationInfo()["installation_id"]?.stringValue }
 
+    /// When this Mac last wrote its frequency snapshots to the sync folder.
+    var lastSync: Date? {
+        guard let installationID else { return nil }
+        let folder = (syncDir.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? paths.userDataDir.appendingPathComponent("sync"))
+            .appendingPathComponent(installationID)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.lastPathComponent.hasSuffix(".userdb.txt") }
+            .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max()
+    }
+
     func setSyncDir(_ path: String?) { perform { try store.setSyncDir(path) } }
 
     @discardableResult
@@ -974,6 +984,8 @@ final class SettingsModel {
 
     private(set) var backupActivity: String?
     private(set) var backupNotice: String?
+    /// The copy saved before the last restore, for going back in one click.
+    private(set) var backupBeforeRestore: URL?
     var backupManager: BackupManager { BackupManager(paths: paths, statsDirectory: statsStore.directory) }
 
     /// Exports fresh frequency snapshots (RIME sync), then writes the backup file.
@@ -1010,6 +1022,7 @@ final class SettingsModel {
         do {
             let safety = try backupManager.restore(opened)
             backupNotice = "已恢复。恢复前的配置已自动备份为「\(safety.lastPathComponent)」"
+            backupBeforeRestore = safety
         } catch {
             lastError = "恢复失败：\(userText(error))"
             return
@@ -1024,6 +1037,12 @@ final class SettingsModel {
         revision += 1
         await deploy()
         await syncNow()
+    }
+
+    /// Puts back what was there before the last restore.
+    func undoRestore() async {
+        guard let url = backupBeforeRestore, let opened = openBackup(url) else { return }
+        await restoreBackup(opened)
     }
 
     func closeBackup(_ opened: BackupManager.Opened) { backupManager.close(opened) }
