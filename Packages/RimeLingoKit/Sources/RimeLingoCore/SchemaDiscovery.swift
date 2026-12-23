@@ -118,6 +118,23 @@ extension SettingsStore {
             .contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(id + ".schema.yaml").path) }
     }
 
+    /// True while the scheme list is the one RimeLingo ships: neither Settings, an import nor a
+    /// file of the user's has set or edited it. A layer that cannot be read counts as set.
+    public func usesShippedSchemaList() -> Bool {
+        guard !FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent("default.yaml").path),
+              !layers.hasForeignCustomFile(.default),
+              let defaults = try? layers.defaultsPatch(.default),
+              let imported = try? layers.importedPatch(.default),
+              let generated = try? layers.generatedPatch(.default) else { return false }
+        return !(defaults + imported + generated).contains { $0.key == "schema_list" || $0.key.hasPrefix("schema_list/") }
+    }
+
+    /// The scheme librime remembers as chosen last (`user.yaml`), nil when none is recorded.
+    public func schemaInUse() -> String? {
+        let url = paths.userDataDir.appendingPathComponent("user.yaml")
+        return (try? ConfigValue.load(contentsOf: url))?.value(at: "var/previously_selected_schema")?.stringValue
+    }
+
     /// `schema_list` including a pending (not yet deployed) change.
     public func pendingSchemas() -> [String] {
         let list = layers.generatedValue(.default, keypath: "schema_list") ?? built(.default)?.value(at: "schema_list")

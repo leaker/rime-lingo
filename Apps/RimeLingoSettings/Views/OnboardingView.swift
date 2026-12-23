@@ -207,6 +207,8 @@ struct OnboardingView: View {
             undo = nil
             load()
             undo?.restoredBackup = true
+            // The scheme list is the one of the install the backup came from.
+            choices.restoredBackup = true
             // Squirrel's files on this Mac would replace what was just restored.
             choices.importSquirrel = false
             initial.importSquirrel = false
@@ -248,7 +250,7 @@ struct OnboardingView: View {
                 Group {
                     switch step {
                     case .enable: EnableStep()
-                    case .scheme: SchemeStep(choices: $choices)
+                    case .scheme: SchemeStep(choices: $choices, initial: initial, replacesShippedList: replacesShippedList)
                     case .habits: HabitsStep(choices: $choices, savedPageSize: initial.pageSize)
                     case .apps: AppsStep()
                     case .smart: SmartStep(choices: $choices)
@@ -264,6 +266,10 @@ struct OnboardingView: View {
     }
 
     // MARK: - Reading and writing
+
+    /// A new install going through the guide for the first time: the scheme list is the
+    /// one that ships, and the guide leaves only what was chosen in it.
+    private var replacesShippedList: Bool { undo == nil && (choices.replacedShippedList || model.usesShippedSchemeList) }
 
     private func load() {
         guard !loaded else { return }
@@ -298,8 +304,11 @@ struct OnboardingView: View {
             await model.importSquirrel()
             undo?.importedSquirrel = model.hasImported
         }
-        if let schema = choices.schemaToWrite(initial: initial) {
-            model.setEnabledSchemas([schema] + model.enabledSchemas.filter { $0 != schema })
+        let fresh = replacesShippedList
+        if let schemes = choices.schemesToWrite(initial: initial, enabled: model.enabledSchemas, shippedList: fresh,
+                                                inUse: model.schemeInUse, importPending: choices.importSquirrel && !model.hasImported) {
+            model.setEnabledSchemas(schemes)
+            if fresh { choices.replacedShippedList = true }
         }
         if let pageSize = choices.pageSizeToWrite(initial: initial), let setting = model.setting("menu.page_size") {
             model.set(.int(pageSize), for: setting)
@@ -426,6 +435,9 @@ private struct EnableStep: View {
 private struct SchemeStep: View {
     @Environment(SettingsModel.self) private var model
     @Binding var choices: OnboardingView.Choices
+    let initial: OnboardingView.Choices
+    /// The list is still the one that ships: only what is chosen here stays enabled.
+    let replacesShippedList: Bool
 
     private static let doublePinyin: [(id: String, title: String)] = [
         ("double_pinyin_flypy", "小鹤双拼"), ("double_pinyin", "自然码"), ("double_pinyin_mspy", "微软双拼"),
@@ -463,6 +475,10 @@ private struct SchemeStep: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if replacesShippedList, !choices.restoredBackup, brought == nil {
+                Text(onlyEnabledNote)
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if model.squirrelDirExists, !model.hasImported {
                 if let failure = SquirrelImporter.Report.loadFailure(model.paths) {
                     Label("没能自动导入鼠须管的配置：\(failure)。打开下面的开关可以再试一次。", systemImage: "exclamationmark.triangle.fill")
@@ -488,6 +504,13 @@ private struct SchemeStep: View {
     private func pick(_ schema: String) {
         choices.schema = schema
         choices.pickedSchema = true
+    }
+
+    /// What stays enabled after the guide, said before it is applied.
+    private var onlyEnabledNote: String {
+        let schemes = choices.schemesToWrite(initial: initial, enabled: model.enabledSchemas, shippedList: true, inUse: model.schemeInUse)
+        let alsoKept = (schemes ?? []).dropFirst().first.map { "和正在用的「\(model.schemaName($0))」" } ?? ""
+        return "只启用这里选的方案\(alsoKept)；其他方案在「输入方案」页随时可以启用。"
     }
 
     /// What an import brought over, the automatic one of the first launch included.

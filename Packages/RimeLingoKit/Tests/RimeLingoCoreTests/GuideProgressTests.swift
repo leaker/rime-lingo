@@ -26,6 +26,74 @@ import Testing
         #expect(choices.schemaToWrite(initial: initial) == nil)
     }
 
+    private static let shipped = ["rime_ice", "t9", "double_pinyin", "double_pinyin_flypy"]
+
+    @Test func aNewInstallKeepsOnlyTheSchemeOfTheGuide() {
+        let initial = SetupChoices()
+        var choices = initial
+        // The card that was already selected, left alone, is the choice.
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true) == ["rime_ice"])
+        choices.schema = "double_pinyin_flypy"
+        choices.pickedSchema = true
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true) == ["double_pinyin_flypy"])
+        // The first deploy has not built the list yet.
+        #expect(choices.schemesToWrite(initial: initial, enabled: [], shippedList: true) == ["double_pinyin_flypy"])
+        // Nothing to write when that is the list already.
+        #expect(initial.schemesToWrite(initial: initial, enabled: ["rime_ice"], shippedList: true) == nil)
+        // Going back in the guide and choosing again replaces the first choice.
+        #expect(choices.schemesToWrite(initial: initial, enabled: ["rime_ice"], shippedList: true) == ["double_pinyin_flypy"])
+        choices.replacedShippedList = true
+        #expect(SetupChoices.resumed(saved: choices, savedInitial: initial, current: SetupChoices()).replacedShippedList)
+    }
+
+    @Test func aSchemeSwitchedToByHandStaysEnabled() {
+        let initial = SetupChoices()
+        func schemes(inUse: String?) -> [String]? {
+            initial.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true, inUse: inUse)
+        }
+        #expect(schemes(inUse: "double_pinyin_flypy") == ["rime_ice", "double_pinyin_flypy"])
+        // The first of the list is what every install starts with: nobody switched to it.
+        #expect(schemes(inUse: "rime_ice") == ["rime_ice"])
+        #expect(schemes(inUse: "gone") == ["rime_ice"])
+        var picked = initial
+        picked.schema = "double_pinyin_flypy"
+        #expect(picked.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true, inUse: "rime_ice") == ["double_pinyin_flypy"])
+        #expect(picked.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true, inUse: "t9") == ["double_pinyin_flypy", "t9"])
+    }
+
+    @Test func aListSomeoneSetStaysWhole() {
+        let initial = SetupChoices()
+        let own = ["rime_ice", "wubi86", "double_pinyin_flypy"]
+        #expect(initial.schemesToWrite(initial: initial, enabled: own, shippedList: false) == nil)
+        var choices = initial
+        choices.schema = "double_pinyin_flypy"
+        #expect(choices.schemesToWrite(initial: initial, enabled: own, shippedList: false) == ["double_pinyin_flypy", "rime_ice", "wubi86"])
+    }
+
+    @Test func aRestoredBackupKeepsItsSchemes() {
+        let initial = SetupChoices()
+        var choices = initial
+        choices.restoredBackup = true
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true) == nil)
+        choices.schema = "double_pinyin"
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true)
+            == ["double_pinyin", "rime_ice", "t9", "double_pinyin_flypy"])
+        // Closing the window and coming back does not forget the restore.
+        #expect(SetupChoices.resumed(saved: choices, savedInitial: initial, current: SetupChoices()).restoredBackup)
+    }
+
+    @Test func anImportThatDidNotComeThroughLeavesTheListForTheNextTry() {
+        let initial = SetupChoices()
+        var choices = initial
+        choices.importSquirrel = true
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true, importPending: true) == nil)
+        // It came through and named no schemes.
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true) == ["rime_ice"])
+        // A scheme picked in the guide is written either way.
+        choices.pickedSchema = true
+        #expect(choices.schemesToWrite(initial: initial, enabled: Self.shipped, shippedList: true, importPending: true) == ["rime_ice"])
+    }
+
     @Test func candidatesPickedInTheGuideWinOverAnImport() {
         let initial = SetupChoices()
         var choices = initial

@@ -143,7 +143,7 @@ Click the input method icon in the menu bar and choose "灵译输入法设置…
 | --- | --- |
 | 翻译 (Translation) | Turn live translation on or off; turn 翻译时同时润色 (Polish while translating) on or off (on by default; off gives a literal translation); add, remove and reorder target languages; give each language a shortcut; change the "insert translation" shortcut; download a translation model; choose between Hy-MT3, macOS built-in translation and your own endpoint |
 | AI 助手 (AI assistant) | Configure the translation service: the on-device model, or any online service with an OpenAI-compatible API (enter its address and key, then allow text to be sent to it) |
-| 输入方案 (Schemas) | Full pinyin, double pinyin and other schemas |
+| 输入方案 (Schemas) | Enable, disable and reorder schemas. Full pinyin, a nine-key layout and seven double pinyin layouts ship with the app; from 0.2.17, a new install that goes through the first-run guide enables only the one chosen there, and the rest are enabled here |
 | 输入习惯, 中英切换, 模糊音与拼写 | Number of candidates, switching keys, fuzzy pinyin |
 | 外观 (Appearance) | Colours, fonts, horizontal or vertical candidates |
 | 词库, 自定义短语, 常用语 | Add dictionaries and your own phrases |

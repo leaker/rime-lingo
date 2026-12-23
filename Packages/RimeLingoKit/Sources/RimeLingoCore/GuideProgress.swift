@@ -15,6 +15,11 @@ public struct SetupChoices: Codable, Equatable, Sendable {
     /// The same for the pickers of 「候选词怎么显示」.
     public var pickedPageSize = false
     public var pickedLayout = false
+    /// A backup was restored in this run: the scheme list is that install's and stays whole.
+    public var restoredBackup = false
+    /// This run put its choice in place of the shipped scheme list. Going back and choosing
+    /// another scheme replaces it again.
+    public var replacedShippedList = false
 
     public init() {}
 
@@ -22,6 +27,29 @@ public struct SetupChoices: Codable, Equatable, Sendable {
     public func schemaToWrite(initial: SetupChoices) -> String? {
         if importSquirrel { return pickedSchema ? schema : nil }
         return schema != initial.schema ? schema : nil
+    }
+
+    /// The scheme list to write when the guide applies, nil to leave it as it is.
+    ///
+    /// `shippedList`: this is the guide's first run and the list is still the one RimeLingo
+    /// ships, which nobody chose. Only the scheme of the guide stays enabled then; the others
+    /// are enabled on 输入方案. In every other case the pick moves to the front and all that
+    /// is enabled stays.
+    /// `inUse`: the scheme librime remembers as chosen last.
+    /// `importPending`: an import from Squirrel was wanted and has not come through.
+    public func schemesToWrite(initial: SetupChoices, enabled: [String], shippedList: Bool,
+                               inUse: String? = nil, importPending: Bool = false) -> [String]? {
+        let picked = schemaToWrite(initial: initial)
+        guard shippedList, !restoredBackup else {
+            return picked.map { main in [main] + enabled.filter { $0 != main } }
+        }
+        // The scheme was to come with the import: a list written here would stay in front
+        // of the one a later try brings.
+        guard let main = picked ?? (importPending ? nil : schema) else { return nil }
+        var list = [main]
+        // Switched to by hand in the scheme menu since the install: it is typed with.
+        if let inUse, inUse != main, inUse != enabled.first, enabled.contains(inUse) { list.append(inUse) }
+        return list == enabled ? nil : list
     }
 
     /// The page size to set, nil to leave it. With an import on, what was picked in the
@@ -54,6 +82,8 @@ public struct SetupChoices: Codable, Equatable, Sendable {
         keep(\.pickedSchema)
         keep(\.pickedPageSize)
         keep(\.pickedLayout)
+        keep(\.restoredBackup)
+        keep(\.replacedShippedList)
         return result
     }
 }

@@ -203,6 +203,48 @@ struct SettingsStoreTests {
         let yaml = try value.yamlString()
         #expect(try ConfigValue.parse(yaml: yaml) == value)
     }
+
+    @Test func theShippedSchemeListIsKnownUntilSomeoneSetsIt() throws {
+        let store = SettingsStore(paths: paths, catalog: catalog)
+        let layers = ConfigLayers(paths: paths)
+        #expect(store.usesShippedSchemaList())
+        // Other settings leave the list alone.
+        try layers.setGenerated(.default, keypath: "menu/page_size", value: .int(7))
+        #expect(store.usesShippedSchemaList())
+        try store.setEnabledSchemas(["rime_ice"])
+        #expect(!store.usesShippedSchemaList())
+        try layers.setGenerated(.default, keypath: "schema_list", value: nil)
+        #expect(store.usesShippedSchemaList())
+
+        // An import that only adds one scheme has edited it as well.
+        let imported = layers.importedURL(.default)
+        try FileManager.default.createDirectory(at: imported.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "patch:\n  schema_list/+:\n    - schema: wubi86\n".write(to: imported, atomically: true, encoding: .utf8)
+        #expect(!store.usesShippedSchemaList())
+        // A layer that cannot be read may hold a list.
+        try "patch: [".write(to: imported, atomically: true, encoding: .utf8)
+        #expect(!store.usesShippedSchemaList())
+        try FileManager.default.removeItem(at: imported)
+        #expect(store.usesShippedSchemaList())
+
+        // A patch written by hand that no deploy has taken in yet.
+        try "patch:\n  schema_list:\n    - schema: wubi86\n".write(to: layers.shimURL(.default), atomically: true, encoding: .utf8)
+        #expect(!store.usesShippedSchemaList())
+        try FileManager.default.removeItem(at: layers.shimURL(.default))
+
+        // The user's own default.yaml goes before the shipped one.
+        let own = paths.userDataDir.appendingPathComponent("default.yaml")
+        try "schema_list:\n  - schema: wubi86\n".write(to: own, atomically: true, encoding: .utf8)
+        #expect(!store.usesShippedSchemaList())
+    }
+
+    @Test func theSchemeInUseIsReadFromWhatLibrimeRemembers() throws {
+        let store = SettingsStore(paths: paths, catalog: catalog)
+        #expect(store.schemaInUse() == nil)
+        try "var:\n  previously_selected_schema: double_pinyin_flypy\n"
+            .write(to: paths.userDataDir.appendingPathComponent("user.yaml"), atomically: true, encoding: .utf8)
+        #expect(store.schemaInUse() == "double_pinyin_flypy")
+    }
 }
 
 @Suite struct MissingSchemeNoteTests {

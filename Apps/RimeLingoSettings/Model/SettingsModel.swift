@@ -219,6 +219,10 @@ final class SettingsModel {
     var isDeployed: Bool { FileManager.default.fileExists(atPath: paths.builtConfig("default").path) }
     var enabledSchemas: [String] { _ = revision; return store.pendingSchemas() }
     var availableSchemas: [SchemaInfo] { _ = revision; return SchemaDiscovery.available(paths: paths) }
+    /// The scheme list is the one RimeLingo ships: nobody has set it on this install.
+    var usesShippedSchemeList: Bool { _ = revision; return store.usesShippedSchemaList() }
+    /// The scheme chosen last in the scheme menu, as librime remembers it.
+    var schemeInUse: String? { store.schemaInUse() }
     var squirrelDirExists: Bool { FileManager.default.fileExists(atPath: RimeLingoPaths.squirrelUserDir.path) }
     /// The scheme an import from 鼠须管 would make the main one. Nil when it names none, or
     /// when a list chosen in Settings stays in front of the imported one.
