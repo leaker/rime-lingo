@@ -151,7 +151,7 @@ public struct OpenAICompatibleProvider: AIProvider {
 
     static func explain(_ error: URLError, host: String) -> String {
         switch error.code {
-        case .timedOut: "连接 \(host) 超时"
+        case .timedOut: "\(host) 没有及时回应（本机模型可能还在载入），请稍后再试"
         case .cannotFindHost, .dnsLookupFailed: "找不到主机 \(host)，检查接口地址"
         case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet: "无法连接 \(host)，检查网络，或那边的服务有没有启动"
         case .secureConnectionFailed, .serverCertificateUntrusted: "与 \(host) 的安全连接失败"

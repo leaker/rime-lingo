@@ -138,7 +138,7 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
         case .modelNotDownloaded: "请在设置 › 翻译下载模型"
         case .remoteNotAuthorised: "请在设置 › 翻译允许使用接口"
         case .requestFailed: "翻译没有成功"
-        case .unreachable: "连不上翻译接口，请检查网络"
+        case .unreachable: "接口连不上或回应超时，请稍后再试"
         case .keyRefused: "Key 无效，见设置 › AI 助手"
         case .overQuota: "接口额度用完或请求太多"
         case .invalidResponse: "没有得到译文"

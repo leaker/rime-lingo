@@ -169,7 +169,7 @@ struct CredentialAndErrorTests {
         #expect(OpenAICompatibleProvider.explain(status: 404, body: "").contains("/v1"))
         #expect(OpenAICompatibleProvider.explain(status: 524, body: "").contains("超时"))
         #expect(OpenAICompatibleProvider.explain(status: 429, body: "").contains("额度"))
-        #expect(OpenAICompatibleProvider.explain(URLError(.timedOut), host: "api.example.com") == "连接 api.example.com 超时")
+        #expect(OpenAICompatibleProvider.explain(URLError(.timedOut), host: "api.example.com") == "api.example.com 没有及时回应（本机模型可能还在载入），请稍后再试")
         #expect(AIError.http(524, OpenAICompatibleProvider.explain(status: 524, body: "")).description.hasPrefix("HTTP 524："))
     }
 
