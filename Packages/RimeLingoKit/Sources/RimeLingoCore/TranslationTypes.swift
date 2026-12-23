@@ -122,6 +122,10 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
     case sourceTooLong
     case cancelled
 
+    /// Asking again for the same text can succeed. Not for one that is too long: only
+    /// shortening it helps, so no retry is offered.
+    public var canRetry: Bool { self != .sourceTooLong }
+
     /// Short reason for the preview panel; with the page of Settings when that is where it is put right.
     public var message: String {
         switch self {
@@ -138,7 +142,7 @@ public enum TranslationFailure: Error, Sendable, Equatable, CaseIterable {
         case .keyRefused: "Key 无效，见设置 › AI 助手"
         case .overQuota: "接口额度用完或请求太多"
         case .invalidResponse: "没有得到译文"
-        case .sourceTooLong: "原文过长"
+        case .sourceTooLong: "原文过长，缩短后再译"
         case .cancelled: "已取消"
         }
     }

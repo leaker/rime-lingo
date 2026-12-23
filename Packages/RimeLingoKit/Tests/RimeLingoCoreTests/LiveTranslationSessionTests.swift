@@ -156,7 +156,7 @@ struct LiveTranslationSessionTests {
         #expect(snapshot.message == failure.message)
         #expect(snapshot.text.isEmpty)
         #expect(!snapshot.isStale)
-        #expect(!snapshot.canSubmit && snapshot.canRetry)
+        #expect(!snapshot.canSubmit && snapshot.canRetry == failure.canRetry)
     }
 
     @Test func failureHidesTheOlderTranslation() {
@@ -366,6 +366,16 @@ struct LiveTranslationSessionTests {
         let long = String(repeating: "字", count: 201)
         _ = over.handle(.sourceChanged(long))
         #expect(over.handle(.retry) == [.cancelPending, .start(TranslationRequest(tag: tag(1), source: long)), .render])
+    }
+
+    /// Asking again cannot help a source that is too long: only shortening it does.
+    @Test func aSourceThatIsTooLongOffersNoRetry() {
+        var session = translatingSession()
+        _ = session.handle(.completed(tag(1), .failure(.sourceTooLong)))
+        #expect(!session.snapshot.canRetry)
+        #expect(session.snapshot.message == "原文过长，缩短后再译")
+        #expect(ShortcutBindings(features: RimeLingoFeatures()).liveMessage(session.snapshot) == "原文过长，缩短后再译")
+        #expect(session.handle(.retry) == [])
     }
 
     @Test func retryDoesNothingInOtherPhases() {

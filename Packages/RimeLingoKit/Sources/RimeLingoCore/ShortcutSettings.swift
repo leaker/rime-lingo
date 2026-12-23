@@ -415,7 +415,7 @@ public struct ShortcutBindings: Sendable, Equatable {
     /// acts on a failure or on a draft above the automatic limit.
     public func liveMessage(_ snapshot: LiveTranslationSnapshot) -> String {
         switch snapshot.status {
-        case .failed: "\(snapshot.message) · \(submitKey) 重试"
+        case .failed: snapshot.canRetry ? "\(snapshot.message) · \(submitKey) 重试" : snapshot.message
         case .overLimit: "\(snapshot.message) · \(submitKey) 翻译"
         case .waiting, .updating, .ready: snapshot.message
         }

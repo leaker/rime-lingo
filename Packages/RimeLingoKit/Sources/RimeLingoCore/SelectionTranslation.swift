@@ -170,7 +170,7 @@ public struct SelectionTranslationSession: Sendable, Equatable {
         switch event {
         case let .targetPressed(pressed):
             // The current target again: show the preview again, or retry after a failure.
-            guard pressed != target else { return isFailed ? startNow() : [.render] }
+            guard pressed != target else { return canRetryFailure ? startNow() : [.render] }
             // Another target: the same captured text, never a new read.
             target = pressed
             return startNow()
@@ -187,7 +187,7 @@ public struct SelectionTranslationSession: Sendable, Equatable {
             return [.render]
 
         case .retry:
-            return isFailed ? startNow() : []
+            return canRetryFailure ? startNow() : []
 
         case let .replaceRefused(reason):
             return reason.isPermanent ? block(reason) : []
@@ -237,12 +237,13 @@ public struct SelectionTranslationSession: Sendable, Equatable {
         if status != .failed, let replaceBlock { message = replaceBlock.message }
         return LiveTranslationSnapshot(
             targetLabel: target.displayName, status: status, text: text ?? "", isStale: false, message: message,
-            canSubmit: text != nil && replaceBlock == nil, canRetry: status == .failed,
+            canSubmit: text != nil && replaceBlock == nil, canRetry: canRetryFailure,
             showsPanel: true)
     }
 
-    private var isFailed: Bool {
-        if case .failed = phase { return true }
+    /// A failure that asking again can put right.
+    private var canRetryFailure: Bool {
+        if case let .failed(failure) = phase { return failure.canRetry }
         return false
     }
 

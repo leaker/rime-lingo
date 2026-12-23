@@ -85,7 +85,7 @@ public struct LiveTranslationSession: Sendable, Equatable {
             isStale: !text.isEmpty && (translation?.tag != currentTag || status != .ready),
             message: message,
             canSubmit: canSubmit,
-            canRetry: status == .failed || status == .overLimit,
+            canRetry: canRestart,
             showsPanel: hasSource
         )
     }
@@ -147,7 +147,8 @@ public struct LiveTranslationSession: Sendable, Equatable {
     private var canRestart: Bool {
         guard hasSource else { return false }
         switch phase {
-        case .failed, .overLimit: return true
+        case let .failed(failure): return failure.canRetry
+        case .overLimit: return true
         case .waiting, .debouncing, .translating, .ready: return false
         }
     }

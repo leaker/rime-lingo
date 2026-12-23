@@ -165,7 +165,7 @@ struct SelectionTranslationSessionTests {
         #expect(session.handle(.completed(request.tag, .failure(failure))) == [.render])
         #expect(session.snapshot == LiveTranslationSnapshot(
             targetLabel: "英语", status: .failed, text: "", isStale: false, message: failure.message,
-            canSubmit: false, canRetry: true, showsPanel: true))
+            canSubmit: false, canRetry: failure.canRetry, showsPanel: true))
         #expect(check(session) == .blocked(.notReady))
 
         // Both the retry control and the current target's shortcut send it again.
@@ -173,8 +173,13 @@ struct SelectionTranslationSessionTests {
             var retried = session
             let effects = retried.handle(event)
             let again = TranslationRequest(tag: TranslationTag(session: 3, revision: 2, target: .english), source: "你好，世界")
-            #expect(effects == [.cancelPending, .start(again), .render])
-            #expect(retried.phase == .translating)
+            if failure.canRetry {
+                #expect(effects == [.cancelPending, .start(again), .render])
+                #expect(retried.phase == .translating)
+            } else {
+                #expect(!effects.contains(.start(again)))
+                #expect(retried.phase == .failed(failure))
+            }
         }
     }
 
