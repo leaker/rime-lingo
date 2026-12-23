@@ -185,6 +185,9 @@ struct OnboardingView: View {
             // The steps ahead show what came with the backup.
             loaded = false
             load()
+            // Squirrel's files on this Mac would replace what was just restored.
+            choices.importSquirrel = false
+            initial.importSquirrel = false
             go(1)
         }
     }

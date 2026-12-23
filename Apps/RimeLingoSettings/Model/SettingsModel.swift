@@ -98,6 +98,8 @@ final class SettingsModel {
     /// Adds the phrases the guide practises with, and remembers which ones it added: a code
     /// the user has already keeps the user's phrase.
     func addSamplePhrases(_ samples: [(code: String, text: String, title: String)]) {
+        // Coming back to choose another scheme: the ones in the table before it go first.
+        removeSamplePhrases()
         let existing = Set(phrases.phrases.map(\.code))
         let missing = samples.filter { !existing.contains($0.code) }
         guard !missing.isEmpty,
@@ -686,6 +688,7 @@ final class SettingsModel {
             deployState = result.ok ? .succeeded(Date()) : .failed(result.output.suffix(400).description)
         }
         justImported = true
+        followPrimaryScheme()
         loadPhrases()
         if case .succeeded = deployState { hasPendingChanges = false }
         revision += 1
