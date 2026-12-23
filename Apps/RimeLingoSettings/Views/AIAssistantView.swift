@@ -93,7 +93,9 @@ struct AIAssistantView: View {
     }
 
     @State private var request = ""
-    @State private var working = false
+    /// The tool that is running; one at a time, and each button shows only its own.
+    @State private var working: Tool?
+    private enum Tool { case propose, extract }
     @State private var result: ConfigAssistant.Result?
 
     @State private var sourceText = ""
@@ -122,7 +124,7 @@ struct AIAssistantView: View {
         if case let .unavailable(reason) = availability { return reason }
         return nil
     }
-    private var canRun: Bool { blockedReason == nil && availability?.isAvailable == true && !working }
+    private var canRun: Bool { blockedReason == nil && availability?.isAvailable == true && working == nil }
 
     /// Result of the last check, in words: which model answered and how fast, or why not.
     @ViewBuilder private var connectionStatus: some View {
@@ -459,7 +461,7 @@ struct AIAssistantView: View {
                     Spacer()
                     Button {
                         Task { await propose() }
-                    } label: { working ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("生成修改", systemImage: "sparkles")) }
+                    } label: { working == .propose ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("生成修改", systemImage: "sparkles")) }
                         .disabled(request.isEmpty || !canRun)
                 }
                 if let result {
@@ -499,7 +501,9 @@ struct AIAssistantView: View {
                 HStack {
                     if let message = message ?? blockedReason { Text(message).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
-                    Button { Task { await extract() } } label: { Label("找出新词", systemImage: "text.magnifyingglass") }
+                    Button { Task { await extract() } } label: {
+                        working == .extract ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("找出新词", systemImage: "text.magnifyingglass"))
+                    }
                         .disabled(sourceText.isEmpty || !canRun)
                 }
                 ForEach(terms) { term in
@@ -546,8 +550,8 @@ struct AIAssistantView: View {
     }
 
     private func propose() async {
-        working = true
-        defer { working = false }
+        working = .propose
+        defer { working = nil }
         let store = model.store
         do {
             result = try await ConfigAssistant(provider: provider, catalog: model.catalog).propose(request) { store.value(for: $0) }
@@ -557,8 +561,8 @@ struct AIAssistantView: View {
     }
 
     private func extract() async {
-        working = true
-        defer { working = false }
+        working = .extract
+        defer { working = nil }
         do {
             let existing = Set(model.phrases.phrases.map(\.text))
             terms = try await VocabularyExtractor(provider: provider).extract(from: sourceText, excluding: existing)
