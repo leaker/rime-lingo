@@ -90,3 +90,13 @@ public struct ActionStatus: Equatable, Sendable {
         }
     }
 }
+
+/// What Settings does when the input method has not answered a request in the usual time.
+public enum UnansweredRequest: Equatable, Sendable {
+    /// It reported that it has the request: it is still working, the answer will come.
+    case keepWaiting
+    /// Not a word from it: the request may never have arrived, so it can be asked again.
+    case giveUp
+
+    public init(acknowledged: Bool) { self = acknowledged ? .keepWaiting : .giveUp }
+}

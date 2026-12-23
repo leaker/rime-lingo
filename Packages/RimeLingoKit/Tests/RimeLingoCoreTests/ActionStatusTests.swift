@@ -39,4 +39,9 @@ import Testing
         status.finish(.apply)
         #expect(status.shown == .done(.apply))
     }
+
+    @Test func aRequestNobodyAcknowledgedIsGivenUpAndOneBeingWorkedOnIsNot() {
+        #expect(UnansweredRequest(acknowledged: false) == .giveUp)
+        #expect(UnansweredRequest(acknowledged: true) == .keepWaiting)
+    }
 }

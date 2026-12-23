@@ -508,6 +508,8 @@ final class InputEngine {
             let request = note.userInfo?["request"] as? String
             let mode = note.userInfo?["mode"] as? String
             MainActor.assumeIsolated {
+                // Settings waits as long as the work takes once it knows the request arrived.
+                if request != nil { InputEngine.shared.postProgress(request: request, stage: "received", total: 0) }
                 // Sync runs here because this process holds the user dictionaries open;
                 // a second process cannot export them (LevelDB lock).
                 if mode == "sync" { return InputEngine.shared.syncUserData(request: request) }

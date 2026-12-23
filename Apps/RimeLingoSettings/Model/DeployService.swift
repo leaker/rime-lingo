@@ -1,4 +1,5 @@
 import AppKit
+import os
 import RimeLingoCore
 
 /// Where the installed pieces live.
@@ -92,15 +93,20 @@ final class DeployService {
     /// The `progress` stage reported once the answer takes longer than usual.
     static let slowStage = "slow"
 
-    /// Asks the running input method and waits for its answer, however long it takes: only
-    /// its process ending means there will be none. A second writer is never started.
+    /// Asks the running input method and waits for its answer. Once it has said that it has
+    /// the request, the wait lasts however long the work takes: only its process ending
+    /// means there will be no answer. Without a word from it in the usual time the request
+    /// may never have arrived, and asking again is safe: it does one thing at a time, so a
+    /// second writer is never started.
     private func requestViaInputMethod(mode: String, progress: @escaping @MainActor (String, Int) -> Void) async -> Outcome {
         let center = DistributedNotificationCenter.default()
         let request = UUID().uuidString
+        let acknowledged = OSAllocatedUnfairLock(initialState: false)
         nonisolated(unsafe) let progressToken = center.addObserver(
             forName: Notification.Name("com.leelib.rimelingo.deploy.progress"), object: nil, queue: .main
         ) { note in
             guard note.userInfo?["request"] as? String == request else { return }
+            acknowledged.withLock { $0 = true }
             let stage = note.userInfo?["stage"] as? String ?? ""
             let total = note.userInfo?["total"] as? Int ?? 0
             MainActor.assumeIsolated { progress(stage, total) }
@@ -125,7 +131,11 @@ final class DeployService {
             group.addTask { for await outcome in stream { return outcome }; return nil }
             group.addTask {
                 try? await Task.sleep(for: .seconds(180))
-                if !Task.isCancelled { await progress(Self.slowStage, 0) }
+                if Task.isCancelled { return nil }
+                if UnansweredRequest(acknowledged: acknowledged.withLock { $0 }) == .giveUp {
+                    return .failure("输入法 3 分钟内没有回应，这一步可能没有开始；请点「重试」（日志：\(logDir)）")
+                }
+                await progress(Self.slowStage, 0)
                 while !Task.isCancelled {
                     if await Self.inputMethodProcess != asked { return nil }
                     try? await Task.sleep(for: .seconds(2))
