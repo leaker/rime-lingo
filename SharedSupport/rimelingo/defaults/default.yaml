@@ -11,6 +11,12 @@ patch:
   # vdian / vjgh, and names that use it are in the dictionary.
   "punctuator/half_shape/`": "`"
 
+  # rime-ice and rime-frost give the right Shift nothing to do; other pinyin input methods
+  # switch between Chinese and English with either one. It does what rime-ice's left Shift
+  # does, and follows the left one once that is changed (ConfigLayers.followingLeftShift).
+  # Settings turns it off (catalog setting ascii_composer.shift_r).
+  "ascii_composer/switch_key/Shift_R": commit_code
+
   # Rime's usual keys for the scheme menu are taken: VS Code, Zed and JetBrains IDEs toggle
   # the terminal or switch tools with ⌃`, VS Code opens a new terminal with ⌃⇧`, and F4 is
   # bound in all three. ⌃⌥⌘ with a letter is almost unused, and the translation shortcuts

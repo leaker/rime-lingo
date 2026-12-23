@@ -221,7 +221,7 @@ final class SettingsModel {
         return TypingExtras(schema: built).items
     }
 
-    /// The Shift keys that switch between Chinese and English: rime-ice leaves the right one alone.
+    /// The Shift keys that switch between Chinese and English; either can be turned off.
     var modeKeyName: String {
         let works = ["ascii_composer.shift_l", "ascii_composer.shift_r"].map { id in
             setting(id).flatMap(value)?.stringValue != "noop"

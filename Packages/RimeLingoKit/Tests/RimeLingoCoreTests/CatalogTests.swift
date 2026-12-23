@@ -59,6 +59,16 @@ extension CatalogTests {
         #expect(grave.options?.map(\.value) == ["`", "·"])
     }
 
+    @Test func rightShiftDefaultIsTheShippedOne() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let shipped = try ConfigLayers.patchEntries(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"))
+        let shift = try #require(catalog.setting("ascii_composer.shift_r"))
+        #expect(shift.keypath == ConfigLayers.rightShift)
+        #expect(shipped.first { $0.key == shift.keypath }?.value == shift.default)
+        #expect(catalog.setting("ascii_composer.shift_l")?.keypath == ConfigLayers.leftShift)
+    }
+
     /// The scheme menu key shown in Settings is the shipped one, and no translation shortcut
     /// or fixed key of RimeLingo uses it.
     @Test func schemeMenuDefaultIsTheShippedOneAndFree() throws {

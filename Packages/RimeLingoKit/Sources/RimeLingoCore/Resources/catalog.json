@@ -385,7 +385,7 @@
       "id": "ascii_composer.shift_r",
       "group": "switching",
       "title": "单按右 Shift",
-      "description": "单独按一下这个键时做什么。切换中英文时，拼音打到一半的字母怎么处理，也在这里选。",
+      "description": "单独按一下这个键时做什么。没有单独选过时，和左 Shift 一样；只想用左 Shift 切换，就选「不切换中英文」。",
       "file": "default",
       "keypath": "ascii_composer/switch_key/Shift_R",
       "type": "enum",
@@ -411,7 +411,7 @@
           "title": "不切换中英文"
         }
       ],
-      "default": "commit_text",
+      "default": "commit_code",
       "doc": "#ascii_composer"
     },
     {

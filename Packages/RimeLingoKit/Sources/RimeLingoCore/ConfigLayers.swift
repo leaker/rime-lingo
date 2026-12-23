@@ -196,7 +196,22 @@ public struct ConfigLayers: Sendable {
     }
 
     public func composedPatch(_ target: ConfigTarget) throws -> [ConfigValue.Entry] {
-        Self.compose([try defaultsPatch(target), try importedPatch(target), try generatedPatch(target)])
+        let own = [try importedPatch(target), try generatedPatch(target)]
+        let composed = Self.compose([try defaultsPatch(target)] + own)
+        return target == .default ? Self.followingLeftShift(composed, own: Self.compose(own)) : composed
+    }
+
+    static let leftShift = "ascii_composer/switch_key/Shift_L"
+    static let rightShift = "ascii_composer/switch_key/Shift_R"
+
+    /// The shipped default lets the right Shift switch between Chinese and English as well.
+    /// Someone who changed only the left one, to turn switching off for instance, means both,
+    /// so the right one follows until it is set itself.
+    static func followingLeftShift(_ composed: [ConfigValue.Entry], own: [ConfigValue.Entry]) -> [ConfigValue.Entry] {
+        guard let left = own.last(where: { $0.key == leftShift })?.value, !own.contains(where: { $0.key == rightShift }) else {
+            return composed
+        }
+        return composed.map { $0.key == rightShift ? .init(rightShift, left) : $0 }
     }
 
     /// Writes the composed shim. A pre-existing hand-written custom file is moved into

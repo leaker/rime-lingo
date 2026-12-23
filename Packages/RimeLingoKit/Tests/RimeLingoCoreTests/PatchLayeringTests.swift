@@ -252,6 +252,76 @@ struct PatchLayeringTests {
         #expect(store.value(for: grave) == "`")
     }
 
+    /// rime-ice gives only the left Shift a job; the shipped defaults let the right one switch
+    /// too. It follows a changed left Shift until it is set itself, in Settings or by hand.
+    @Test func rightShiftSwitchesLikeTheLeftOneUntilSet() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sharedDefaults = shared.appendingPathComponent("rimelingo/defaults")
+        try FileManager.default.createDirectory(at: sharedDefaults, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: repo.appendingPathComponent("SharedSupport/rimelingo/defaults/default.yaml"),
+                                         to: sharedDefaults.appendingPathComponent("default.yaml"))
+        try """
+        config_version: "test"
+        schema_list:
+          - schema: shift_test
+        ascii_composer:
+          good_old_caps_lock: true
+          switch_key: {Caps_Lock: clear, Shift_L: commit_code, Shift_R: noop}
+        """.write(to: shared.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
+        try """
+        schema:
+          schema_id: shift_test
+          name: Shift test
+        switches:
+          - name: ascii_mode
+            reset: 0
+        engine:
+          processors: [ascii_composer, express_editor]
+          segmentors: [fallback_segmentor]
+          translators: [echo_translator]
+        """.write(to: shared.appendingPathComponent("shift_test.schema.yaml"), atomically: true, encoding: .utf8)
+        try layers.installShim(.default)
+
+        func rightShift() throws -> String? {
+            try deploy().value(at: "ascii_composer/switch_key/Shift_R")?.stringValue
+        }
+        /// Taps the right Shift alone, as macOS delivers it, and tells whether the mode changed.
+        func switches() throws -> Bool {
+            let session = try RimeEngine.shared.createSession()
+            #expect(session.selectSchema("shift_test"))
+            let before = session.option("ascii_mode")
+            session.processKey(RimeKey.shiftR)
+            session.processKey(RimeKey.shiftR, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+            return session.option("ascii_mode") != before
+        }
+
+        #expect(try rightShift() == "commit_code")
+        #expect(try switches())
+
+        let store = SettingsStore(paths: paths)
+        let left = try #require(store.catalog.setting("ascii_composer.shift_l"))
+        let right = try #require(store.catalog.setting("ascii_composer.shift_r"))
+        try store.set("noop", for: left)
+        #expect(try rightShift() == "noop")
+        #expect(try !switches())
+        #expect(!store.isCustomized(right))
+        try store.set("commit_text", for: right)
+        #expect(try rightShift() == "commit_text")
+        try store.reset(left)
+        try store.set("noop", for: right)
+        #expect(try rightShift() == "noop")
+        #expect(try !switches())
+        try store.reset(right)
+        #expect(try rightShift() == "commit_code")
+
+        // By hand: the left one alone is followed, a map without the right one leaves it out.
+        try layers.writeImported(.default, yaml: "patch:\n  ascii_composer/switch_key/Shift_L: inline_ascii\n")
+        #expect(try rightShift() == "inline_ascii")
+        try layers.writeImported(.default, yaml: "patch:\n  ascii_composer/switch_key: {Shift_L: commit_code}\n")
+        #expect(try rightShift() == nil)
+    }
+
     @Test func composeRespectsLayerPrecedence() {
         let composed = ConfigLayers.compose([
             [.init("style/font_point", 14), .init("engine/translators/+", ["a"])],
