@@ -51,7 +51,7 @@ struct OverviewView: View {
                 .accessibilityLabel("RimeLingo 灵译输入法")
             Text("中文常新，自在表达。")
                 .font(.title3.weight(.medium)).foregroundStyle(Theme.secondaryText)
-            Text("可视化管理方案、外观与词库")
+            Text("在这里设置翻译、词库和外观")
                 .font(.title3).foregroundStyle(Theme.secondaryText)
             HStack(spacing: 8) {
                 Tag(text: "RIME 引擎 1.17", symbol: "cpu")
@@ -103,11 +103,11 @@ struct OverviewView: View {
         HStack(spacing: 16) {
             Image(systemName: "square.and.arrow.down.on.square").font(.title).foregroundStyle(Theme.accentText)
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.hasImported ? "重新导入 RIME 配置" : "导入 RIME 配置").font(.headline)
-                Text("一键导入鼠须管等 RIME 目录的方案、词库、全拼 / 双拼自定义短语与词频（只读，短语自动合并）。")
+                Text("从其他输入法搬过来").font(.headline)
+                Text("鼠须管和其他 RIME 输入法：导入方案、词库、自定义短语和词频，原来的文件不会被改动。")
                     .font(.callout).foregroundStyle(Theme.secondaryText)
                 HStack(spacing: 4) {
-                    Text("用的是搜狗？先在搜狗里导出自定义短语，再到").foregroundStyle(Theme.secondaryText)
+                    Text("搜狗：先在搜狗里导出自定义短语。其他输入法：把词写成一行一个的文本文件。再到").foregroundStyle(Theme.secondaryText)
                     Button("自定义短语") { selection = .phrases }.buttonStyle(.link)
                     Text("页导入。").foregroundStyle(Theme.secondaryText)
                 }

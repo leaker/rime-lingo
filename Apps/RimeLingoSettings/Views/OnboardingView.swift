@@ -276,7 +276,7 @@ private struct WelcomeStep: View {
             }
             VStack(spacing: 10) {
                 Text("欢迎使用灵译输入法").font(.system(size: 30, weight: .bold))
-                Text("RIME 的速度与可定制，加上 AI 的翻译与润色。花一分钟，按你的习惯设置好。")
+                Text("打中文，也能边打边译成外语。花一分钟，按你的习惯设置好。")
                     .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
             }
@@ -457,8 +457,8 @@ private struct SmartStep: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 翻译与润色",
-                          detail: "打字时长按 \(model.menuKeys) 或按 \(model.keys(.aiActions))，对选中或刚打的文字翻译、润色。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。想翻译得更准，之后在「翻译」里下载 Hy-MT3 模型。")
+            FeatureToggle(isOn: $choices.aiActions, symbol: "sparkles", title: "AI 润色与自定义动作",
+                          detail: "打字时长按 \(model.menuKeys) 或按 \(model.keys(.aiActions))，对选中或刚打的文字润色，或运行你自己写的动作。只有你执行时才处理那一段文字；Apple 端侧模型取决于设备与地区，也可以配置自己的接口。翻译是单独的功能，不受这个开关影响。")
             FeatureToggle(isOn: $choices.stats, symbol: "chart.bar.xaxis", title: "输入统计",
                           detail: "每天打了多少字、在哪些应用、2–8 字的高频词。不记句子，只存在本机，可随时清空。")
             FeatureToggle(isOn: $choices.samplePhrases, symbol: "text.quote", title: "用示例短语练习",

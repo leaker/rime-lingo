@@ -32,7 +32,7 @@ struct TranslationView: View {
                 Toggle(isOn: Binding(get: { features.liveTranslation }, set: { on in model.updateFeatures { $0.liveTranslation = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("实时翻译")
-                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了文字时，同一个快捷键翻译选中的部分。")
+                        Text("按语言快捷键开启，再按一次关闭，也可以从快捷菜单或输入法菜单开关。开启后打出的字先停在光标处，译文显示在光标旁，只在打字时出现。选中了自己能改的文字时，同一个快捷键翻译选中的部分；网页正文、PDF 这类不能改的文字翻译不了。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -84,12 +84,12 @@ struct TranslationView: View {
                 keyNote("上屏原文", "↩")
                 keyNote("关闭翻译", "再按一次语言快捷键")
                 keyNote("切换语言", "按另一种语言的快捷键")
-                keyNote("esc", "有未上屏的文字时：原文上屏并关闭翻译；没有时照常交给应用")
+                keyNote("原文上屏并关闭翻译", "esc")
                 keyNote("关闭选区译文", "esc")
             } header: {
                 Text("按键")
             } footer: {
-                Text("关闭翻译时，还没上屏的原文会先写进应用，不会丢失。")
+                Text("关闭翻译时，还没上屏的原文会先写进应用，不会丢失。没有未上屏的文字时，esc 照常交给应用。一段最多写 300 字；超过 200 字时先不翻译，按 \(model.keys(.submit)) 才翻译。")
             }
 
             modelSection(features)
