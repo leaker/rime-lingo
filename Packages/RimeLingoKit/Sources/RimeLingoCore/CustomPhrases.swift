@@ -162,6 +162,31 @@ extension CustomPhrases {
         return phrases.filter { !known.contains("\($0.text)\t\($0.code)") }
     }
 
+    public enum EditOutcome: Sendable, Equatable {
+        case saved
+        /// The text or the code is empty, or has more than one line.
+        case invalid
+        /// Another phrase has this text and code.
+        case duplicate
+        /// The phrase is not in the table any more.
+        case gone
+    }
+
+    /// Changes the phrase with `id` as it is now: what `body` does not touch keeps its newest
+    /// value. Nothing changes unless the outcome is `saved`.
+    public mutating func edit(_ id: Phrase.ID, _ body: (inout Phrase) -> Void) -> EditOutcome {
+        guard let index = phrases.firstIndex(where: { $0.id == id }) else { return .gone }
+        let old = phrases[index]
+        var new = old
+        body(&new)
+        guard new.isValid else { return .invalid }
+        // A change of the priority alone is taken also in a table that already has a pair twice.
+        if new.text != old.text || new.code != old.code,
+           phrases.contains(where: { $0.id != id && $0.text == new.text && $0.code == new.code }) { return .duplicate }
+        phrases[index] = new
+        return .saved
+    }
+
     /// A phrase that was deleted, and where it stood.
     public struct Removed: Sendable, Equatable {
         public var index: Int

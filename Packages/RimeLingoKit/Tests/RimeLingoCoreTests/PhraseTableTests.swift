@@ -207,3 +207,18 @@ struct PhraseImportUndoTests {
         #expect(after.phrases == before.phrases)
     }
 }
+
+struct PhraseEditTests {
+    @Test func anEditThatCannotBeTakenSaysWhy() {
+        var table = CustomPhrases(phrases: [.init(text: "a", code: "aa"), .init(text: "b", code: "bb"), .init(text: "b", code: "bb", weight: 2)])
+        let first = table.phrases[0].id, twice = table.phrases[1].id
+        let before = table.phrases
+        #expect(table.edit(first) { $0.text = "b"; $0.code = "bb" } == .duplicate)
+        #expect(table.edit(first) { $0.code = "" } == .invalid)
+        #expect(table.edit(UUID()) { $0.code = "x" } == .gone)
+        #expect(table.phrases == before)
+        #expect(table.edit(twice) { $0.weight = 5 } == .saved)
+        #expect(table.edit(first) { $0.code = "ab" } == .saved)
+        #expect(table.phrases.map(\.code) == ["ab", "bb", "bb"])
+    }
+}

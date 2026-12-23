@@ -872,6 +872,8 @@ final class SettingsModel {
         body(&changed)
         deletedPhrases = nil
         addedPhrases = nil
+        // What the last action reported is over; an action sets its own after this.
+        phraseNotice = nil
         guard changed != current else {
             phrases = current
             return true
@@ -888,13 +890,14 @@ final class SettingsModel {
         return true
     }
 
-    /// Adds a phrase typed by the user and says why when it is not added.
-    func addPhrase(text: String, code: String) -> Bool {
+    /// Adds a phrase typed by the user and says what happened; nil when it was not added.
+    func addPhrase(text: String, code: String) -> CustomPhrases.Phrase? {
         let phrase = CustomPhrases.Phrase(text: text, code: CustomPhrases.normalizedCode(code))
         var added = false
-        guard updatePhrases({ added = $0.add(phrase) }) else { return false }
-        phraseNotice = added ? nil : PhraseNotice(text: "已经有「\(phrase.text)」（\(phrase.code)）了", isWarning: true)
-        return added
+        guard updatePhrases({ added = $0.add(phrase) }) else { return nil }
+        phraseNotice = added ? PhraseNotice(text: "已添加「\(phrase.text)」，打 \(phrase.code) 就能出来")
+            : PhraseNotice(text: "已经有「\(phrase.text)」（\(phrase.code)）了", isWarning: true)
+        return added ? phrase : nil
     }
 
     func deletePhrases(_ ids: Set<CustomPhrases.Phrase.ID>) {

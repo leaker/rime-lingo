@@ -806,6 +806,8 @@ struct PhrasesView: View {
     }
     /// Why the last change in the table was not taken.
     @State private var editProblem: String?
+    /// The phrase added last, to be scrolled to.
+    @State private var newest: CustomPhrases.Phrase.ID?
     @State private var selection = Set<CustomPhrases.Phrase.ID>()
 
     var body: some View {
@@ -876,6 +878,8 @@ struct PhrasesView: View {
         }
         .paneColumn()
         .onAppear { model.openPrimaryPhraseTable() }
+        // What just happened replaces an older complaint about the table.
+        .onChange(of: model.phraseNotice) { _, notice in if notice != nil { editProblem = nil } }
     }
 
     @ViewBuilder private func editor(_ filtered: [CustomPhrases.Phrase]) -> some View {
@@ -894,6 +898,7 @@ struct PhrasesView: View {
             Text(suggestedCode.map { "编码留空就用拼音 \($0)。" } ?? "再填一个编码：打哪几个字母时出现它，例如邮箱填 yx。")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        ScrollViewReader { table in
         Table(filtered, selection: $selection) {
             TableColumn("词条") { phrase in
                 PhraseCell(value: phrase.text) { text in edit(phrase) { $0.text = text } }
@@ -905,7 +910,11 @@ struct PhrasesView: View {
             TableColumn("优先级") { phrase in
                 PhraseCell(value: phrase.weight.map(String.init) ?? "", prompt: "—") { weight in
                     let digits = weight.trimmingCharacters(in: .whitespaces)
-                    if digits.isEmpty || Int(digits) != nil { edit(phrase) { $0.weight = Int(digits) } }
+                    if digits.isEmpty || Int(digits) != nil {
+                        edit(phrase) { $0.weight = Int(digits) }
+                    } else {
+                        editProblem = "优先级只能填整数，这次没有改。"
+                    }
                 }
             }
             .width(60)
@@ -914,6 +923,9 @@ struct PhrasesView: View {
             Button("删除", role: .destructive) { model.deletePhrases(ids) }
         }
         .onDeleteCommand { deleteSelection() }
+        // After the row is there to scroll to.
+        .onChange(of: newest) { _, id in if let id { Task { table.scrollTo(id) } } }
+        }
         HStack {
             Text("\(model.phrases.phrases.count) 条 · 点词条、编码或优先级可以直接修改，改动自动保存。编码相同时，优先级数字大的在前。")
                 .font(.caption).foregroundStyle(.secondary)
@@ -966,28 +978,28 @@ extension PhrasesView {
     }
     private var canAdd: Bool { CustomPhrases.Phrase(text: newText, code: code).isValid }
 
-    /// The fields keep what was typed when it could not be added.
+    /// The fields keep what was typed when it could not be added. What was added is shown:
+    /// selected, and no search left hiding it.
     private func add() {
-        guard canAdd, model.addPhrase(text: newText, code: code) else { return }
+        guard canAdd, let added = model.addPhrase(text: newText, code: code) else { return }
         newText = ""; newCode = ""
+        if !search.isEmpty, !added.text.localizedCaseInsensitiveContains(search), !added.code.contains(search.lowercased()) {
+            search = ""
+        }
+        selection = [added.id]
+        newest = added.id
     }
 
     private func edit(_ phrase: CustomPhrases.Phrase, _ body: (inout CustomPhrases.Phrase) -> Void) {
-        var changed = phrase
-        body(&changed)
-        guard changed.isValid else {
-            editProblem = "没有保存这次修改：词条和编码都要填，词条只能是一行。要去掉这一条，请选中后点「删除所选」。"
-            return
-        }
         editProblem = nil
-        var found = false
-        let saved = model.updatePhrases { phrases in
-            guard let index = phrases.phrases.firstIndex(where: { $0.id == phrase.id }) else { return }
-            // Onto the phrase as it is now: what was not edited here keeps its newest value.
-            body(&phrases.phrases[index])
-            found = true
+        var outcome: CustomPhrases.EditOutcome?
+        guard model.updatePhrases({ outcome = $0.edit(phrase.id, body) }) else { return }
+        editProblem = switch outcome {
+        case .saved, nil: nil
+        case .invalid: "没有保存这次修改：词条和编码都要填，词条只能是一行。要去掉这一条，请选中后点「删除所选」。"
+        case .duplicate: "没有保存这次修改：表里已经有一条词条和编码都相同的短语。"
+        case .gone: "没有保存这次修改：这一条刚被别的程序改过或删掉了，列表已经更新。"
         }
-        if saved, !found { editProblem = "没有保存这次修改：这一条刚被别的程序改过或删掉了，列表已经更新。" }
     }
 
     private func deleteSelection() {
