@@ -12,6 +12,9 @@ public struct SetupChoices: Codable, Equatable, Sendable {
     public var importSquirrel = false
     /// The user clicked a scheme card: then it wins over the scheme an import brings.
     public var pickedSchema = false
+    /// The same for the pickers of 「候选词怎么显示」.
+    public var pickedPageSize = false
+    public var pickedLayout = false
 
     public init() {}
 
@@ -19,6 +22,18 @@ public struct SetupChoices: Codable, Equatable, Sendable {
     public func schemaToWrite(initial: SetupChoices) -> String? {
         if importSquirrel { return pickedSchema ? schema : nil }
         return schema != initial.schema ? schema : nil
+    }
+
+    /// The page size to set, nil to leave it. With an import on, what was picked in the
+    /// guide is written even when it equals what was in effect before the import.
+    public func pageSizeToWrite(initial: SetupChoices) -> Int? {
+        if importSquirrel { return pickedPageSize ? pageSize : nil }
+        return pageSize != initial.pageSize ? pageSize : nil
+    }
+
+    public func layoutToWrite(initial: SetupChoices) -> String? {
+        if importSquirrel { return pickedLayout ? layout : nil }
+        return layout != initial.layout ? layout : nil
     }
 
     /// The choices of a guide left earlier, on top of the configuration as it is now:
@@ -37,6 +52,8 @@ public struct SetupChoices: Codable, Equatable, Sendable {
         keep(\.samplePhrases)
         keep(\.importSquirrel)
         keep(\.pickedSchema)
+        keep(\.pickedPageSize)
+        keep(\.pickedLayout)
         return result
     }
 }

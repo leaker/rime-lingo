@@ -69,6 +69,20 @@ struct SquirrelImporterTests {
         #expect(primary.id == "mine" && primary.name == "我的方案")
     }
 
+    @Test func theSourceSaysHowItShowsCandidates() throws {
+        let importer = SquirrelImporter(paths: paths, source: source, squirrelDataDirs: [])
+        try "patch:\n  menu/page_size: 6\n"
+            .write(to: source.appendingPathComponent("default.custom.yaml"), atomically: true, encoding: .utf8)
+        try "patch:\n  style:\n    candidate_list_layout: stacked\n"
+            .write(to: source.appendingPathComponent("squirrel.custom.yaml"), atomically: true, encoding: .utf8)
+        #expect(importer.candidateHabits().pageSize == 6 && importer.candidateHabits().layout == "stacked")
+        try "patch:\n  menu:\n    page_size: 8\n"
+            .write(to: source.appendingPathComponent("default.custom.yaml"), atomically: true, encoding: .utf8)
+        try "patch:\n  style/color_scheme: mine\n  preset_color_schemes/mine:\n    candidate_list_layout: linear\n  style/candidate_list_layout: stacked\n"
+            .write(to: source.appendingPathComponent("squirrel.custom.yaml"), atomically: true, encoding: .utf8)
+        #expect(importer.candidateHabits().pageSize == 8 && importer.candidateHabits().layout == "linear")
+    }
+
     @Test func plansSkipsAndLayers() throws {
         let plan = try SquirrelImporter(paths: paths, source: source).plan()
         #expect(plan.copies.sorted() == ["custom_phrase.txt", "lua", "rime_ice.schema.yaml"])

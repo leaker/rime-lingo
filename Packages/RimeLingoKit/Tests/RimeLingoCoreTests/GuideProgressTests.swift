@@ -26,6 +26,20 @@ import Testing
         #expect(choices.schemaToWrite(initial: initial) == nil)
     }
 
+    @Test func candidatesPickedInTheGuideWinOverAnImport() {
+        let initial = SetupChoices()
+        var choices = initial
+        choices.importSquirrel = true
+        #expect(choices.pageSizeToWrite(initial: initial) == nil && choices.layoutToWrite(initial: initial) == nil)
+        // Picked, and the same as before the import: the import must not replace it.
+        choices.pickedPageSize = true
+        choices.pickedLayout = true
+        #expect(choices.pageSizeToWrite(initial: initial) == initial.pageSize)
+        #expect(choices.layoutToWrite(initial: initial) == initial.layout)
+        choices.importSquirrel = false
+        #expect(choices.pageSizeToWrite(initial: initial) == nil && choices.layoutToWrite(initial: initial) == nil)
+    }
+
     @Test func aCodeTheUserHasIsPractisedWithTheirPhrase() {
         let table = CustomPhrases(phrases: [.init(text: "论文", code: "ly")])
         let taken = PracticePhrase(code: "ly", sample: "灵译输入法", in: table)

@@ -169,6 +169,24 @@ public struct SquirrelImporter: Sendable {
         return (id, name ?? id)
     }
 
+    /// Candidates per page and their layout as the source sets them, nil where it does not.
+    public func candidateHabits() -> (pageSize: Int?, layout: String?) {
+        func load(_ name: String) -> ConfigValue? { try? ConfigValue.load(contentsOf: source.appendingPathComponent(name)) }
+        func value(_ file: ConfigValue?, _ section: String, _ key: String) -> ConfigValue? {
+            file?["patch"]?["\(section)/\(key)"] ?? file?["patch"]?[section]?[key]
+        }
+        let pageSize = value(load("default.custom.yaml"), "menu", "page_size")?.doubleValue
+            ?? load("default.yaml")?.value(at: "menu/page_size")?.doubleValue
+        // A color scheme's own layout counts before the style's, as in Squirrel.
+        let squirrel = load("squirrel.custom.yaml")
+        let scheme = value(squirrel, "style", "color_scheme")?.stringValue
+        let layout = scheme.flatMap {
+            squirrel?["patch"]?["preset_color_schemes/\($0)"]?["candidate_list_layout"]
+                ?? squirrel?["patch"]?["preset_color_schemes"]?[$0]?["candidate_list_layout"]
+        } ?? value(squirrel, "style", "candidate_list_layout")
+        return (pageSize.map { Int($0) }, layout?.stringValue)
+    }
+
     public func plan() throws -> Plan {
         let fm = FileManager.default
         let names = try fm.contentsOfDirectory(atPath: source.path).sorted()

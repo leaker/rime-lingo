@@ -227,6 +227,15 @@ final class SettingsModel {
         guard ConfigLayers(paths: paths).generatedValue(.default, keypath: "schema_list") == nil else { return nil }
         return SquirrelImporter(paths: paths).primaryScheme()
     }
+    /// Candidates per page and layout an import from 鼠须管 would put into effect. Nil where
+    /// it says nothing, or where a value chosen in Settings stays in front of it.
+    var habitsFromSquirrel: (pageSize: Int?, layout: String?) {
+        _ = revision
+        let layers = ConfigLayers(paths: paths)
+        let brought = SquirrelImporter(paths: paths).candidateHabits()
+        return (layers.generatedValue(.default, keypath: "menu/page_size") == nil ? brought.pageSize : nil,
+                layers.generatedValue(.frontend, keypath: "style/rimelingo/candidate_list_layout") == nil ? brought.layout : nil)
+    }
     var importReport: URL { paths.rimelingoDir.appendingPathComponent("import-report.json") }
     var hasImported: Bool { FileManager.default.fileExists(atPath: importReport.path) }
     /// What the last import could not carry over (e.g. learned frequencies). A successful

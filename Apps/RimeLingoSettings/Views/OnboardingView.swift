@@ -287,11 +287,11 @@ struct OnboardingView: View {
         if let schema = choices.schemaToWrite(initial: initial) {
             model.setEnabledSchemas([schema] + model.enabledSchemas.filter { $0 != schema })
         }
-        if choices.pageSize != initial.pageSize, let setting = model.setting("menu.page_size") {
-            model.set(.int(choices.pageSize), for: setting)
+        if let pageSize = choices.pageSizeToWrite(initial: initial), let setting = model.setting("menu.page_size") {
+            model.set(.int(pageSize), for: setting)
         }
-        if choices.layout != initial.layout, let setting = model.setting("appearance.candidate_list_layout") {
-            model.set(.string(choices.layout), for: setting)
+        if let layout = choices.layoutToWrite(initial: initial), let setting = model.setting("appearance.candidate_list_layout") {
+            model.set(.string(layout), for: setting)
         }
         let wanted = choices
         model.updateFeatures {
@@ -501,21 +501,35 @@ private struct HabitsStep: View {
     /// The page size in effect when the guide opened.
     let savedPageSize: Int
 
+    /// What an import brings, while one is on.
+    private var brought: (pageSize: Int?, layout: String?) {
+        choices.importSquirrel && !model.hasImported ? model.habitsFromSquirrel : (nil, nil)
+    }
+    // Shown is what will take effect: the pick made here, else what the import brings.
+    private var shownPageSize: Int { choices.pickedPageSize ? choices.pageSize : brought.pageSize ?? choices.pageSize }
+    private var shownLayout: String { choices.pickedLayout ? choices.layout : brought.layout ?? choices.layout }
+
     var body: some View {
         // Controls in one row, the preview below at full width: a horizontal row of nine
         // candidates needs the room (side by side it pushed the controls off the sheet).
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 28) {
                 row("排列") {
-                    Picker("", selection: $choices.layout) {
+                    Picker("", selection: Binding(get: { shownLayout }, set: {
+                        choices.layout = $0
+                        choices.pickedLayout = true
+                    })) {
                         Text("横排").tag("linear")
                         Text("竖排").tag("stacked")
                     }
                 }
                 row("每页候选") {
-                    Picker("", selection: $choices.pageSize) {
+                    Picker("", selection: Binding(get: { shownPageSize }, set: {
+                        choices.pageSize = $0
+                        choices.pickedPageSize = true
+                    })) {
                         // A page size set elsewhere (6, say) is listed too, so it shows as selected.
-                        ForEach(Set([5, 7, 9, savedPageSize]).sorted(), id: \.self) { Text("\($0) 个").tag($0) }
+                        ForEach(Set([5, 7, 9, savedPageSize, shownPageSize]).sorted(), id: \.self) { Text("\($0) 个").tag($0) }
                     }
                 }
                 row("默认输出") {
@@ -527,6 +541,10 @@ private struct HabitsStep: View {
                 Spacer(minLength: 0)
             }
             preview
+            if brought.pageSize != nil || brought.layout != nil {
+                Text("这里显示的是导入鼠须管以后的样子。在这里改过的选项，以你选的为准。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Text("字体、配色等更多外观在「外观」里调整。").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -540,21 +558,21 @@ private struct HabitsStep: View {
 
     private var preview: some View {
         var theme = model.theme(dark: colorScheme == .dark)
-        theme.layout = choices.layout == "stacked" ? .stacked : .linear
+        theme.layout = shownLayout == "stacked" ? .stacked : .linear
         // Preview size: nine stacked candidates must fit the card.
         theme.fontPoint = min(theme.fontPoint, 15)
         theme.labelFontPoint = min(theme.labelFontPoint, 12)
         theme.commentFontPoint = min(theme.commentFontPoint, 12)
         theme.lineSpacing = min(theme.lineSpacing, 3)
         let words = ["你好", "拟好", "泥壕", "尼豪", "逆号", "你", "呢", "妮", "倪"]
-        let texts = words.prefix(choices.pageSize).map { choices.traditional ? ScriptConverter.traditional($0) : $0 }
+        let texts = words.prefix(shownPageSize).map { choices.traditional ? ScriptConverter.traditional($0) : $0 }
         let state = PanelState(preedit: "ni hao", preeditSelection: NSRange(location: 0, length: 6),
                                candidates: texts.enumerated().map { .init(label: "\($0.offset + 1)", text: $0.element) })
         return PanelPreview(theme: theme, state: state)
             .fixedSize()
             .padding(18)
             .frame(maxWidth: .infinity)
-            .frame(height: choices.layout == "stacked" ? 300 : 150)
+            .frame(height: shownLayout == "stacked" ? 300 : 150)
             .clipped()
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardBorder))
