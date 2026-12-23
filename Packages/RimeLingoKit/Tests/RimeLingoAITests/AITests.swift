@@ -214,6 +214,14 @@ struct CredentialAndErrorTests {
         #expect(OpenAICompatibleProvider.worksWithoutKey(try #require(URL(string: address))) == local)
     }
 
+    @Test func aLocalModelGetsLongerToAnswer() throws {
+        let local = try #require(URL(string: "http://localhost:11434/v1"))
+        let remote = try #require(URL(string: "https://example.com/v1"))
+        #expect(OpenAICompatibleProvider.timeout(45, for: local) == 120)
+        #expect(OpenAICompatibleProvider.timeout(45, for: remote) == 45)
+        #expect(OpenAICompatibleProvider.timeout(25, for: remote) == 25)
+    }
+
     @Test(arguments: [
         ("  https://api.openai.com/v1/ \n", "https://api.openai.com/v1"), ("api.deepseek.com/v1", "https://api.deepseek.com/v1"),
         ("https://example.com/v1/chat/completions", "https://example.com/v1"), ("localhost:11434/v1", "http://localhost:11434/v1"),

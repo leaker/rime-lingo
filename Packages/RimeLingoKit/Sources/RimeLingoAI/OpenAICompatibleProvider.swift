@@ -70,7 +70,13 @@ public struct OpenAICompatibleProvider: AIProvider {
 
     public func complete(instructions: String, prompt: String) async throws -> String {
         try await send(messages: [["role": "system", "content": instructions], ["role": "user", "content": prompt]],
-                       temperature: 0.2, maxTokens: nil, timeout: 45).content
+                       temperature: 0.2, maxTokens: nil, timeout: Self.timeout(45, for: baseURL)).content
+    }
+
+    /// A model served on this Mac or in the local network may have to be loaded before its
+    /// first answer: it gets longer than a service on the internet.
+    static func timeout(_ remote: TimeInterval, for url: URL) -> TimeInterval {
+        worksWithoutKey(url) ? 120 : remote
     }
 
     /// What a successful check found.
@@ -84,7 +90,7 @@ public struct OpenAICompatibleProvider: AIProvider {
     /// One tiny request to confirm the address, key and model work together.
     public func verify() async throws -> Verification {
         let start = Date()
-        let result = try await send(messages: [["role": "user", "content": "只回复两个字母：OK"]], temperature: 0, maxTokens: 16, timeout: 25)
+        let result = try await send(messages: [["role": "user", "content": "只回复两个字母：OK"]], temperature: 0, maxTokens: 16, timeout: Self.timeout(25, for: baseURL))
         return Verification(model: result.model ?? model, seconds: Date().timeIntervalSince(start),
                             reply: String(result.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))
     }
