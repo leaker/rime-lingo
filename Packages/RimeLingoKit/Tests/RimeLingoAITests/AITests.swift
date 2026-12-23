@@ -228,6 +228,25 @@ struct CredentialAndErrorTests {
         #expect(try await provider.verify().reply == "OK")
     }
 
+    @Test func aKeyOnlyGoesToTheServerItWasEnteredFor() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cred-\(UUID().uuidString)/credentials.json")
+        let store = CredentialStore(account: "openai-compatible", fileURL: file)
+        let first = try #require(URL(string: "https://api.example.com/v1")), other = try #require(URL(string: "http://localhost:11434/v1"))
+        store.write("sk-test", for: first)
+        #expect(store.read(for: first) == "sk-test")
+        #expect(store.read(for: try #require(URL(string: "https://API.example.com:443/v2"))) == "sk-test")
+        #expect(store.read(for: other) == nil)
+        #expect(store.read(for: try #require(URL(string: "http://api.example.com/v1"))) == nil)
+        // Saved by an earlier version: tied to the address in use, once.
+        store.write("sk-old")
+        #expect(store.read(for: other) == "sk-old")
+        store.bind(to: first)
+        store.bind(to: other)
+        #expect(store.read(for: first) == "sk-old" && store.read(for: other) == nil)
+        store.write(nil)
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file)).isEmpty)
+    }
+
     @Test func missingKeyFailsBeforeAnyRequest() async {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rimelingo-cred-\(UUID().uuidString)/credentials.json")
         let provider = OpenAICompatibleProvider(baseURL: URL(string: "https://example.invalid/v1")!, model: "m",

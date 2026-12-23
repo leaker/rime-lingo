@@ -104,7 +104,10 @@ struct AIAssistantView: View {
     private var endpoint: URL? { OpenAICompatibleProvider.normalizedAddress(baseURL).flatMap { URL(string: $0) } }
     private var host: String { endpoint?.host() ?? baseURL }
     private var keyIsOptional: Bool { endpoint.map(OpenAICompatibleProvider.worksWithoutKey) ?? false }
-    private var hasSavedKey: Bool { _ = availability; return CredentialStore(account: "openai-compatible").read() != nil }
+    private var credentials: CredentialStore { CredentialStore(account: "openai-compatible") }
+    private var hasSavedKey: Bool { _ = availability; return endpoint.flatMap { credentials.read(for: $0) } != nil }
+    /// The saved key belongs to another address and is not sent to this one.
+    private var keyIsForAnotherAddress: Bool { !hasSavedKey && credentials.read() != nil }
     /// Why the tools on this page cannot run now, nil when they can.
     private var blockedReason: String? {
         if usesEndpoint, !model.features.aiRemoteAllowed { return "要先在上面允许把文字发送到 \(host)。" }
@@ -126,7 +129,7 @@ struct AIAssistantView: View {
             Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         case .idle:
-            Text(hasSavedKey ? "已保存 Key，尚未验证" : keyIsOptional ? "本机或局域网接口可以不填 Key，尚未验证" : "尚未配置 API Key")
+            Text(hasSavedKey ? "已保存 Key，尚未验证" : keyIsForAnotherAddress && !keyIsOptional ? "已保存的 Key 属于另一个接口地址，要为这个地址重新填写" : keyIsOptional ? "本机或局域网接口可以不填 Key，尚未验证" : "尚未配置 API Key")
                 .foregroundStyle(.secondary)
         }
     }
@@ -195,7 +198,12 @@ struct AIAssistantView: View {
     private func saveKeyAndVerify() {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        guard CredentialStore(account: "openai-compatible").write(key) else {
+        NotificationCenter.default.post(name: .finishEditing, object: nil)
+        guard !addressIsWrong, let endpoint else {
+            check = .failed("先填写有效的接口地址，再保存 Key")
+            return
+        }
+        guard credentials.write(key, for: endpoint) else {
             check = .failed("Key 没有保存成功，检查磁盘空间后再试")
             return
         }
@@ -207,7 +215,7 @@ struct AIAssistantView: View {
     }
 
     private func removeKey() {
-        CredentialStore(account: "openai-compatible").write(nil)
+        credentials.write(nil)
         check = .idle
         Task { availability = await provider.availability() }
     }
@@ -293,7 +301,7 @@ struct AIAssistantView: View {
                             .onSubmit(saveKeyAndVerify)
                         Button("保存并验证", action: saveKeyAndVerify)
                             .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        if hasSavedKey {
+                        if hasSavedKey || keyIsForAnotherAddress {
                             Button("删除 Key…", role: .destructive) { confirmsKeyRemoval = true }
                         }
                     }

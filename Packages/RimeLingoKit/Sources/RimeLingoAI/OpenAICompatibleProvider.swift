@@ -24,7 +24,7 @@ public struct OpenAICompatibleProvider: AIProvider {
     }
 
     public func availability() async -> AIAvailability {
-        credentials.read() == nil && !Self.worksWithoutKey(baseURL) ? .unavailable(reason: "尚未配置 API Key") : .available
+        credentials.read(for: baseURL) == nil && !Self.worksWithoutKey(baseURL) ? .unavailable(reason: "尚未配置 API Key") : .available
     }
 
     /// Model servers on this Mac or in the local network (Ollama, LM Studio…) ask for no key.
@@ -83,7 +83,7 @@ public struct OpenAICompatibleProvider: AIProvider {
 
     private func send(messages: [[String: String]], temperature: Double, maxTokens: Int?, timeout: TimeInterval) async throws
         -> (content: String, model: String?) {
-        let key = credentials.read()
+        let key = credentials.read(for: baseURL)
         guard key != nil || Self.worksWithoutKey(baseURL) else { throw AIError.missingAPIKey }
         var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
         request.httpMethod = "POST"
@@ -181,11 +181,34 @@ public struct CredentialStore: Sendable {
         return value?.isEmpty == false ? value : nil
     }
 
-    /// Saves (or, with nil / empty, removes) the key. Directory 0700, file 0600.
+    /// The key, unless it was entered for another server: a new address never gets the old key.
+    public func read(for url: URL) -> String? {
+        guard let key = read() else { return nil }
+        let origin = load()[originAccount]
+        return origin == nil || origin == Self.origin(of: url) ? key : nil
+    }
+
+    /// Ties a key saved before keys remembered their server to the one in use now.
+    public func bind(to url: URL) {
+        guard let key = read(), load()[originAccount] == nil else { return }
+        write(key, for: url)
+    }
+
+    private var originAccount: String { account + ".origin" }
+
+    private static func origin(of url: URL) -> String {
+        let scheme = url.scheme?.lowercased() ?? ""
+        return "\(scheme)://\(url.host()?.lowercased() ?? ""):\(url.port ?? (scheme == "http" ? 80 : 443))"
+    }
+
+    /// Saves (or, with nil / empty, removes) the key, for the server at `url` only when given.
+    /// Directory 0700, file 0600.
     @discardableResult
-    public func write(_ value: String?) -> Bool {
+    public func write(_ value: String?, for url: URL? = nil) -> Bool {
         var all = load()
-        if let value, !value.isEmpty { all[account] = value } else { all[account] = nil }
+        let value = value?.isEmpty == false ? value : nil
+        all[account] = value
+        all[originAccount] = value == nil ? nil : url.map(Self.origin)
         let fm = FileManager.default
         do {
             let directory = fileURL.deletingLastPathComponent()

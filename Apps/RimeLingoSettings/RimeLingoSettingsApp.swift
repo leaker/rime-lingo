@@ -16,7 +16,11 @@ struct RimeLingoSettingsApp: App {
         Self.recoverInterruptedUpdate()
         // The API key used to live in the login Keychain, which made macOS ask for the
         // password when the input method read it. It now lives in an owner-only file.
-        CredentialStore(account: "openai-compatible").migrateFromKeychain()
+        let credentials = CredentialStore(account: "openai-compatible")
+        credentials.migrateFromKeychain()
+        if let address = OpenAICompatibleProvider.normalizedAddress(RimeLingoFeatures.load(.standard).aiBaseURL), let url = URL(string: address) {
+            credentials.bind(to: url)
+        }
         switch LaunchOptions.argument("--appearance") {
         case "dark": NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApplication.shared.appearance = NSAppearance(named: .aqua)
