@@ -307,7 +307,7 @@ public struct QuickMenu: Sendable, Equatable {
             let on = content.polishEnabled
             func ai(_ kind: TextActionKind) -> Action { on ? .text(kind) : .openSettings(pane: "ai") }
             var items = [
-                Item("翻译", detail: "中文译成\(Self.defaultLanguage(in: content.languages).displayName)，其他译成中文",
+                Item("翻译", detail: "中文译成\(Self.defaultLanguage(in: content.languages).displayName)，其他译成简体中文",
                      symbol: "character.bubble", action: .text(.translate)),
                 Item("润色", detail: on ? "更通顺，意思不变" : "AI 未开启", symbol: "wand.and.stars", action: ai(.polish)),
                 Item("简繁转换", detail: "本地转换", symbol: "arrow.triangle.2.circlepath", action: .text(.convertScript))
@@ -361,9 +361,10 @@ public struct QuickMenu: Sendable, Equatable {
     }
 
     /// What Chinese is translated into when no language is named: the first one in the user's
-    /// list that is not Chinese itself.
+    /// list that changes it. Simplified Chinese, which the other direction goes into, is
+    /// passed over; Traditional Chinese put first is meant.
     public static func defaultLanguage(in languages: [TranslationTarget]) -> TranslationTarget {
-        languages.first { !$0.code.hasPrefix("zh") } ?? .english
+        languages.first { $0.code != "zh-Hans" } ?? .english
     }
 
     /// Jumps straight to a page (a hotkey); Esc still goes back to the root.

@@ -135,9 +135,11 @@ struct QuickMenuTests {
         var menu = QuickMenu(content: content)
         menu.open(.ai)
         #expect(menu.page.items.map(\.title) == ["翻译", "润色", "简繁转换", "总结", "翻译成繁体中文", "翻译成日语", "添加自定义动作…"])
-        #expect(menu.page.items[0].detail == "中文译成日语，其他译成中文")
+        #expect(menu.page.items[0].detail == "中文译成繁体中文，其他译成简体中文")
         #expect(menu.handle(.digit(6)) == .perform(.text(.translateInto(.japanese))))
-        #expect(QuickMenu.defaultLanguage(in: [traditional]) == .english)
+        let simplified = try #require(TranslationTarget(code: "zh-Hans"))
+        #expect(QuickMenu.defaultLanguage(in: [simplified, .japanese]) == .japanese)
+        #expect(QuickMenu.defaultLanguage(in: [simplified]) == .english)
     }
 
     @Test func liveTranslationIsInTheMenuWhileItIsAvailable() {
