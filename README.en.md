@@ -40,7 +40,7 @@ More screenshots are in the [screenshots](screenshots/) folder. The app's interf
 
 - macOS 15 or later
 - A Mac with Apple silicon
-- We suggest downloading a Hy-MT3 translation model (see "Translation models"). Without one, translation uses what macOS has built in, the Apple on-device model, which needs Apple Intelligence turned on. You can also use your own online translation service (see "Configuration").
+- We suggest downloading a Hy-MT3 translation model (see "Translation models"). Without one, translation uses what macOS has built in, the Apple on-device model, which needs macOS 26 or later with Apple Intelligence turned on. You can also use your own online translation service (see "Configuration").
 
 ## Installation
 
@@ -96,6 +96,8 @@ It works like other pinyin input methods: type pinyin, pick a candidate with Spa
 
 Until you insert the translation you can keep editing the Chinese text: move the cursor with the arrow keys, insert or delete, and the translation updates. When you turn translation off, Chinese text that has not been inserted yet is written to the input field first, so nothing is lost.
 
+If you would rather not remember the shortcut: in versions after 0.2.15, click the input method icon in the menu bar and choose 开启实时翻译 (Turn on live translation). The quick menu, opened by holding ⌥ while typing, has the same switch.
+
 The translation view has no buttons; everything is done from the keyboard. English and Japanese are enabled by default. On the 翻译 (Translation) page of the settings you can add other languages and give each its own shortcut.
 
 Translations keep the tone of the source: casual chat between friends stays casual (plain form in Japanese, contractions in English), while work email and other formal text stays polite.
@@ -124,7 +126,8 @@ Selections in read-only content (web page text, PDFs) are not supported.
 
 ### Password fields
 
-In password fields RimeLingo does nothing: key presses go straight to the system, no candidate window appears and no translation starts.
+In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused.
+
 
 ## Configuration
 
@@ -148,6 +151,7 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 
 - Configuration and dictionaries: `~/Library/RimeLingo/Rime`
 - Downloaded translation models: `~/Library/RimeLingo/Models`, left out of Time Machine backups
+- Input statistics and the key of your own endpoint: `~/Library/Application Support/RimeLingo`
 - Logs: `~/Library/Logs/RimeLingo`, the last 7 days
 
 ## Privacy
@@ -156,12 +160,12 @@ On the "概览" (Overview) page click "导入" (Import) to bring over your Squir
 - A translation model is downloaded only after you click 下载 (Download), from Hugging Face or, when that cannot be reached, from ModelScope.
 - Text is sent out only if you configure an online service under "AI 助手", and only to the address you entered.
 - Input statistics are off by default and stay on your Mac when turned on.
-- A log for troubleshooting stays on your Mac for 7 days. It records the applications RimeLingo was used in, the times of key presses and text lengths, never what you type. The developer gets it only when you click "发送诊断信息…" (Send diagnostics) on the "概览" (Overview) page, and the server deletes it after 30 days; the description you enter is also forwarded to the developer through Telegram. To turn the log off, run `defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO` in Terminal and log in again; the existing log is then removed.
+- A log for troubleshooting stays on your Mac for 7 days. It records the applications RimeLingo was used in, the times of key presses and text lengths, never what you type. The developer gets it only when you click "发送诊断信息…" (Send diagnostics) on the "概览" (Overview) page, and the server deletes it after 30 days; the description you enter is also forwarded to the developer through Telegram. To turn the log off, clear "保留最近 7 天的诊断日志" (Keep a diagnostic log for 7 days) on the "概览" page; the existing log is then removed. Version 0.2.15 and earlier have no such switch: run `defaults write com.leelib.inputmethod.rimelingo RimeLingoDebugLog -bool NO` in Terminal and log in again.
 
 ## Updates and removal
 
 - **Updates**: RimeLingo checks for a new version once a day, verifies its signature and installs it while the Mac is idle. You can turn this off on the "概览" (Overview) page.
-- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app`. To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too).
+- **Removal**: remove 灵译输入法 in System Settings › Keyboard › Input Sources, then delete `~/Library/Input Methods/RimeLingo.app`. To remove your data as well, delete `~/Library/RimeLingo` (downloaded translation models are in there too), `~/Library/Application Support/RimeLingo` and `~/Library/Logs/RimeLingo`.
 
 ## Troubleshooting
 
