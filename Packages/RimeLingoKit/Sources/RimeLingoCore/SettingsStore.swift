@@ -33,7 +33,7 @@ public struct SettingsStore: Sendable {
         guard let target = setting.target(schemaID: schemaID ?? primarySchema()) else { return setting.default }
         if let items = setting.listItems {
             let current = list(target: target, keypath: setting.keypath)
-            return .bool(items.allSatisfy(current.contains))
+            return .bool(items.allSatisfy { item in current.contains { $0.isSameEntry(as: item) } })
         }
         guard let keypath = resolve(setting.keypath, target: target) else { return setting.default }
         if let pending = layers.generatedValue(target, keypath: keypath) { return pending }
@@ -115,7 +115,7 @@ public struct SettingsStore: Sendable {
         }
         if let toggled = setting.listItems, let enabled = value.boolValue {
             var entries = list(target: target, keypath: setting.keypath)
-            entries.removeAll(where: toggled.contains)
+            entries.removeAll { entry in toggled.contains { $0.isSameEntry(as: entry) } }
             if enabled {
                 entries.insert(contentsOf: toggled, at: Self.insertionPoint(for: toggled, in: entries))
             }

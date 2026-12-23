@@ -21,6 +21,20 @@ public indirect enum ConfigValue: Sendable, Hashable {
         }
     }
 
+    /// Equal the way librime reads them: `2` and `"2"` are one value, and the order of keys
+    /// in a map means nothing.
+    func isSameEntry(as other: ConfigValue) -> Bool {
+        switch (self, other) {
+        case let (.map(mine), .map(theirs)):
+            mine.count == theirs.count && mine.allSatisfy { entry in
+                theirs.contains { $0.key == entry.key && $0.value.isSameEntry(as: entry.value) }
+            }
+        case let (.list(mine), .list(theirs)):
+            mine.count == theirs.count && zip(mine, theirs).allSatisfy { $0.isSameEntry(as: $1) }
+        default: self == other || (stringValue != nil && stringValue == other.stringValue)
+        }
+    }
+
     public var boolValue: Bool? { if case let .bool(v) = self { v } else { nil } }
     public var intValue: Int? {
         switch self {

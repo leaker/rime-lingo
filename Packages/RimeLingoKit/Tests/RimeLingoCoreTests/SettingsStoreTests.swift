@@ -32,6 +32,24 @@ struct SettingsStoreTests {
         catalog = try JSONDecoder().decode(SettingCatalog.self, from: Data(json.utf8))
     }
 
+    /// Bindings written by hand, `send: 2` and the keys in another order, are the same ones.
+    @Test func handWrittenBindingsCountAsTheSwitch() throws {
+        let catalog = SettingCatalog.bundled
+        let store = SettingsStore(paths: paths, catalog: catalog)
+        let setting = try #require(catalog.setting("keys.select_second_third"))
+        #expect(store.value(for: setting) == false)
+        try """
+        key_binder:
+          bindings:
+            - {accept: semicolon, send: 2, when: has_menu}
+            - {when: has_menu, accept: apostrophe, send: 3}
+            - {when: composing, accept: Tab, send: Right}
+        """.write(to: paths.builtConfig("default"), atomically: true, encoding: .utf8)
+        #expect(store.value(for: setting) == true)
+        try store.set(false, for: setting)
+        #expect(store.list(target: .default, keypath: "key_binder/bindings").count == 1)
+    }
+
     /// 以词定字 and [ ] paging both want the brackets; the one changed last wins (#13).
     @Test func bracketPagingAndSelectCharacterKeysYieldToEachOther() throws {
         let catalog = SettingCatalog.bundled
