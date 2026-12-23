@@ -329,6 +329,13 @@ extension PanelTests {
 }
 
 extension PanelTests {
+    @Test func aSnippetOfSeveralLinesTakesOneRow() {
+        let state = PanelState(board: QuickMenu.Board(style: .list, categories: [
+            .init(id: "a", title: "签名", symbol: nil, items: ["此致\n敬礼", "\n一行\r\n"])
+        ]))
+        #expect(state.candidates.map(\.text) == ["此致 ⏎ 敬礼", "一行"])
+    }
+
     /// A menu page's main action is a full-width row with a glow; it goes away with the page.
     @MainActor
     @Test func heroRowSpansTheGridAndGlows() throws {

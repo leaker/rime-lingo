@@ -5,6 +5,10 @@ import SwiftUI
 /// quick menu with a digit for the category and a letter for the item.
 struct SnippetsView: View {
     @Environment(SettingsModel.self) private var model
+    /// The category asked about before it is deleted with its contents.
+    @State private var deleting: Snippets.Category?
+    /// The item deleted last, until something else is changed or the page is left.
+    @State private var removed: (category: UUID, index: Int, text: String)?
 
     var body: some View {
         let snippets = model.snippets
@@ -33,30 +37,35 @@ struct SnippetsView: View {
                 Section {
                     ForEach(Array(category.items.enumerated()), id: \.offset) { itemIndex, item in
                         HStack(spacing: 10) {
-                            CommitTextField(value: item, placeholder: "内容", maxWidth: .infinity) { text in
+                            CommitTextField(value: item, placeholder: "内容（⌥↩ 换行）", maxWidth: .infinity, multiline: true) { text in
                                 model.updateSnippets { snippets in
                                     guard let c = snippets.categories.firstIndex(where: { $0.id == category.id }),
                                           snippets.categories[c].items.indices.contains(itemIndex) else { return }
                                     snippets.categories[c].items[itemIndex] = text
                                 }
                             }
-                            Button(role: .destructive) {
-                                model.updateSnippets { snippets in
-                                    guard let c = snippets.categories.firstIndex(where: { $0.id == category.id }),
-                                          snippets.categories[c].items.indices.contains(itemIndex) else { return }
-                                    snippets.categories[c].items.remove(at: itemIndex)
-                                }
-                            } label: { Image(systemName: "minus.circle") }
+                            Button(role: .destructive) { remove(at: itemIndex, from: category.id) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)
                                 .help("删除这一条")
                         }
+                        // A row is known by its position: when rows come or go they start anew,
+                        // so that no field keeps the text of the item that was there before.
+                        .id("\(category.id)-\(category.items.count)-\(itemIndex)")
                     }
-                    Button {
-                        model.updateSnippets { snippets in
-                            if let c = snippets.categories.firstIndex(where: { $0.id == category.id }) { snippets.categories[c].items.append("") }
+                    HStack(spacing: 12) {
+                        Button {
+                            finishTyping()
+                            model.updateSnippets { snippets in
+                                if let c = snippets.categories.firstIndex(where: { $0.id == category.id }) { snippets.categories[c].items.append("") }
+                            }
+                        } label: { Label("添加一条", systemImage: "plus") }
+                            .buttonStyle(.borderless)
+                        if let removed, removed.category == category.id {
+                            Spacer()
+                            Text("已删除「\(removed.text)」").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Button("撤销") { restoreRemoved() }.buttonStyle(.link).font(.caption)
                         }
-                    } label: { Label("添加一条", systemImage: "plus") }
-                        .buttonStyle(.borderless)
+                    }
                 } header: {
                     HStack(spacing: 8) {
                         // The digit that switches to this category in the quick menu.
@@ -78,7 +87,8 @@ struct SnippetsView: View {
                                 .buttonStyle(.borderless).help("上移（数字键顺序随之变化）")
                         }
                         Button(role: .destructive) {
-                            model.updateSnippets { $0.categories.removeAll { $0.id == category.id } }
+                            finishTyping()
+                            if category.items.contains(where: { !$0.isEmpty }) { deleting = category } else { delete(category.id) }
                         } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless).help("删除分类")
                     }
@@ -101,5 +111,40 @@ struct SnippetsView: View {
             }
         }
         .formStyle(.cards)
+        .alert("删除「\(deleting?.name ?? "")」分类？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { category in
+            Button("删除", role: .destructive) { delete(category.id) }
+            Button("取消", role: .cancel) {}
+        } message: { category in
+            Text("里面的 \(category.items.count { !$0.isEmpty }) 条内容会一起删除，不能恢复。")
+        }
+    }
+
+    /// What is being typed is saved before rows move.
+    private func finishTyping() { NotificationCenter.default.post(name: .finishEditing, object: nil) }
+
+    private func delete(_ category: UUID) {
+        model.updateSnippets { $0.categories.removeAll { $0.id == category } }
+        removed = nil
+    }
+
+    private func remove(at index: Int, from category: UUID) {
+        finishTyping()
+        removed = nil
+        model.updateSnippets { snippets in
+            guard let c = snippets.categories.firstIndex(where: { $0.id == category }), snippets.categories[c].items.indices.contains(index) else { return }
+            let text = snippets.categories[c].items.remove(at: index)
+            if !text.isEmpty { removed = (category, index, text) }
+        }
+    }
+
+    private func restoreRemoved() {
+        guard let removed else { return }
+        finishTyping()
+        model.updateSnippets { snippets in
+            guard let c = snippets.categories.firstIndex(where: { $0.id == removed.category }) else { return }
+            snippets.categories[c].items.insert(removed.text, at: min(removed.index, snippets.categories[c].items.count))
+        }
+        self.removed = nil
     }
 }

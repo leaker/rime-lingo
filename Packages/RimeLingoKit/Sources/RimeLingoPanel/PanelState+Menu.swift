@@ -6,7 +6,7 @@ public extension PanelState {
     /// their digit, the key on every cell and a hint line.
     init(board: QuickMenu.Board) {
         let visible = board.visibleRange
-        self.init(candidates: board.items[visible].map { Candidate(label: "", text: $0) },
+        self.init(candidates: board.items[visible].map { Candidate(label: "", text: Self.oneLine($0)) },
                   highlightedIndex: max(0, board.highlighted - visible.lowerBound))
         let keys = board.keys.prefix(visible.count).map(String.init)
         let hint = board.style == .grid
@@ -15,5 +15,10 @@ public extension PanelState {
         self.board = Board(tabs: board.categories.map(\.title), selectedTab: board.category, columns: board.columns,
                            visibleRows: board.visibleRows, firstRow: board.firstRow, totalRows: board.rowCount,
                            hint: hint, keyHints: Array(keys))
+    }
+
+    /// A text of several lines as the one row it has here; all of it is inserted.
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).joined(separator: " ⏎ ")
     }
 }

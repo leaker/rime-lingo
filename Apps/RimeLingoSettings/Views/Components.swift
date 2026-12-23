@@ -483,6 +483,8 @@ struct CommitTextField: View {
     var placeholder: String = ""
     /// Widest the field may get (`.infinity` for long values such as prompts).
     var maxWidth: CGFloat = 260
+    /// Room for several lines; ⌥↩ starts a new one, ↩ is done.
+    var multiline = false
     let commit: (String) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -490,7 +492,8 @@ struct CommitTextField: View {
     var body: some View {
         // Title-less field with a prompt: in a macOS Form the title would render as a
         // trailing label next to the control.
-        TextField("", text: $text, prompt: placeholder.isEmpty ? nil : Text(placeholder))
+        TextField("", text: $text, prompt: placeholder.isEmpty ? nil : Text(placeholder), axis: multiline ? .vertical : .horizontal)
+            .lineLimit(multiline ? 1...8 : 1...1)
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 180, maxWidth: maxWidth)

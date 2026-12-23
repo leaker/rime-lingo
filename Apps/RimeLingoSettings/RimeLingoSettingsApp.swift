@@ -107,7 +107,8 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension Notification.Name {
-    /// The app is about to quit: fields save what is typed in them.
+    /// Fields save what is typed in them now: the app is about to quit, or the page they are
+    /// on is about to change.
     static let finishEditing = Notification.Name("com.leelib.rimelingo.settings.finishEditing")
 }
 
