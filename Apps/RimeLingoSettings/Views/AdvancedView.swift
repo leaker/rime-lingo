@@ -115,6 +115,7 @@ struct AdvancedView: View {
             return
         }
         let result = await model.deployer.dryRun()
+        guard !model.validationAbandoned else { return }
         if result.ok {
             loadedText = submittedText
             drafts[savedTarget.customName] = text == submittedText ? nil : text

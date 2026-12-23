@@ -504,14 +504,20 @@ final class SettingsModel {
     /// Quitting before the validation is over: the change must neither be applied nor stay in
     /// the files. The editor keeps its text.
     func abandonValidation() {
-        takeBack?()
-        takeBack = nil
+        guard let takeBack else { return }
+        takeBack()
+        self.takeBack = nil
+        validationAbandoned = true
     }
+
+    /// The validation still running is about a change that was taken back.
+    @ObservationIgnored private(set) var validationAbandoned = false
 
     /// Holds automatic deploys while a change is still being validated (advanced YAML).
     /// `takeBack` puts back what was there before.
     func pauseAutoDeploy(takeBack: @escaping () -> Void) {
         self.takeBack = takeBack
+        validationAbandoned = false
         autoDeployPauses += 1
         autoDeployTask?.cancel()
     }
