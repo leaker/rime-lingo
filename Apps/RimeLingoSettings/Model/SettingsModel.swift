@@ -305,8 +305,29 @@ final class SettingsModel {
 
     static let customSchemeID = "rimelingo_custom"
 
-    /// Copies a scheme into the editable `rimelingo_custom` scheme and selects it.
-    func customizeScheme(from base: PanelTheme) {
+    /// The scheme in use in one appearance; dark follows light when it has none of its own.
+    func selectedScheme(dark: Bool) -> String? {
+        let light = previewFrontend.value(at: "style/color_scheme")?.stringValue
+        return dark ? previewFrontend.value(at: "style/color_scheme_dark")?.stringValue ?? light : light
+    }
+
+    var hasCustomScheme: Bool { colorSchemes.contains { $0.id == Self.customSchemeID } }
+
+    /// Uses 「我的配色」 in one appearance; the other one keeps what it has.
+    func selectCustomScheme(dark: Bool) {
+        let other = selectedScheme(dark: !dark)
+        perform {
+            try store.layers.updateGenerated(.frontend) { patch in
+                patch.removeAll { $0.key == "style/color_scheme" || $0.key == "style/color_scheme_dark" }
+                let light = dark ? other : Self.customSchemeID, night = dark ? Self.customSchemeID : other
+                if let light { patch.append(.init("style/color_scheme", .string(light))) }
+                if let night { patch.append(.init("style/color_scheme_dark", .string(night))) }
+            }
+        }
+    }
+
+    /// Copies a scheme into the editable `rimelingo_custom` scheme and uses it in one appearance.
+    func customizeScheme(from base: PanelTheme, dark: Bool) {
         let colors: [(String, ThemeColor)] = [
             ("back_color", base.backColor), ("border_color", base.borderColor),
             ("preedit_back_color", base.preeditBackColor), ("text_color", base.textColor),
@@ -325,11 +346,9 @@ final class SettingsModel {
             try store.layers.updateGenerated(.frontend) { patch in
                 patch.removeAll { $0.key.hasPrefix("preset_color_schemes/\(Self.customSchemeID)") }
                 patch.append(.init("preset_color_schemes/\(Self.customSchemeID)", scheme))
-                patch.removeAll { $0.key == "style/color_scheme" || $0.key == "style/color_scheme_dark" }
-                patch.append(.init("style/color_scheme", .string(Self.customSchemeID)))
-                patch.append(.init("style/color_scheme_dark", .string(Self.customSchemeID)))
             }
         }
+        if lastError == nil { selectCustomScheme(dark: dark) }
     }
 
     // MARK: - Theme links (rimelingo-ime://theme, docs/themes.md)

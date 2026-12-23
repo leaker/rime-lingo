@@ -43,7 +43,7 @@ struct AppearanceView: View {
                 SchemeGallery(dark: dark)
             }
 
-            if model.previewFrontend.value(at: "style/color_scheme")?.stringValue == SettingsModel.customSchemeID {
+            if model.selectedScheme(dark: dark) == SettingsModel.customSchemeID {
                 Section("我的配色") {
                     ForEach(model.catalog.settings(in: "appearance").filter { $0.keypath.hasPrefix("preset_color_schemes/rimelingo_custom/") }) {
                         SettingRow(setting: $0)
@@ -58,7 +58,7 @@ struct AppearanceView: View {
             Section("候选窗菜单按钮") {
                 Toggle(isOn: Binding(get: { model.features.panelMenuButton }, set: { on in model.updateFeatures { $0.panelMenuButton = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("在候选窗末尾显示 RimeLingo 菜单按钮")
+                        Text("在候选窗末尾显示灵译菜单按钮")
                         Text("点按钮或按 \(model.keys(.quickMenu)) 打开。长按触发键和这个组合键在「快捷键 → 快捷菜单」中设置。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -89,6 +89,7 @@ struct AppearanceView: View {
 /// layouts, which made the tiles overlap).
 private struct SchemeGallery: View {
     @Environment(SettingsModel.self) private var model
+    @State private var asksAboutCustom = false
     let dark: Bool
 
     private struct Entry: Identifiable {
@@ -98,9 +99,7 @@ private struct SchemeGallery: View {
     }
 
     var body: some View {
-        let key = dark ? "style/color_scheme_dark" : "style/color_scheme"
-        let frontend = model.previewFrontend
-        let selected = frontend.value(at: key)?.stringValue ?? frontend.value(at: "style/color_scheme")?.stringValue
+        let selected = model.selectedScheme(dark: dark)
         let entries = model.colorSchemes.map { Entry(id: $0.id, name: $0.name, theme: model.theme(dark: dark, scheme: $0.id)) }
         let lightOnes = entries.filter { !$0.theme.hasDarkBackground }
         let darkOnes = entries.filter(\.theme.hasDarkBackground)
@@ -127,10 +126,21 @@ private struct SchemeGallery: View {
                     }
                 }
             }
-            Button {
-                model.customizeScheme(from: model.theme(dark: dark))
-            } label: {
-                Label("基于当前配色自定义…", systemImage: "slider.horizontal.3")
+            if selected == SettingsModel.customSchemeID {
+                Text("正在使用「我的配色」，颜色在下面修改。").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Button {
+                    if model.hasCustomScheme { asksAboutCustom = true } else { model.customizeScheme(from: model.theme(dark: dark), dark: dark) }
+                } label: {
+                    Label("基于当前配色自定义…", systemImage: "slider.horizontal.3")
+                }
+                .confirmationDialog("已经有一份「我的配色」", isPresented: $asksAboutCustom) {
+                    Button("继续修改「我的配色」") { model.selectCustomScheme(dark: dark) }
+                    Button("用当前配色重新开始", role: .destructive) { model.customizeScheme(from: model.theme(dark: dark), dark: dark) }
+                } message: {
+                    Text("重新开始会覆盖「我的配色」现在的颜色" + (model.selectedScheme(dark: !dark) == SettingsModel.customSchemeID
+                        ? "，\(dark ? "浅色" : "深色")模式也在用它，会一起变。" : "。"))
+                }
             }
         }
         .padding(.vertical, 4)
