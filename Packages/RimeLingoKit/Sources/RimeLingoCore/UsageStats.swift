@@ -305,12 +305,14 @@ public struct UsageStatsStore: Sendable {
     public func unblock(_ word: String, restoring removed: [String: Int] = [:]) throws {
         var blocked = blockedWords()
         guard blocked.remove(word) != nil else { return }
-        try write(blocked.sorted(), to: blockedURL)
+        // The counts first: while the word is still hidden, a failure can be tried again. What
+        // `block` removed is all there was of it, so it is set, not added a second time.
         for (day, count) in removed {
             var counts = counts(day: day)
-            counts[word, default: 0] += count
+            counts[word] = max(count, counts[word] ?? 0)
             try write(counts, to: fileURL(day))
         }
+        try write(blocked.sorted(), to: blockedURL)
     }
 
     /// Deletes files older than the retention window.

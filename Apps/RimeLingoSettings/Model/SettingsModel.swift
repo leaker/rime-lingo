@@ -980,8 +980,10 @@ final class SettingsModel {
     /// Counts a hidden word again; the one hidden last gets its earlier counts back.
     func unblockUsageWord(_ word: String) {
         let counts = hiddenUsageWord?.word == word ? hiddenUsageWord?.counts : nil
-        do { try statsStore.unblock(word, restoring: counts ?? [:]) } catch { lastError = userText(error) }
-        if counts != nil { hiddenUsageWord = nil }
+        do {
+            try statsStore.unblock(word, restoring: counts ?? [:])
+            if counts != nil { hiddenUsageWord = nil }
+        } catch { lastError = userText(error) }
         revision += 1
     }
 
