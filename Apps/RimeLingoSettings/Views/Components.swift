@@ -551,7 +551,7 @@ struct CommitTextField: View {
     @FocusState private var focused: Bool
 
     private func finish() {
-        guard text != committed ?? value else { return }
+        guard text != value || committed != nil else { return }
         committed = text
         commit(text)
     }
