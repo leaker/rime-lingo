@@ -103,6 +103,9 @@ struct InstallerView: View {
                     .foregroundStyle(InstallerPalette.success)
                 Text("点菜单栏的输入法图标选择「\(Self.inputSourceName)」，或者按 ⌃空格 切换。")
                     .foregroundStyle(InstallerPalette.secondaryText)
+                Text("安装前就开着的应用里如果打不出中文，从菜单栏再选一次输入法，或重新打开那个应用。")
+                    .font(.callout)
+                    .foregroundStyle(InstallerPalette.secondaryText)
             }
         case let .failed(failure):
             VStack(spacing: 8) {
