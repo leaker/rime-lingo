@@ -15,6 +15,7 @@ struct OverviewView: View {
                 hero
                 if model.reopenForVersion != nil { UpdateCard() }
                 statusGrid
+                applyFailure
                 importCard
                 quickLinks
                 VersionFooter().id("version")
@@ -72,6 +73,20 @@ struct OverviewView: View {
         return false
     }
 
+    /// Why the settings did not take effect, and the retry: the input method sends people here.
+    @ViewBuilder private var applyFailure: some View {
+        if case let .failed(reason) = model.deployState {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                Text(reason).font(.callout).lineLimit(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("重试") { Task { await model.deploy() } }
+            }
+            .padding(14)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
     private static let openKeyboardSettings = StatusCard.Action(title: "打开键盘设置") { KeyboardSettings.open() }
 
     private var statusGrid: some View {
@@ -90,7 +105,7 @@ struct OverviewView: View {
                 )
                 StatusCard(
                     title: "设置", value: applyFailed ? "应用失败" : !model.isDeployed ? "等待首次应用" : model.hasPendingChanges ? "正在应用…" : "已生效",
-                    detail: applyFailed ? "输入法仍在用之前的设置，点右上角「重试」" : "改动会自动应用到输入法",
+                    detail: applyFailed ? "输入法仍在用之前的设置，原因见下方" : "改动会自动应用到输入法",
                     symbol: "checkmark.seal", ok: model.isDeployed && !model.hasPendingChanges && !applyFailed
                 )
                 StatusCard(

@@ -67,7 +67,7 @@ final class DeployService {
             // Never start a second writer on timeout: the input method may still be
             // deploying. Report the unknown outcome instead.
             return await requestViaInputMethod(mode: automatic ? "auto" : "full", progress: progress)
-                ?? .failure("输入法未在 3 分钟内返回部署结果，可能仍在部署；请稍后查看日志 \(paths.logDir.path)")
+                ?? .failure("输入法 3 分钟内没有回应，设置可能还在应用；请稍后再看，日志在 \(paths.logDir.path)")
         }
         let result = await run(["deploy"])
         return result.ok ? .success : .failure(Self.summarize(result.output))
@@ -88,7 +88,7 @@ final class DeployService {
     /// imported snapshots itself (a second process cannot open its user dictionaries).
     func deployImportedViaInputMethod() async -> Outcome {
         await requestViaInputMethod(mode: "import", progress: { _, _ in })
-            ?? .failure("输入法未在 3 分钟内返回导入结果，可能仍在部署；请稍后查看日志 \(paths.logDir.path)")
+            ?? .failure("输入法 3 分钟内没有回应，导入可能还在进行；请稍后再看，日志在 \(paths.logDir.path)")
     }
 
     /// Validates pending changes in a throwaway copy of the workspace.
@@ -112,7 +112,7 @@ final class DeployService {
                 // Only the answer to this request counts.
                 guard note.userInfo?["request"] as? String == request else { return }
                 let ok = note.userInfo?["ok"] as? Bool ?? false
-                let message = note.userInfo?["message"] as? String ?? "部署失败"
+                let message = note.userInfo?["message"] as? String ?? "应用设置失败"
                 continuation.yield(ok ? .success : .failure("\(message)（日志：\(logDir)）"))
                 continuation.finish()
             }

@@ -18,7 +18,7 @@ enum Workspace {
     /// Takes the workspace lock for the lifetime of a command, or fails fast.
     nonisolated static func lock(_ paths: RimeLingoPaths) throws -> WorkspaceLock {
         guard let lock = WorkspaceLock.acquire(paths) else {
-            throw ValidationError("另一个部署/导入正在进行（输入法或其他 rimelingo 进程），请稍后重试。")
+            throw ValidationError("另一个应用设置或导入的操作正在进行（输入法或其他 rimelingo 进程），请稍后重试。")
         }
         return lock
     }

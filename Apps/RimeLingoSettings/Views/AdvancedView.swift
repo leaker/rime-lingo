@@ -125,10 +125,10 @@ struct AdvancedView: View {
             // not exist before is removed rather than replaced by the editor placeholder.
             model.perform(putBack)
             if let error = model.lastError {
-                validation = "部署校验失败，回滚失败：\(error)"
+                validation = "改动没有通过检查，撤销也没有成功：\(error)"
                 return
             }
-            validation = "部署校验失败，已回滚：\n" + DeployService.summarize(result.output)
+            validation = "改动没有通过检查，已撤销：\n" + DeployService.summarize(result.output)
         }
     }
 }
