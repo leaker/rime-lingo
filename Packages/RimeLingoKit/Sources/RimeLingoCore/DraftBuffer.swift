@@ -136,6 +136,30 @@ public struct DraftBuffer: Sendable, Equatable {
     }
 }
 
+/// A draft set aside when its field turned secure, where nothing may be written: without
+/// this the text the user had chosen would vanish (another program can turn Secure Event
+/// Input on while the user is typing). It comes back only if the input is still in the same
+/// field when the secure context ends; a field that is left takes it with it, so it can
+/// never turn up somewhere else. Memory only, never written into the secure context.
+public struct HeldDraft: Sendable, Equatable {
+    private var text = ""
+
+    public init() {}
+
+    /// An empty draft changes nothing: the pause is checked again at every key.
+    public mutating func hold(_ draft: String) { if !draft.isEmpty { text = draft } }
+
+    public mutating func fieldLeft() { text = "" }
+
+    /// Puts the text back into an empty `draft`; true when it did.
+    public mutating func resume(into draft: inout DraftBuffer) -> Bool {
+        guard !text.isEmpty, draft.isEmpty else { return false }
+        draft.replace(with: text)
+        text = ""
+        return true
+    }
+}
+
 /// What the input method just put into the current text field, kept in memory so an AI
 /// action can work on "what I just typed" without a selection. It is only a hint: before
 /// anything is replaced, the text is read back from the app and must match.

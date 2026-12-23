@@ -61,6 +61,8 @@ final class RimeLingoInputController: IMKInputController {
     /// Text of the latest commit (see `commitForAction`).
     private var lastCommitted = ""
     private var draftTimer: Task<Void, Never>?
+    /// The draft of a field that turned secure, until that ends (see `HeldDraft`).
+    private var heldDraft = HeldDraft()
     /// A full session draft refused text; said once the panel has been redrawn.
     private var liveDraftFull = false
     private static let liveDraftFullNotice = "原文最多 \(DraftBuffer.maxLength) 字：上屏原文（↩）或译文后再接着打"
@@ -99,8 +101,8 @@ final class RimeLingoInputController: IMKInputController {
         return true
     }
 
-    /// Drops the composition, draft, quick menu, hold and action state of this field
-    /// without committing any of it. State only: no client call, no librime call.
+    /// Drops the composition, quick menu, hold and action state of this field and sets the
+    /// draft aside, without committing any of it. State only: no client call, no librime call.
     private func discardPendingState() {
         let showedPanel = isComposing || !draft.isEmpty || quickMenu != nil || polish != nil || menuHold.isArmed
         // The session and its preview go without a write; late results are invalidated
@@ -109,7 +111,7 @@ final class RimeLingoInputController: IMKInputController {
         engine.selection.end()
         endLive()
         draftTimer?.cancel()
-        _ = draft.take()
+        heldDraft.hold(draft.take())
         recentText.reset()
         lastCommitted = ""
         menuHold.cancel()
@@ -264,6 +266,7 @@ final class RimeLingoInputController: IMKInputController {
         MenuDismissWatch.shared.dropIfOrphaned()
         engine.activeController = self
         secureHint.activated()
+        heldDraft.fieldLeft()
         // A secure context gets no session, no Chinese/English state and no theme work,
         // and nothing pending in this controller survives into it.
         let context = secureContext(client: client)
@@ -272,6 +275,7 @@ final class RimeLingoInputController: IMKInputController {
             DebugLog.write("activate secure context reason=\(context) owner=\(SecureInput.ownerDescription)")
             bundleID = client?.bundleIdentifier()
             discardPendingState()
+            heldDraft.fieldLeft()
             engine.panel.hide()
             engine.cancelTranslationHint()
             engine.previewPanel.hide()
@@ -332,6 +336,7 @@ final class RimeLingoInputController: IMKInputController {
     /// action result while this one still owns the panel, then clear the panel.
     /// State only: no sync, nothing sent to the old client while IMK is activating the new one.
     func yieldPanel() {
+        heldDraft.fieldLeft()
         menuHold.cancel()
         quickMenu = nil
         polish?.task?.cancel()
@@ -366,6 +371,7 @@ final class RimeLingoInputController: IMKInputController {
             this.closeMenu()
             this.cancelPolish()
             this.commitPending(client)
+            this.heldDraft.fieldLeft()
             this.endLive()
             this.detachSelectionPreview()
             if this.ownsPanel { this.engine.panel.hide() }
@@ -379,6 +385,7 @@ final class RimeLingoInputController: IMKInputController {
         nonisolated(unsafe) let this = self, client = sender as? any IMKTextInput
         MainActor.assumeIsolated {
             this.commitPending(client)
+            this.heldDraft.fieldLeft()
             this.endLive()
         }
     }
@@ -506,6 +513,8 @@ final class RimeLingoInputController: IMKInputController {
         // Given back in a secure context; a no-op otherwise.
         WithheldKeyWatch.shared.refresh()
         clearDiscardedComposition()
+        // Back in the field whose draft was set aside: it shows again before this event acts.
+        if heldDraft.resume(into: &draft) { sync(client: client) }
         // The client of this field changed under a selection preview captured here: it
         // closes, and a session of this field takes the panel back.
         if engine.selection.isActive, !selectionPreviewIsAttached {

@@ -67,3 +67,34 @@ extension DraftBufferTests {
         #expect(!DraftBuffer.opensDraft("😀"))
     }
 }
+
+@Suite struct HeldDraftTests {
+    @Test func comesBackInTheSameFieldOnce() {
+        var held = HeldDraft(), draft = DraftBuffer()
+        _ = draft.append("你好")
+        held.hold(draft.take())
+        held.hold(draft.take())        // later keys of the same pause find no draft
+        let resumed = held.resume(into: &draft)
+        #expect(resumed)
+        #expect(draft.text == "你好" && draft.caret == 2)
+        _ = draft.take()
+        let again = held.resume(into: &draft)
+        #expect(!again && draft.isEmpty)
+    }
+
+    @Test func leavingTheFieldDropsIt() {
+        var held = HeldDraft(), draft = DraftBuffer()
+        held.hold("你好")
+        held.fieldLeft()
+        let resumed = held.resume(into: &draft)
+        #expect(!resumed && draft.isEmpty)
+    }
+
+    @Test func neverReplacesALaterDraft() {
+        var held = HeldDraft(), draft = DraftBuffer()
+        held.hold("旧")
+        _ = draft.append("新")
+        let resumed = held.resume(into: &draft)
+        #expect(!resumed && draft.text == "新")
+    }
+}
