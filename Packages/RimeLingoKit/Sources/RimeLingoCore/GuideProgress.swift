@@ -1,0 +1,84 @@
+public import Foundation
+
+/// What the first-run guide will write.
+public struct SetupChoices: Codable, Equatable, Sendable {
+    public var schema = "rime_ice"
+    public var pageSize = 7
+    public var layout = "linear"
+    public var traditional = false
+    public var aiActions = false
+    public var stats = false
+    public var samplePhrases = true
+    public var importSquirrel = false
+
+    public init() {}
+
+    /// The choices of a guide left earlier, on top of the configuration as it is now:
+    /// what the user had picked stays, everything left alone follows the current settings.
+    public static func resumed(saved: SetupChoices, savedInitial: SetupChoices, current: SetupChoices) -> SetupChoices {
+        var result = current
+        func keep<Value: Equatable>(_ key: WritableKeyPath<SetupChoices, Value>) {
+            if saved[keyPath: key] != savedInitial[keyPath: key] { result[keyPath: key] = saved[keyPath: key] }
+        }
+        keep(\.schema)
+        keep(\.pageSize)
+        keep(\.layout)
+        keep(\.traditional)
+        keep(\.aiActions)
+        keep(\.stats)
+        keep(\.samplePhrases)
+        keep(\.importSquirrel)
+        return result
+    }
+}
+
+/// How things were before the guide was run again, so leaving it changes nothing.
+public struct GuideUndo: Codable, Equatable, Sendable {
+    public var schemas: [String]
+    /// Nil: the user had not set it, the default applied.
+    public var pageSize: Int?
+    public var layout: String?
+    public var traditional: Bool
+    public var aiActions: Bool
+    public var stats: Bool
+    /// Apps the guide gave options to; they had none before.
+    public var addedApps: [String] = []
+
+    public init(schemas: [String], pageSize: Int?, layout: String?, traditional: Bool, aiActions: Bool, stats: Bool) {
+        self.schemas = schemas
+        self.pageSize = pageSize
+        self.layout = layout
+        self.traditional = traditional
+        self.aiActions = aiActions
+        self.stats = stats
+    }
+}
+
+/// Where the guide is, kept until it ends: closing the window or an update reopening the
+/// app resumes it there.
+public struct GuideProgress: Codable, Equatable, Sendable {
+    public var step: Int
+    public var choices: SetupChoices
+    public var initial: SetupChoices
+    /// Set when the guide is being run again.
+    public var undo: GuideUndo?
+
+    public init(step: Int, choices: SetupChoices, initial: SetupChoices, undo: GuideUndo?) {
+        self.step = step
+        self.choices = choices
+        self.initial = initial
+        self.undo = undo
+    }
+
+    private static let key = "onboarding.progress"
+
+    public static func load(_ defaults: UserDefaults = .standard) -> GuideProgress? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(GuideProgress.self, from: $0) }
+    }
+
+    public func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
+
+    public static func clear(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+}

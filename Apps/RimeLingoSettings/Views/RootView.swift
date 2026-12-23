@@ -132,7 +132,7 @@ struct RootView: View {
                 }
         }
         .tint(Theme.accent)
-        .onboardingHost(bypassed: selection == .about)
+        .onboardingHost(bypassed: selection == .about) { selection = .overview }
         .themeImportHost(model)
         .updatePromptHost(model)
         .overlay(alignment: .bottom) { ErrorBanner() }

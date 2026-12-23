@@ -16,6 +16,8 @@ struct OnboardingView: View {
     @Binding var initial: Choices
     @Binding var loaded: Bool
     @Binding var applying: Bool
+    /// Set while the guide is being run again: how to leave it with nothing changed.
+    @Binding var undo: GuideUndo?
     let finish: () -> Void
 
     enum Step: Int, CaseIterable {
@@ -49,16 +51,7 @@ struct OnboardingView: View {
     }
 
     /// What the guide will write. Seeded from the current configuration.
-    struct Choices: Equatable {
-        var schema = "rime_ice"
-        var pageSize = 7
-        var layout = "linear"
-        var traditional = false
-        var aiActions = false
-        var stats = false
-        var samplePhrases = true
-        var importSquirrel = false
-    }
+    typealias Choices = SetupChoices
 
     /// Sample phrases the practice step teaches with (in the phrase table until the guide ends).
     static let samples: [(code: String, text: String, title: String)] = [
@@ -91,7 +84,11 @@ struct OnboardingView: View {
         // A sheet does not inherit the window's tint.
         .tint(Theme.accent)
         .background(WindowReader { OnboardingWindow.window = $0 })
-        .onChange(of: step) { OnboardingWindow.fit(preferredSize, animated: !reduceMotion) }
+        .onChange(of: step) {
+            OnboardingWindow.fit(preferredSize, animated: !reduceMotion)
+            remember()
+        }
+        .onChange(of: choices) { remember() }
         .onChange(of: model.appScanPhase) { if step == .apps { OnboardingWindow.fit(preferredSize, animated: !reduceMotion) } }
         .task {
             try? await Task.sleep(for: .milliseconds(80))
@@ -138,6 +135,13 @@ struct OnboardingView: View {
 
     private var footer: some View {
         HStack {
+            if undo != nil {
+                // Once the choices are applied, leaving takes them back.
+                Button(step.rawValue > Step.smart.rawValue ? "还原并退出" : "退出引导") { leave() }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .help("这次引导里改过的设置改回原样")
+                    .disabled(applying)
+            }
             if step != .done {
                 Button("返回") { go(-1) }.buttonStyle(.borderless).disabled(step == .enable)
             }
@@ -168,7 +172,10 @@ struct OnboardingView: View {
     private func primaryAction() {
         switch step {
         case .apps:
-            if model.appScanPhase == .review { model.applyAppSuggestions() }
+            if model.appScanPhase == .review {
+                undo?.addedApps += model.appSuggestions.filter(\.selected).map(\.option.bundleID)
+                model.applyAppSuggestions()
+            }
             go(1)
         case .smart: Task { await apply() }
         case .done: end()
@@ -185,7 +192,9 @@ struct OnboardingView: View {
             defer { applying = false }
             guard await model.restoreBackup(backup) else { return }
             // The steps ahead show what came with the backup.
+            GuideProgress.clear()
             loaded = false
+            undo = nil
             load()
             // Squirrel's files on this Mac would replace what was just restored.
             choices.importSquirrel = false
@@ -199,6 +208,17 @@ struct OnboardingView: View {
         finish()
     }
 
+    /// Leaves a guide that is being run again, with everything as it was before.
+    private func leave() {
+        if let undo { model.undoGuide(undo) }
+        end()
+    }
+
+    private func remember() {
+        guard loaded else { return }
+        GuideProgress(step: step.rawValue, choices: choices, initial: initial, undo: undo).save()
+    }
+
     private func go(_ delta: Int) {
         guard let next = Step(rawValue: step.rawValue + delta) else { return }
         forward = delta > 0
@@ -207,7 +227,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private func content(for step: Step) -> some View {
         switch step {
-        case .welcome: WelcomeStep(start: { go(1) }, restore: restore, skip: end, activity: applying ? model.backupActivity ?? "正在恢复…" : nil)
+        case .welcome: WelcomeStep(start: { go(1) }, restore: restore, skip: undo == nil ? end : leave, rerun: undo != nil, activity: applying ? model.backupActivity ?? "正在恢复…" : nil)
         default:
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -248,6 +268,15 @@ struct OnboardingView: View {
         current.importSquirrel = model.squirrelDirExists && !model.hasImported
         choices = current
         initial = current
+        guard let saved = GuideProgress.load() else {
+            if UserDefaults.standard.bool(forKey: RerunOnboardingButton.key) { undo = model.guideUndo() }
+            return
+        }
+        choices = .resumed(saved: saved.choices, savedInitial: saved.initial, current: current)
+        undo = saved.undo
+        step = Step(rawValue: saved.step) ?? .welcome
+        // The phrases to practise with were taken out when the guide was left.
+        if step == .practice, choices.samplePhrases { model.addSamplePhrases(Self.samples) }
     }
 
     /// Writes what changed, then lets auto-deploy apply it while the user practises.
@@ -283,6 +312,7 @@ private struct WelcomeStep: View {
     let start: () -> Void
     let restore: () -> Void
     let skip: () -> Void
+    let rerun: Bool
     /// Said while a backup is being restored.
     var activity: String?
 
@@ -320,8 +350,8 @@ private struct WelcomeStep: View {
                     Button("有备份文件？从备份恢复", action: restore)
                         .help("选一个备份文件，恢复后接着设置")
                 }
-                Button("跳过引导，直接打开设置", action: skip)
-                    .help("之后可以在「关于」里重新运行")
+                Button(rerun ? "退出引导" : "跳过引导，直接打开设置", action: skip)
+                    .help(rerun ? "设置保持原样" : "之后可以在「关于」里重新运行")
             }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
                 .opacity(shown ? 1 : 0)
@@ -1078,19 +1108,24 @@ private struct AmbientGlow: View {
 /// Mac apps greet a new user; the settings appear once it is done. 「关于」 can run it again.
 private struct OnboardingHost: ViewModifier {
     var bypassed = false
+    /// Takes the window off 「关于」, which stays in front of the guide.
+    var reveal: () -> Void = {}
     // Visiting About may remove the guide view; keep its progress and unsaved choices here.
     @State private var step: OnboardingView.Step = .welcome
     @State private var choices = OnboardingView.Choices()
     @State private var initial = OnboardingView.Choices()
     @State private var loaded = false
     @State private var applying = false
+    @State private var undo: GuideUndo?
     @AppStorage("onboarding.completed") private var completed = false
     @State private var presented = OnboardingHost.shouldShow(completed: UserDefaults.standard.bool(forKey: "onboarding.completed"))
 
     func body(content: Content) -> some View {
         ZStack {
             if presented && !bypassed {
-                OnboardingView(step: $step, choices: $choices, initial: $initial, loaded: $loaded, applying: $applying) {
+                OnboardingView(step: $step, choices: $choices, initial: $initial, loaded: $loaded, applying: $applying, undo: $undo) {
+                    GuideProgress.clear()
+                    UserDefaults.standard.removeObject(forKey: RerunOnboardingButton.key)
                     completed = true
                     withAnimation(.easeInOut(duration: 0.35)) { presented = false }
                     OnboardingWindow.restore()
@@ -1112,6 +1147,8 @@ private struct OnboardingHost: ViewModifier {
                 initial = OnboardingView.Choices()
                 loaded = false
                 applying = false
+                undo = nil
+                reveal()
                 withAnimation(.easeInOut(duration: 0.35)) { presented = true }
             }
         }
@@ -1126,15 +1163,22 @@ private struct OnboardingHost: ViewModifier {
 }
 
 extension View {
-    func onboardingHost(bypassed: Bool = false) -> some View { modifier(OnboardingHost(bypassed: bypassed)) }
+    func onboardingHost(bypassed: Bool = false, reveal: @escaping () -> Void = {}) -> some View {
+        modifier(OnboardingHost(bypassed: bypassed, reveal: reveal))
+    }
 }
 
 /// 「新手引导」 in 关于.
 struct RerunOnboardingButton: View {
+    static let key = "onboarding.rerun"
     @AppStorage("onboarding.completed") private var completed = false
 
     var body: some View {
-        Button("重新运行") { completed = false }
+        Button("重新运行") {
+            GuideProgress.clear()
+            UserDefaults.standard.set(true, forKey: Self.key)
+            completed = false
+        }
     }
 }
 

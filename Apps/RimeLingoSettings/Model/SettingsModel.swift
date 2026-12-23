@@ -140,6 +140,40 @@ final class SettingsModel {
         UserDefaults.standard.removeObject(forKey: Self.practiceTableKey)
     }
 
+    /// The settings the guide writes, as they are now.
+    func guideUndo() -> GuideUndo {
+        func customized(_ id: String) -> ConfigValue? {
+            guard let setting = setting(id), isCustomized(setting) else { return nil }
+            return value(setting)
+        }
+        let features = features
+        var pageSize: Int?, layout: String?
+        if case let .int(size)? = customized("menu.page_size") { pageSize = size }
+        if case let .string(name)? = customized("appearance.candidate_list_layout") { layout = name }
+        return GuideUndo(schemas: enabledSchemas, pageSize: pageSize, layout: layout,
+                         traditional: features.traditional, aiActions: features.aiPolish, stats: features.usageStats)
+    }
+
+    func undoGuide(_ undo: GuideUndo) {
+        if enabledSchemas != undo.schemas { setEnabledSchemas(undo.schemas) }
+        func putBack(_ id: String, _ before: ConfigValue?) {
+            guard let setting = setting(id) else { return }
+            if let before {
+                if value(setting) != before { set(before, for: setting) }
+            } else if isCustomized(setting) {
+                reset(setting)
+            }
+        }
+        putBack("menu.page_size", undo.pageSize.map { .int($0) })
+        putBack("appearance.candidate_list_layout", undo.layout.map { .string($0) })
+        updateFeatures {
+            $0.traditional = undo.traditional
+            $0.aiPolish = undo.aiActions
+            $0.usageStats = undo.stats
+        }
+        for bundleID in undo.addedApps { removeAppOption(bundleID) }
+    }
+
     // MARK: - Status
 
     var isInstalled: Bool { Locations.inputMethodApp != nil }
