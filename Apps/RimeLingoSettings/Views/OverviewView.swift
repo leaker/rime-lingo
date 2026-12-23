@@ -327,7 +327,7 @@ struct VersionFooter: View {
         if let notice = model.updateNotice {
             parts.append(notice)
         } else if let failure = state.failure?.failure {
-            parts.append("更新失败：\(failure.errorDescription ?? failure.code)")
+            parts.append(failure.statusLine)
         } else if let text = state.statusText(developmentBuild: isManualOnly) {
             parts.append(text)
         }

@@ -263,12 +263,12 @@ final class UpdateService {
             await coordinator.acknowledgeFailure()
             InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
             let reason = failure.errorDescription ?? failure.code
-            return say("灵译输入法更新失败", body: reason, inline: "更新失败：\(reason)")
+            return say(failure.noticeTitle, body: reason, inline: failure.statusLine)
         }
         guard let failure = await coordinator.takeFailureNotice() else { return }
         InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
         let reason = failure.errorDescription ?? failure.code
-        say("灵译输入法更新失败", body: reason, inline: "更新失败：\(reason)")
+        say(failure.noticeTitle, body: reason, inline: failure.statusLine)
     }
 
     /// Tells the user what they asked about or are waiting for: a banner, or the panel at

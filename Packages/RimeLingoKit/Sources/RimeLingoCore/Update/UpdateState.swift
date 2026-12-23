@@ -108,6 +108,20 @@ public enum UpdateFailure: Error, Equatable, Sendable, LocalizedError {
         }
     }
 
+    /// The line Settings shows for it. A release this macOS cannot run is nothing gone
+    /// wrong, so it is stated as it is.
+    public var statusLine: String {
+        let reason = errorDescription ?? code
+        if case .unsupportedSystem = self { return reason }
+        return "更新失败：\(reason)"
+    }
+
+    /// The title of the notification that reports it.
+    public var noticeTitle: String {
+        if case .unsupportedSystem = self { return "新版本不支持这台 Mac 的系统" }
+        return "灵译输入法更新失败"
+    }
+
     public var errorDescription: String? {
         switch self {
         case .notConfigured: "尚未配置更新签名"

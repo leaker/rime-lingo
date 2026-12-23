@@ -1458,7 +1458,7 @@ final class SettingsModel {
         case .installed:
             updateNotice = nil
             await reopenSettings()
-        case let .failed(failure): updateNotice = "更新失败：\(failure.errorDescription ?? failure.code)"
+        case let .failed(failure): updateNotice = failure.statusLine
         case .deferred, .notReady: updateNotice = nil
         }
     }

@@ -44,3 +44,12 @@ struct UpdateMenuEntryTests {
         #expect(entry(state(.installing, release: "0.3.0")) == .init(title: "检查更新", action: .check))
     }
 }
+
+@Suite struct UpdateFailureLineTests {
+    @Test func aTooNewReleaseIsStatedNotReportedAsAFault() {
+        let failure = UpdateFailure.unsupportedSystem("99.0")
+        #expect(failure.statusLine == "新版本需要 macOS 99.0 或更高版本")
+        #expect(failure.noticeTitle == "新版本不支持这台 Mac 的系统")
+        #expect(UpdateFailure.busy.statusLine == "更新失败：另一项更新正在进行")
+    }
+}
