@@ -333,6 +333,7 @@ private struct ModelServiceRow: View {
                         .help("结束翻译模型并释放内存。下次翻译时会重新载入。")
                 } else if selected != nil {
                     Button("现在载入") { library.loadService() }.controlSize(.small).fixedSize()
+                        .disabled(selected?.fits() == false)
                 }
             }
         }
@@ -352,7 +353,7 @@ private struct ModelServiceRow: View {
         switch library.service.phase {
         case .loading: return "载入内存后会先试译一句，通常要几秒到二十秒左右。"
         case .ready:
-            let memory = running.map { "占用约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file)) 内存。" } ?? ""
+            let memory = running.map { "已载入内存（模型文件约 \(ByteCountFormatter.string(fromByteCount: $0.byteCount, countStyle: .file))）。" } ?? ""
             return memory + (TranslationModelUpkeep.stopsAfterTranslating(model.features)
                 ? "随时可以翻译。关闭翻译后会停止它并释放内存。" : "随时可以翻译。关闭「实时翻译」会停止它并释放内存。")
         case .stopped:
@@ -384,7 +385,10 @@ struct LocalModelRow: View {
             ModelChoiceRow(
                 title: translationModel.name,
                 badge: isRecommended ? "推荐用于这台 Mac" : nil,
-                detail: detail, isSelected: isSelected, isEnabled: state == .ready, select: choose
+                // A model this Mac has too little memory for is not started from anywhere;
+                // the detail line says why.
+                detail: detail, isSelected: isSelected, isEnabled: state == .ready && (isSelected || translationModel.fits()),
+                select: choose
             ) { action(state) }
             if let download = library.downloads[translationModel.id] {
                 HStack(spacing: 12) {
@@ -425,14 +429,14 @@ struct LocalModelRow: View {
                     Button("删除…", action: askToDelete)
                 case let .partial(bytes):
                     HStack(spacing: 8) {
-                        Button("继续下载", action: download).help("已下载 \(size(bytes))")
+                        Button("继续下载", action: download).help("已下载 \(size(bytes))").disabled(!translationModel.fits())
                         Button { library.delete(translationModel) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless).help("删除已下载的部分").accessibilityLabel("删除已下载的部分")
                     }
                 case .absent:
                     // The one to begin with, until the user has chosen.
                     if isRecommended, model.features.translationModel.isEmpty {
-                        Button("下载并使用", action: download).buttonStyle(.borderedProminent)
+                        Button("下载并使用", action: download).buttonStyle(.borderedProminent).disabled(!translationModel.fits())
                     } else {
                         Button("下载", action: download).disabled(!translationModel.fits())
                     }
