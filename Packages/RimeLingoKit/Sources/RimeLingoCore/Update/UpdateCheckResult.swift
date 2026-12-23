@@ -43,6 +43,40 @@ public enum UpdateCheckResult: Equatable, Sendable {
     }
 }
 
+extension UpdateState {
+    /// How long after a check its answer still counts as today's: automatic checks run once
+    /// a day, and one that finds no network leaves no trace but the age of the last one.
+    static let checkStaysCurrent: TimeInterval = 48 * 3600
+
+    /// What Settings says about the updater while nothing it was asked for is going on.
+    /// `developmentBuild`: only installs what the user fetches by hand.
+    public func statusText(developmentBuild: Bool, now: Date = Date()) -> String? {
+        let version = release?.version ?? "新版本"
+        return switch phase {
+        case .downloading:
+            // Without a number nothing is being transferred: the last try was cut off, or
+            // the download is still to come.
+            progress.map { "正在下载 \(version)（\(Int(($0 * 100).rounded(.down)))%）" }
+                ?? (automaticUpdates && !developmentBuild
+                    ? "\(version) 还没有下载完，稍后自动重试；也可以点「检查更新」马上下载"
+                    : "发现 \(version)，点「检查更新」开始下载")
+        case .ready where developmentBuild: "正式版 \(version) 已就绪，点「立即安装」"
+        case .ready where automaticUpdates: "\(version) 已就绪，空闲时自动安装"
+        case .ready: "\(version) 已就绪，点「立即安装」"
+        case .installing: "正在安装…"
+        case .restartPending: "\(installed?.version ?? "新版本") 已安装，等待输入法重新启动"
+        case .idle, .failed:
+            if let lastCheck, !developmentBuild {
+                now.timeIntervalSince(lastCheck) < Self.checkStaysCurrent
+                    ? "已是最新版本"
+                    : automaticUpdates ? "之后没有连上更新服务器，请检查网络后点「检查更新」" : "自动更新已关闭，点「检查更新」看有没有新版本"
+            } else {
+                nil
+            }
+        }
+    }
+}
+
 extension UpdateCheckResult {
     /// The headline of the answer, the same in Settings' alert and in the input method's
     /// notification. `developmentBuild`: any release replaces the running build.

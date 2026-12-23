@@ -63,3 +63,33 @@ struct UpdateCheckResultTests {
         #expect(UpdateCheckResult(installed, asked: asked) == .restartPending(version: "0.4.0"))
     }
 }
+
+struct UpdateStatusTextTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func state(_ phase: UpdateState.Phase, checked age: TimeInterval? = 3600, progress: Double? = nil, automatic: Bool = true) -> UpdateState {
+        var state = UpdateState()
+        state.phase = phase
+        state.lastCheck = age.map { now.addingTimeInterval(-$0) }
+        state.progress = progress
+        state.automaticUpdates = automatic
+        return state
+    }
+
+    /// An automatic check without a network is not recorded; only the age of the last one tells.
+    @Test func anOldAnswerIsNotTakenForToday() {
+        #expect(state(.idle).statusText(developmentBuild: false, now: now) == "已是最新版本")
+        let old = state(.idle, checked: 10 * 86400)
+        #expect(old.statusText(developmentBuild: false, now: now)?.contains("没有连上") == true)
+        let off = state(.idle, checked: 10 * 86400, automatic: false)
+        #expect(off.statusText(developmentBuild: false, now: now)?.contains("自动更新已关闭") == true)
+        #expect(state(.idle, checked: nil).statusText(developmentBuild: false, now: now) == nil)
+    }
+
+    @Test func onlyARunningDownloadIsCalledOne() {
+        #expect(state(.downloading, progress: 0.456).statusText(developmentBuild: false, now: now) == "正在下载 新版本（45%）")
+        #expect(state(.downloading).statusText(developmentBuild: false, now: now)?.contains("还没有下载完") == true)
+        #expect(state(.downloading, automatic: false).statusText(developmentBuild: false, now: now)?.contains("点「检查更新」") == true)
+        #expect(state(.ready, automatic: false).statusText(developmentBuild: false, now: now) == "新版本 已就绪，点「立即安装」")
+    }
+}

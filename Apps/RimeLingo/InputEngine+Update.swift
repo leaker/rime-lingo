@@ -267,7 +267,8 @@ final class UpdateService {
         }
         guard let failure = await coordinator.takeFailureNotice() else { return }
         InputEngine.shared.logger.error("update failed: \(failure.code, privacy: .public)")
-        Task { await notify(title: "灵译输入法更新失败", body: failure.errorDescription) }
+        let reason = failure.errorDescription ?? failure.code
+        say("灵译输入法更新失败", body: reason, inline: "更新失败：\(reason)")
     }
 
     /// Tells the user what they asked about or are waiting for: a banner, or the panel at

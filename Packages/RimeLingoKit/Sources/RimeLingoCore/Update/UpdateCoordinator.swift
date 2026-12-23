@@ -234,6 +234,7 @@ public actor UpdateCoordinator {
                 let partial = updates.archive(file.name + ".part")
                 try fs.removeItem(at: partial)
                 reportedProgress = -1
+                mutate { $0.progress = 0 }
                 do {
                     try await transport.download(from: UpdateConfiguration.assetURL(version: release.version, name: file.name),
                                                  to: partial, maxBytes: file.size,

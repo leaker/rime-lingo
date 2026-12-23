@@ -1064,12 +1064,18 @@ final class SettingsModel {
                 try? await Task.sleep(for: .milliseconds(600))
             }
             let editing = NSApp.windows.contains { $0.attachedSheet != nil }
-            if !hasPendingChanges, deployState != .deploying, !editing {
+            if !hasPendingChanges, deployState != .deploying, !editing, !isTransferring {
                 await reopenSettings()
             } else {
                 reopenForVersion = version
             }
         }
+    }
+
+    /// Files are being fetched or written by this app; quitting would cut that short.
+    var isTransferring: Bool {
+        TranslationModelLibrary.shared.isDownloading || !packageActivity.isEmpty
+            || subscriptionActivity != nil || backupActivity != nil
     }
 
     /// Covers an update installed while this app was not listening.

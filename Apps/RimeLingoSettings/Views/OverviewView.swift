@@ -195,7 +195,7 @@ struct UpdateCard: View {
                 Image(systemName: "arrow.triangle.2.circlepath.circle.fill").font(.title).foregroundStyle(Theme.accentText)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("输入法已更新到 \(version)").font(.headline)
-                    Text("重新打开设置以使用新版本").font(.callout).foregroundStyle(Theme.secondaryText)
+                    Text(model.isTransferring ? "等正在进行的下载完成后，再重新打开设置" : "重新打开设置以使用新版本").font(.callout).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer()
                 Button("重新打开") { Task { await model.reopenSettings() } }
@@ -285,17 +285,8 @@ struct VersionFooter: View {
             parts.append(notice)
         } else if let failure = state.failure?.failure {
             parts.append("更新失败：\(failure.errorDescription ?? failure.code)")
-        } else {
-            switch state.phase {
-            case .downloading:
-                let version = state.release?.version ?? ""
-                parts.append(state.progress.map { "正在下载 \(version)（\(Int($0 * 100))%）" } ?? "正在下载 \(version)")
-            case .ready where isManualOnly: parts.append("正式版 \(state.release?.version ?? "") 已就绪，点「立即安装」")
-            case .ready: parts.append("\(state.release?.version ?? "新版本") 已就绪，空闲时自动安装")
-            case .installing: parts.append("正在安装…")
-            case .restartPending: parts.append("\(state.installed?.version ?? "新版本") 已安装，等待输入法重新启动")
-            case .idle, .failed: if state.lastCheck != nil, !isManualOnly { parts.append("已是最新版本") }
-            }
+        } else if let text = state.statusText(developmentBuild: isManualOnly) {
+            parts.append(text)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
