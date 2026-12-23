@@ -11,8 +11,8 @@ public struct QuickMenu: Sendable, Equatable {
         /// Commit this text and keep the menu open (several symbols in a row).
         case insertAndStay(String)
         case openSettings(pane: String?)
-        /// Turn live translation on or off.
-        case toggleLiveTranslation
+        /// Turn live translation on with this language, or off (nil).
+        case liveTranslation(TranslationTarget?)
         /// Run an AI action on the draft, the selection or the text just typed.
         case text(TextActionKind)
         /// Not available: show the message, stay on the page.
@@ -31,7 +31,7 @@ public struct QuickMenu: Sendable, Equatable {
     }
 
     public enum PageID: Sendable, Equatable {
-        case root, phrases, symbols, symbolCategory(String), frequentWords, emojis, ai
+        case root, phrases, symbols, symbolCategory(String), frequentWords, emojis, ai, live
     }
 
     public struct Item: Sendable, Equatable {
@@ -234,6 +234,8 @@ public struct QuickMenu: Sendable, Equatable {
         public var liveTranslationOn: Bool?
         /// The languages the user translates into.
         public var languages: [TranslationTarget] = []
+        /// The key of each language that has one, as shown, by language code.
+        public var languageKeys: [String: String] = [:]
         /// Names of the user's custom AI actions.
         public var customActions: [String]
         /// The user's 常用语 categories (证件, 手机号, 地址…).
@@ -277,8 +279,12 @@ public struct QuickMenu: Sendable, Equatable {
                 Item("表情", symbol: "face.smiling", action: .open(.emojis)),
                 Item("设置", symbol: "gearshape", selectionKey: 0, action: .openSettings(pane: nil))
             ]
-            if let on = content.liveTranslationOn {
-                items.insert(Item(on ? "关闭翻译" : "实时翻译", symbol: "character.bubble", action: .toggleLiveTranslation), at: 4)
+            // Off is one key. On asks for the language when the user has several.
+            if content.liveTranslationOn == true {
+                items.insert(Item("关闭翻译", symbol: "character.bubble", action: .liveTranslation(nil)), at: 4)
+            } else if content.liveTranslationOn == false, let first = content.languages.first {
+                let action: Action = content.languages.count > 1 ? .open(.live) : .liveTranslation(first)
+                items.insert(Item("实时翻译", symbol: "character.bubble", action: action), at: 4)
             }
             var page = Page(id: id, title: "灵译", layout: .grid, items: items, emptyMessage: "")
             // AI is the main action: Space opens it, digits pick the rest. When AI is off
@@ -309,6 +315,12 @@ public struct QuickMenu: Sendable, Equatable {
             }
             items.append(Item("添加自定义动作…", symbol: "plus", action: .openSettings(pane: "ai")))
             return Page(id: id, title: "AI 处理   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
+        case .live:
+            let items = content.languages.map {
+                Item("译成\($0.displayName)", detail: content.languageKeys[$0.code] ?? "", symbol: "character.bubble",
+                     action: .liveTranslation($0))
+            }
+            return Page(id: id, title: "实时翻译   按数字选择 · Esc 返回", layout: .list, items: items, emptyMessage: "")
         case .phrases:
             // The user's categories first, then the custom phrase table as a last tab.
             var page = Page(id: id, title: "常用语", layout: .list, items: [], emptyMessage: "还没有常用语：按回车打开设置，添加分类和内容")

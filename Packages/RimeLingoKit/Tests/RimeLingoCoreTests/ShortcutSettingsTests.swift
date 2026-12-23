@@ -484,6 +484,26 @@ struct ShortcutSettingsTests {
             canSubmit: false, canRetry: status == .failed || status == .overLimit, showsPanel: true)
     }
 
+    /// The input menu has a line for every language, shortcut or not, and while translation
+    /// is on, off first and then the other languages.
+    @Test func theInputMenuOffersEveryLanguage() {
+        typealias Entry = ShortcutBindings.LiveMenuEntry
+        let three = bindings { $0.addTranslationLanguage(Self.french) }
+        #expect(three.liveMenuEntries(active: nil) == [
+            Entry(title: "开启实时翻译：英语", keys: "⌃⌥⌘E", target: .english),
+            Entry(title: "开启实时翻译：日语", keys: "⌃⌥⌘J", target: .japanese),
+            Entry(title: "开启实时翻译：法语", keys: "", target: Self.french)
+        ])
+        #expect(three.liveMenuEntries(active: .japanese) == [
+            Entry(title: "关闭实时翻译（日语）", keys: "⌃⌥⌘J", target: nil),
+            Entry(title: "改为译成英语", keys: "⌃⌥⌘E", target: .english),
+            Entry(title: "改为译成法语", keys: "", target: Self.french)
+        ])
+        let none = bindings { $0.translationLanguages = [] }
+        #expect(none.liveMenuEntries(active: nil).isEmpty)
+        #expect(customised.liveMenuEntries(active: nil).map(\.keys) == ["⌃⌥⌘T", ""])
+    }
+
     @Test func theStartedHintNamesTheKeysInEffect() {
         #expect(bindings().liveStartedHint(for: .english) == TranslationHint(
             targetLabel: "英语", title: "实时翻译已开启", keys: "↩ 上屏原文   ⌥↩ 上屏译文   ⌃⌥⌘E 关闭", duration: .seconds(3)))

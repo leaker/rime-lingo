@@ -288,8 +288,44 @@ public struct ShortcutBindings: Sendable, Equatable {
     }
 
     /// Whether live translation may stay on with `target`: the language is in the list. It
-    /// needs no shortcut: the input menu and the quick menu turn the mode off as well.
+    /// needs no shortcut: the input menu and the quick menu turn the mode on and off as well.
     public func sustainsLive(_ target: TranslationTarget) -> Bool { languages.contains(target) }
+
+    // MARK: - Menus
+
+    /// One line of the input menu that turns live translation on, off or to another language.
+    public struct LiveMenuEntry: Sendable, Equatable {
+        public var title: String
+        /// The key that does the same, as shown; empty when the language has none.
+        public var keys: String
+        /// The language it turns translation on with or over to; nil turns it off.
+        public var target: TranslationTarget?
+
+        public init(title: String, keys: String, target: TranslationTarget?) {
+            self.title = title
+            self.keys = keys
+            self.target = target
+        }
+    }
+
+    /// The key of a language as a menu shows it; empty when it has none.
+    public func shownKeys(for target: TranslationTarget) -> String {
+        let shortcut = self[.language(target)]
+        return shortcut.isEmpty ? "" : HotkeyFormatter.display(shortcut)
+    }
+
+    /// What the input menu offers for live translation: every language of the user while it
+    /// is off; turning it off and then the other languages while it is on. A language needs
+    /// no shortcut to be here, which makes the menus the way to it.
+    public func liveMenuEntries(active: TranslationTarget?) -> [LiveMenuEntry] {
+        guard let active else {
+            return languages.map { .init(title: "开启实时翻译：\($0.displayName)", keys: shownKeys(for: $0), target: $0) }
+        }
+        return [LiveMenuEntry(title: "关闭实时翻译（\(active.displayName)）", keys: shownKeys(for: active), target: nil)]
+            + languages.filter { $0 != active }.map {
+                .init(title: "改为译成\($0.displayName)", keys: shownKeys(for: $0), target: $0)
+            }
+    }
 
     // MARK: - Hints
 

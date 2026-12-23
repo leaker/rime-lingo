@@ -50,29 +50,43 @@ extension RimeLingoInputController {
         case .stopBlocked:
             liveEngine.showStatus(LiveSubmitBlock.composing.message)
         case let .switchTarget(target):
-            DebugLog.write("live switch target=\(target.code)")
-            liveEngine.liveTarget = target
-            liveEngine.prepareTranslationModel()
-            live?.targetPressed(target)
-            // With text to translate the preview shows the new target itself.
-            if live?.session?.snapshot.showsPanel != true {
-                liveEngine.showTranslationHint(ShortcutBindings.liveSwitchedHint(to: target))
-            }
+            switchLive(to: target)
         }
         return true
     }
 
-    /// The menus' entry: on with the first of the user's languages, or off.
-    func toggleLiveTranslation(client: (any IMKTextInput)?) {
-        guard liveEngine.liveTarget == nil else {
+    /// The menus' entries: on with `target`, over to it while another language is on, or off
+    /// (nil). A language needs no shortcut for this.
+    func setLiveTranslation(_ target: TranslationTarget?, client: (any IMKTextInput)?) {
+        guard let target else {
+            guard liveEngine.liveTarget != nil else { return }
             // Chosen in a menu with candidates open: the highlighted one is put in first, as for
             // the other items there.
             _ = commitForAction(client: client)
             return exitLive(client: client)
         }
-        guard liveEngine.features.liveTranslation, let target = liveEngine.shortcutBindings.languages.first,
+        guard liveEngine.features.liveTranslation, liveEngine.shortcutBindings.languages.contains(target),
               !blockedBySecureContext(client: client) else { return }
-        startLive(target, announce: true)
+        // As a language shortcut reads the mode in this field.
+        let active = LiveFieldPolicy.toggleTarget(
+            mode: liveEngine.liveTarget, sessionActive: live != nil, appExempt: draftLayerExempt)
+        if active == nil {
+            startLive(target, announce: true)
+        } else if active != target {
+            switchLive(to: target)
+        }
+    }
+
+    /// The mode goes on with another language, and a draft is translated again.
+    private func switchLive(to target: TranslationTarget) {
+        DebugLog.write("live switch target=\(target.code)")
+        liveEngine.liveTarget = target
+        liveEngine.prepareTranslationModel()
+        live?.targetPressed(target)
+        // With text to translate the preview shows the new target itself.
+        if live?.session?.snapshot.showsPanel != true {
+            liveEngine.showTranslationHint(ShortcutBindings.liveSwitchedHint(to: target))
+        }
     }
 
     private var liveTextClient: (any IMKTextInput)? { client() }

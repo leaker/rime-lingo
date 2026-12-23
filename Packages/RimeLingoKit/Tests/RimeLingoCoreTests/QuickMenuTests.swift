@@ -142,14 +142,37 @@ struct QuickMenuTests {
 
     @Test func liveTranslationIsInTheMenuWhileItIsAvailable() {
         var content = QuickMenu.Content()
-        #expect(!QuickMenu(content: content).page.items.contains { $0.action == .toggleLiveTranslation })
+        #expect(QuickMenu(content: content).page.items.count == 5)
         content.liveTranslationOn = false
+        content.languages = [.english]
         var menu = QuickMenu(content: content)
         #expect(menu.page.items.map(\.title) == ["常用语", "符号", "高频词", "表情", "实时翻译", "设置"])
-        #expect(menu.handle(.digit(5)) == .perform(.toggleLiveTranslation))
+        #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(.english)))
         #expect(menu.handle(.digit(0)) == .perform(.openSettings(pane: nil)))
         content.liveTranslationOn = true
-        #expect(QuickMenu(content: content).page.items[4].title == "关闭翻译")
+        menu = QuickMenu(content: content)
+        #expect(menu.page.items[4].title == "关闭翻译")
+        #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(nil)))
+    }
+
+    /// With several languages the menu asks which one, shortcut or not; off stays one key.
+    @Test func liveTranslationAsksForTheLanguageWhenThereAreSeveral() throws {
+        let korean = try #require(TranslationTarget(code: "ko"))
+        var content = QuickMenu.Content()
+        content.liveTranslationOn = false
+        content.languages = [.english, .japanese, korean]
+        content.languageKeys = ["en": "⌃⌥⌘E", "ja": "⌃⌥⌘J", "ko": ""]
+        var menu = QuickMenu(content: content)
+        #expect(menu.handle(.digit(5)) == .show)
+        #expect(menu.page.id == .live)
+        #expect(menu.page.items.map(\.title) == ["译成英语", "译成日语", "译成韩语"])
+        #expect(menu.page.items.map(\.detail) == ["⌃⌥⌘E", "⌃⌥⌘J", ""])
+        #expect(menu.handle(.digit(3)) == .perform(.liveTranslation(korean)))
+        #expect(menu.handle(.back) == .show)
+        #expect(menu.page.id == .root)
+        content.liveTranslationOn = true
+        menu = QuickMenu(content: content)
+        #expect(menu.handle(.digit(5)) == .perform(.liveTranslation(nil)))
     }
 
     @Test func aSentenceStaysLongerThanAWord() {

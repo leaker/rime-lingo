@@ -102,6 +102,9 @@ extension RimeLingoInputController {
         // Nothing typed or selected: no AI entry (there is nothing for it to work on).
         content.hasActionTarget = hasActionTarget(client: client)
         content.languages = engine.shortcutBindings.languages
+        content.languageKeys = Dictionary(uniqueKeysWithValues: content.languages.map {
+            ($0.code, engine.shortcutBindings.shownKeys(for: $0))
+        })
         if engine.features.liveTranslation, engine.liveTarget != nil || !content.languages.isEmpty {
             content.liveTranslationOn = engine.liveTarget != nil
         }
@@ -256,9 +259,9 @@ extension RimeLingoInputController {
                     return true
                 }
                 startAction(kind, client: client, committed: commitForAction(client: client))
-            case .toggleLiveTranslation:
+            case let .liveTranslation(target):
                 closeMenu()
-                toggleLiveTranslation(client: client)
+                setLiveTranslation(target, client: client)
             case let .notice(message):
                 InputEngine.shared.showStatus(message)
             }

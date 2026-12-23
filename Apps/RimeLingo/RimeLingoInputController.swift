@@ -1108,11 +1108,15 @@ final class RimeLingoInputController: IMKInputController {
             menu.addItem(update)
         }
         menu.addItem(.separator())
-        // The way to live translation for everyone who does not know its shortcut yet.
-        if let entry = liveTranslationMenuTitle {
-            menu.addItem(item(entry, #selector(toggleLiveTranslationFromMenu(_:))))
-            menu.addItem(.separator())
+        // The way to live translation without a shortcut: one line for each language, and
+        // while it is on, off first and then the other languages.
+        let live = engine.features.liveTranslation ? engine.shortcutBindings.liveMenuEntries(active: engine.liveTarget) : []
+        for entry in live {
+            let line = item(entry.title + (entry.keys.isEmpty ? "" : "   \(entry.keys)"), #selector(liveTranslationFromMenu(_:)))
+            line.representedObject = entry.target?.code ?? Self.liveOff
+            menu.addItem(line)
         }
+        if !live.isEmpty { menu.addItem(.separator()) }
         menu.addItem(item(String(localized: "重新应用全部设置"), #selector(deploy(_:))))
         menu.addItem(item(String(localized: "立即同步词频"), #selector(syncUserData(_:))))
         menu.addItem(item(String(localized: "打开配置文件夹"), #selector(openUserFolder(_:))))
@@ -1143,15 +1147,18 @@ final class RimeLingoInputController: IMKInputController {
         }
     }
 
-    private var liveTranslationMenuTitle: String? {
-        guard engine.features.liveTranslation else { return nil }
-        if let target = engine.liveTarget { return "关闭实时翻译（\(target.displayName)）" }
-        guard let target = engine.shortcutBindings.languages.first else { return nil }
-        let shortcut = engine.shortcutBindings[.language(target)]
-        return "开启实时翻译：\(target.displayName)" + (shortcut.isEmpty ? "" : "   \(HotkeyFormatter.display(shortcut))")
-    }
+    /// What the line that turns live translation off carries in place of a language code.
+    private static let liveOff = "off"
 
-    @objc func toggleLiveTranslationFromMenu(_ sender: Any?) { toggleLiveTranslation(client: nil) }
+    /// IMK hands over a dictionary with the chosen item in it; the item says which language.
+    @objc func liveTranslationFromMenu(_ sender: Any?) {
+        let chosen = ((sender as? [String: Any])?[kIMKCommandMenuItemName] as? NSMenuItem ?? sender as? NSMenuItem)?
+            .representedObject as? String
+        if chosen == Self.liveOff { return setLiveTranslation(nil, client: nil) }
+        if let target = chosen.flatMap(TranslationTarget.init(code:)) { return setLiveTranslation(target, client: nil) }
+        // Not told which line: what the single line of earlier versions did.
+        setLiveTranslation(engine.liveTarget == nil ? engine.shortcutBindings.languages.first : nil, client: nil)
+    }
     @objc func updateFromMenu(_ sender: Any?) { UpdateService.shared.performMenuEntry() }
     @objc func deploy(_ sender: Any?) { engine.redeploy() }
     @objc func syncUserData(_ sender: Any?) { engine.syncUserData() }

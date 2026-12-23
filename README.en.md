@@ -100,7 +100,7 @@ If a mistyped word has been learned, move to it with the arrow keys and press `�
 
 Until you insert the translation you can keep editing the Chinese text: move the cursor with the arrow keys, insert or delete, and the translation updates. When you turn translation off, Chinese text that has not been inserted yet is written to the input field first, so nothing is lost.
 
-If you would rather not remember the shortcut: in versions after 0.2.15, click the input method icon in the menu bar and choose 开启实时翻译 (Turn on live translation). The quick menu, opened by holding ⌥ while typing, has the same switch.
+If you would rather not remember the shortcut: in versions after 0.2.15, click the input method icon in the menu bar and choose 开启实时翻译 (Turn on live translation). The quick menu, opened by holding ⌥ while typing, has the same switch. In versions after 0.2.16 both menus offer every target language you have added, with or without a shortcut.
 
 The translation view has no buttons; everything is done from the keyboard. English and Japanese are enabled by default. On the 翻译 (Translation) page of the settings you can add other languages and give each its own shortcut.
 
