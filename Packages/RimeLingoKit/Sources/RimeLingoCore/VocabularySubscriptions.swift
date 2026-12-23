@@ -550,7 +550,11 @@ public struct SubscriptionManager: Sendable {
                 entries.append(entry)
             }
         }
-        let layouts: [DoublePinyin?] = [nil] + DoublePinyin.allCases
+        let layouts = Self.layouts(of: schemas)
+        // A layout no enabled scheme types with needs no table: an earlier one would only grow stale.
+        for layout in DoublePinyin.allCases where !layouts.contains(layout) {
+            try? FileManager.default.removeItem(at: paths.userDataDir.appendingPathComponent(Self.tableFileName(for: layout)))
+        }
         for layout in layouts {
             var lines = [
                 "# Rime table", "# coding: utf-8", "#@/db_name\t\(Self.tableFileName(for: layout))", "#@/db_type\ttabledb", "#",
@@ -602,6 +606,12 @@ public struct SubscriptionManager: Sendable {
         return entries.count
     }
 
+    /// The tables `schemas` read: full pinyin, and the layout of each double pinyin scheme among them.
+    static func layouts(of schemas: [String]) -> [DoublePinyin?] {
+        let used = Set(schemas.compactMap(DoublePinyin.layout(forSchema:)))
+        return [nil] + DoublePinyin.allCases.filter(used.contains)
+    }
+
     /// Full pinyin schemas and double pinyin layouts RimeLingo can convert to.
     public static func canMount(_ schema: String) -> Bool {
         if DoublePinyin.layout(forSchema: schema) != nil { return true }
@@ -627,7 +637,7 @@ public struct SubscriptionManager: Sendable {
         }
         let schemas = mountSchemas()
         let signature = tableSignature(schemas: schemas, items: items)
-        let tablesExist = ([nil] + DoublePinyin.allCases).allSatisfy {
+        let tablesExist = Self.layouts(of: schemas).allSatisfy {
             FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent(Self.tableFileName(for: $0)).path)
         }
         // The generated layer can be deleted by hand ("safe to delete"): re-mount if needed.

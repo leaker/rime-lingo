@@ -176,6 +176,24 @@ struct SubscriptionTests {
         #expect(try rows(.mspy, "需要") == ["需要\txuyk\t80", "需要\txyyk\t80"])
     }
 
+    /// Eight tables for one scheme would be seven written for nobody.
+    @Test func rebuildKeepsTablesOnlyForTheLayoutsInUse() async throws {
+        let source = root.appendingPathComponent("feed.txt")
+        try "应用\tying yong\t80\n".write(to: source, atomically: true, encoding: .utf8)
+        let manager = SubscriptionManager(paths: paths)
+        try await manager.add(url: source.absoluteString, name: nil)
+        func exists(_ layout: DoublePinyin?) -> Bool {
+            FileManager.default.fileExists(atPath: paths.userDataDir.appendingPathComponent(SubscriptionManager.tableFileName(for: layout)).path)
+        }
+        try manager.rebuild(schemas: ["rime_ice", "double_pinyin_flypy"])
+        #expect(exists(nil) && exists(.flypy))
+        #expect(DoublePinyin.allCases.filter { $0 != .flypy }.allSatisfy { !exists($0) })
+        // The scheme is switched off: its table goes, and one for the scheme switched on is written.
+        try manager.rebuild(schemas: ["rime_ice", "double_pinyin_sogou"])
+        #expect(exists(nil) && exists(.sogou) && !exists(.flypy))
+        #expect(SubscriptionManager.layouts(of: ["rime_ice", "t9"]) == [nil])
+    }
+
     @Test func existingSubscriptionCacheAddsMissingZiranmaTableWithoutDownloading() async throws {
         try "schema_list:\n  - schema: double_pinyin\n".write(
             to: paths.sharedDataDir!.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
