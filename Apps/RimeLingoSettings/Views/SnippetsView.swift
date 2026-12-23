@@ -8,6 +8,8 @@ struct SnippetsView: View {
     /// The category asked about before it is deleted with its contents.
     @State private var deleting: Snippets.Category?
     /// The item deleted last, until something else is changed or the page is left.
+    /// Counts moves, so that rows start anew after one.
+    @State private var moves = 0
     @State private var removed: (category: UUID, index: Int, text: String)?
 
     var body: some View {
@@ -44,13 +46,17 @@ struct SnippetsView: View {
                                     snippets.categories[c].items[itemIndex] = text
                                 }
                             }
+                            Button { moveUp(itemIndex, in: category.id) } label: { Image(systemName: "arrow.up") }
+                                .buttonStyle(.borderless)
+                                .help("上移（菜单里的字母顺序随之变化）")
+                                .disabled(itemIndex == 0)
                             Button(role: .destructive) { remove(at: itemIndex, from: category.id) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)
                                 .help("删除这一条")
                         }
                         // A row is known by its position: when rows come or go they start anew,
                         // so that no field keeps the text of the item that was there before.
-                        .id("\(category.id)-\(category.items.count)-\(itemIndex)")
+                        .id("\(category.id)-\(category.items.count)-\(moves)-\(itemIndex)")
                     }
                     HStack(spacing: 12) {
                         Button {
@@ -126,6 +132,17 @@ struct SnippetsView: View {
     private func delete(_ category: UUID) {
         model.updateSnippets { $0.categories.removeAll { $0.id == category } }
         removed = nil
+    }
+
+    private func moveUp(_ index: Int, in category: UUID) {
+        finishTyping()
+        removed = nil
+        moves += 1
+        model.updateSnippets { snippets in
+            guard let c = snippets.categories.firstIndex(where: { $0.id == category }), index > 0,
+                  snippets.categories[c].items.indices.contains(index) else { return }
+            snippets.categories[c].items.swapAt(index, index - 1)
+        }
     }
 
     private func remove(at index: Int, from category: UUID) {
