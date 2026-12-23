@@ -403,6 +403,7 @@ public final class UsageRecorder {
     private var generation = 0
     private let store: UsageStatsStore
     private var writeChain: Task<Void, Never>?
+    private var prunedDay: String?
 
     public init(store: UsageStatsStore = UsageStatsStore()) { self.store = store }
 
@@ -420,6 +421,22 @@ public final class UsageRecorder {
         guard countable else { return }
         if pending[text] == nil, pending.count >= Self.maxPendingWords { return }
         pending[text, default: 0] += 1
+    }
+
+    /// Removes what has outlived its retention, once per local day. The process runs for
+    /// weeks, so this is asked again from the periodic flush, not only at launch. `also`
+    /// runs with it, off the main thread, for other files that age the same way.
+    @discardableResult
+    public func pruneIfNewDay(now: Date = Date(), calendar: Calendar = .current,
+                              also: @escaping @Sendable () -> Void = {}) -> Task<Void, Never>? {
+        let day = UsageStatsStore.dayKey(now, calendar: calendar)
+        guard day != prunedDay else { return nil }
+        prunedDay = day
+        let store = store
+        return enqueueWrite {
+            store.prune(now: now, calendar: calendar)
+            also()
+        }
     }
 
     /// Drops everything not yet written (after the user clears statistics).

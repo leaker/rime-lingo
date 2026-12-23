@@ -296,4 +296,25 @@ extension UsageStatsTests {
         store.clear()
         #expect(store.report(now: now, calendar: calendar).isEmpty)
     }
+
+    /// The process runs for weeks: pruning follows the calendar, not the launch.
+    @Test func oldWordsAreRemovedOnceADayWhileRunning() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 12))!
+        func key(_ offset: Int) -> String {
+            UsageStatsStore.dayKey(calendar.date(byAdding: .day, value: offset, to: now)!, calendar: calendar)
+        }
+        try store.merge(["智能": 1], into: key(-UsageStatsStore.retentionDays))
+        try store.merge(["输入": 1], into: key(-UsageStatsStore.retentionDays - 1))
+        let recorder = UsageRecorder(store: store)
+
+        await recorder.pruneIfNewDay(now: now, calendar: calendar)?.value
+        #expect(store.days() == [key(-UsageStatsStore.retentionDays)])
+        #expect(recorder.pruneIfNewDay(now: now.addingTimeInterval(3600), calendar: calendar) == nil)
+
+        // Collection is off all along: what was stored still ages out.
+        await recorder.pruneIfNewDay(now: now.addingTimeInterval(24 * 3600), calendar: calendar)?.value
+        #expect(store.days().isEmpty)
+    }
 }

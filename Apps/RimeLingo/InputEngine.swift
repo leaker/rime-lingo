@@ -213,12 +213,19 @@ final class InputEngine {
         }
         // Buffered counts are written every 5 minutes and when the user leaves a text field.
         let timer = Timer(timeInterval: 300, repeats: true) { _ in
-            MainActor.assumeIsolated { _ = InputEngine.shared.usage.flush() }
+            MainActor.assumeIsolated {
+                _ = InputEngine.shared.usage.flush()
+                InputEngine.shared.removeExpiredFiles()
+            }
         }
         timer.tolerance = 60
         RunLoop.main.add(timer, forMode: .common)
         usageTimer = timer
-        Task.detached(priority: .background) { UsageStatsStore().prune() }
+        removeExpiredFiles()
+    }
+
+    private func removeExpiredFiles() {
+        usage.pruneIfNewDay()
     }
 
     private func reloadFeatures(isStartup: Bool = false) {
