@@ -558,8 +558,9 @@ public struct SubscriptionManager: Sendable {
             ]
             for entry in entries {
                 let isLatin = !entry.pinyin.contains(" ") && !entry.text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-                let code: String? = if isLatin { entry.pinyin } else if let layout { layout.code(forPinyin: entry.pinyin) } else { entry.pinyin.replacingOccurrences(of: " ", with: "") }
-                if let code, !code.isEmpty { lines.append("\(entry.text)\t\(code)\t\(entry.weight)") }
+                // The table is looked up by the keys as typed: one row for each spelling the scheme takes.
+                let codes: [String] = if isLatin { [entry.pinyin] } else if let layout { layout.codes(forPinyin: entry.pinyin) } else { [entry.pinyin.replacingOccurrences(of: " ", with: "")] }
+                for code in codes where !code.isEmpty { lines.append("\(entry.text)\t\(code)\t\(entry.weight)") }
             }
             try (lines.joined(separator: "\n") + "\n").write(
                 to: paths.userDataDir.appendingPathComponent(Self.tableFileName(for: layout)), atomically: true, encoding: .utf8)
@@ -656,7 +657,7 @@ public struct SubscriptionManager: Sendable {
 
     func tableSignature(schemas: [String], items: [VocabularySubscription]) -> String {
         func digest(_ url: URL) -> String { (try? PackageManager.sha256(of: url)) ?? "missing" }
-        var parts = ["v5", schemas.sorted().joined(separator: ","), "quality=\(subscriptionQuality)"]
+        var parts = ["v6", schemas.sorted().joined(separator: ","), "quality=\(subscriptionQuality)"]
         if let shipped = paths.sharedDataDir?.appendingPathComponent("rimelingo/rimelingo_tech.tsv") { parts.append(digest(shipped)) }
         for item in items.sorted(by: { $0.id < $1.id }) { parts.append("\(item.id)=\(digest(cacheURL(item.id)))") }
         return parts.joined(separator: "|")

@@ -7,7 +7,7 @@ struct DoublePinyinTests {
     @Test func convertsSyllablesToFlypy() {
         let cases: [String: String] = [
             "ni": "ni", "hao": "hc", "zhi": "vi", "neng": "ng", "ti": "ti", "shi": "ui", "jie": "jp",
-            "chuang": "il", "xue": "xt", "lv": "lv", "lve": "lt", "ju": "jv", "qu": "qv", "yu": "yv",
+            "chuang": "il", "xue": "xt", "lv": "lv", "lve": "lt", "ju": "ju", "qu": "qu", "xu": "xu", "yu": "yu",
             "a": "aa", "e": "ee", "ai": "ai", "an": "an", "ang": "ah", "eng": "eg", "er": "er", "ou": "ou",
             "xiong": "xs", "guang": "gl", "zhuang": "vl", "sheng": "ug", "yuan": "yr", "yun": "yy"
         ]
@@ -37,7 +37,7 @@ struct DoublePinyinTests {
         }
         #expect(ziranma.code(forPinyin: "xiang liang shu ju ku") == "xdlduujuku")
         #expect(ziranma.code(forPinyin: "ju shen zhi neng") == "juufving")
-        #expect(flypy.code(forPinyin: "ju shen zhi neng") == "jvufving")
+        #expect(flypy.code(forPinyin: "ju shen zhi neng") == "juufving")
     }
 
     @Test func recognizesOnlyKnownDoublePinyinSchemas() {
@@ -74,6 +74,37 @@ struct DoublePinyinTests {
             #expect(layout.code(forPinyin: "zhi xq") == nil)
         }
         #expect(DoublePinyin.mspy.code(forPinyin: "ying yong") == "y;ys")
+    }
+
+    /// What each scheme's derive rules add: the vocabulary must come up for these too.
+    @Test func knowsTheOtherSpellingsASchemeTakes() {
+        #expect(flypy.codes(forSyllable: "ju") == ["ju", "jv"])
+        #expect(flypy.codes(forSyllable: "an") == ["an", "aj"])
+        #expect(flypy.codes(forSyllable: "hao") == ["hc"])
+        #expect(DoublePinyin.mspy.codes(forSyllable: "an") == ["aj", "oj"])
+        #expect(DoublePinyin.mspy.codes(forSyllable: "xue") == ["xt", "xv"])
+        #expect(DoublePinyin.sogou.codes(forSyllable: "yu") == ["yu", "yy"])
+        #expect(DoublePinyin.jiajia.codes(forSyllable: "er") == ["eq", "oq"])
+        #expect(DoublePinyin.abc.codes(forSyllable: "an") == ["oj"])
+        #expect(flypy.codes(forSyllable: "xq").isEmpty)
+        for layout in DoublePinyin.allCases {
+            for syllable in DoublePinyinTable.codes.keys {
+                let codes = layout.codes(forSyllable: syllable)
+                #expect(codes.allSatisfy { $0.count == 2 } && Set(codes).count == codes.count, "\(layout) \(syllable)")
+            }
+        }
+    }
+
+    @Test func spellsAPhraseEveryWayTheSchemeTakes() {
+        #expect(flypy.codes(forPinyin: "zhi neng ti") == ["vingti"])
+        #expect(flypy.codes(forPinyin: "xu yao") == ["xuyc", "xvyc"])
+        #expect(flypy.codes(forPinyin: "yu ju") == ["yuju", "yujv", "yvju", "yvjv"])
+        #expect(DoublePinyin.mspy.codes(forPinyin: "an quan") == ["ajqr", "ojqr"])
+        #expect(flypy.codes(forPinyin: "xu xq").isEmpty)
+        // More ways than the limit: the usual one, and the other spelling throughout.
+        #expect(flypy.codes(forPinyin: "yu ju xu qu") == ["yujuxuqu", "yvjvxvqv"])
+        #expect(flypy.codes(forPinyin: "yu ju xu qu", limit: 16).count == 16)
+        #expect(flypy.code(forPinyin: "yu ju xu qu") == "yujuxuqu")
     }
 
     @Test func everyLayoutMountsAndCodesEverySyllableInTwoKeys() {

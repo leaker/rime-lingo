@@ -1104,8 +1104,9 @@ final class SettingsModel {
     /// code is left alone (returns false so the view can point to 自定义短语).
     func unpinUsageWord(_ word: String) -> Bool {
         openPrimaryPhraseTable()
-        guard let code = phraseCode(word), phrases.phrases.contains(where: { $0.text == word && $0.code == code }) else { return false }
-        guard updatePhrases({ $0.remove(text: word, code: code) }) else { return false }
+        let codes = phraseTable.pinCodes(for: word)
+        guard phrases.phrases.contains(where: { $0.text == word && codes.contains($0.code) }) else { return false }
+        guard updatePhrases({ phrases in for code in codes { _ = phrases.remove(text: word, code: code) } }) else { return false }
         revision += 1
         return true
     }

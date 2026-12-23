@@ -133,6 +133,23 @@ struct PhraseTableTests {
         #expect(table([]).code(for: "智能") == "zhineng")
     }
 
+    /// A word pinned under either spelling, or by a version that did not know the layout, is found again.
+    @Test func knowsEveryCodePinningMayHaveGiven() {
+        func table(_ schemas: [String]) -> PhraseTable { PhraseTable(name: "custom_phrase", schemas: schemas) }
+        #expect(table(["double_pinyin_flypy"]).codes(for: "需要") == ["xuyc", "xvyc"])
+        #expect(table(["double_pinyin_flypy"]).pinCodes(for: "需要") == ["xuyc", "xvyc", "xuyao"])
+        #expect(table(["double_pinyin_mspy"]).pinCodes(for: "智能") == ["ving", "zhineng"])
+        #expect(table(["rime_ice"]).pinCodes(for: "需要") == ["xuyao"])
+    }
+
+    /// 小鹤 codes written with "v" by earlier versions are still the word's pinyin, not an abbreviation.
+    @Test func recodesEitherSpellingOfADoublePinyinCode() {
+        let target = PhraseTable(name: "custom_phrase", schemas: ["rime_ice"])
+        #expect(target.adopting(.init(text: "需要", code: "xvyc")) == .init(text: "需要", code: "xuyao"))
+        #expect(target.adopting(.init(text: "安全", code: "ojqr")) == .init(text: "安全", code: "anquan"))
+        #expect(target.adopting(.init(text: "需要", code: "xy")) == .init(text: "需要", code: "xy"))
+    }
+
     /// What 「复制过来」 takes over from the other tables.
     @Test func offersTheOtherTablesPhrasesCodedForTheSchemeReadingThisOne() throws {
         let store = SettingsStore(paths: paths)

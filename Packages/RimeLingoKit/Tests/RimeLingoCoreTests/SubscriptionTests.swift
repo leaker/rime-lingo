@@ -43,7 +43,7 @@ struct SubscriptionTests {
         // A real v3 signature had no quality component; its mounts used 6.
         let signatureURL = paths.rimelingoDir.appendingPathComponent("subscriptions/.signature")
         let signature = manager.tableSignature(schemas: manager.mountSchemas(), items: [])
-        #expect(signature.hasPrefix("v5|"))
+        #expect(signature.hasPrefix("v6|"))
         let oldSignature = signature.split(separator: "|").filter { !$0.hasPrefix("quality=") }.dropFirst()
         try (["v3"] + oldSignature.map(String.init)).joined(separator: "|").write(
             to: signatureURL, atomically: true, encoding: .utf8)
@@ -155,6 +155,25 @@ struct SubscriptionTests {
             #expect(ConfigLayers(paths: paths).generatedValue(.schema(layout.schemaIDs[0]), keypath: "rimelingo_online")?["user_dict"]
                     == .string(String(file.dropLast(4))))
         }
+    }
+
+    /// The table is looked up by the keys as typed, and a scheme takes more than one spelling
+    /// for some syllables: 小鹤 reads "xu" and "xv", 微软 "an" as "aj" and "oj".
+    @Test func rebuildWritesARowForEachSpellingTheSchemeTakes() async throws {
+        let source = root.appendingPathComponent("feed.txt")
+        try "需要\txu yao\t80\n安全\tan quan\t70\n提示词\tti shi ci\t60\n".write(to: source, atomically: true, encoding: .utf8)
+        let manager = SubscriptionManager(paths: paths)
+        try await manager.add(url: source.absoluteString, name: nil)
+        try manager.rebuild(schemas: ["double_pinyin_flypy", "double_pinyin_mspy"])
+        func rows(_ layout: DoublePinyin, _ text: String) throws -> [String] {
+            try String(contentsOf: paths.userDataDir.appendingPathComponent(SubscriptionManager.tableFileName(for: layout)), encoding: .utf8)
+                .split(separator: "\n").filter { $0.hasPrefix(text + "\t") }.map(String.init)
+        }
+        #expect(try rows(.flypy, "需要") == ["需要\txuyc\t80", "需要\txvyc\t80"])
+        #expect(try rows(.flypy, "安全") == ["安全\tanqr\t70", "安全\tajqr\t70"])
+        #expect(try rows(.flypy, "提示词") == ["提示词\ttiuici\t60"])
+        #expect(try rows(.mspy, "安全") == ["安全\tajqr\t70", "安全\tojqr\t70"])
+        #expect(try rows(.mspy, "需要") == ["需要\txuyk\t80", "需要\txyyk\t80"])
     }
 
     @Test func existingSubscriptionCacheAddsMissingZiranmaTableWithoutDownloading() async throws {

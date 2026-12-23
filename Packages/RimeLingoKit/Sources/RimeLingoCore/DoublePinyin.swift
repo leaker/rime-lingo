@@ -27,57 +27,34 @@ public enum DoublePinyin: String, Sendable, CaseIterable {
         allCases.first { $0.schemaIDs.contains(id) }
     }
 
-    private static let flypyInitials = ["zh": "v", "ch": "i", "sh": "u"]
+    /// Two-key code for one syllable as the layout usually types it, or nil if the scheme has no
+    /// such syllable. A code may contain `;`, which 微软, 搜狗 and 紫光 type for "ing".
+    public func code(forSyllable raw: String) -> String? { codes(forSyllable: raw).first }
 
-    private static let flypyFinals = [
-        "iu": "q", "ei": "w", "uan": "r", "van": "r", "ue": "t", "ve": "t", "un": "y", "vn": "y", "uo": "o",
-        "ie": "p", "ong": "s", "iong": "s", "ai": "d", "en": "f", "eng": "g", "ang": "h", "an": "j",
-        "ing": "k", "uai": "k", "iang": "l", "uang": "l", "ou": "z", "ia": "x", "ua": "x", "ao": "c",
-        "ui": "v", "v": "v", "in": "b", "iao": "n", "ian": "m"
-    ]
-
-    /// Two-key code for one syllable, or nil if it is not a valid syllable. A code may contain `;`,
-    /// which 微软, 搜狗 and 紫光 type for "ing".
-    public func code(forSyllable raw: String) -> String? {
+    /// Every two-key spelling the scheme takes for the syllable, the usual one first: 小鹤 reads
+    /// both "ju" and "jv", 微软 both "aj" and "oj" for "an". Empty when it has no such syllable.
+    public func codes(forSyllable raw: String) -> [String] {
         let syllable = raw.lowercased().replacingOccurrences(of: "ü", with: "v")
-        if self == .flypy { return Self.flypyCode(syllable) }
-        guard let column = DoublePinyinTable.columns.firstIndex(of: rawValue) else { return nil }
-        return DoublePinyinTable.codes[syllable]?[column]
-    }
-
-    private static func flypyCode(_ syllable: String) -> String? {
-        guard !syllable.isEmpty, syllable.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
-        // Zero-initial syllables: a/o/e-led ones double the vowel or use the final's key.
-        if let first = syllable.first, "aoe".contains(first) {
-            switch syllable.count {
-            case 1: return syllable + syllable
-            case 2: return syllable
-            default: return String(first) + (flypyFinals[syllable] ?? String(syllable.last!))
-            }
-        }
-        for initial in ["zh", "ch", "sh"] where syllable.hasPrefix(initial) {
-            let rest = String(syllable.dropFirst(2))
-            guard let final = rest.count == 1 ? rest : flypyFinals[rest] else { return nil }
-            return flypyInitials[initial]! + final
-        }
-        let initial = String(syllable.first!)
-        let rest = String(syllable.dropFirst())
-        // v for j/q/x/y + ü.
-        let normalized = ("jqxy".contains(initial) && rest.hasPrefix("u")) ? "v" + rest.dropFirst() : rest
-        if normalized.count == 1 { return initial + normalized }
-        guard let final = flypyFinals[normalized] ?? flypyFinals[rest] else { return nil }
-        return initial + final
+        guard let column = DoublePinyinTable.columns.firstIndex(of: rawValue),
+              let usual = DoublePinyinTable.codes[syllable]?[column] else { return [] }
+        return [usual] + (DoublePinyinTable.others[rawValue]?[syllable] ?? [])
     }
 
     /// Codes for a space-separated full pinyin string ("zhi neng ti" → "vingti").
-    public func code(forPinyin pinyin: String) -> String? {
-        let syllables = pinyin.split(separator: " ").map(String.init)
-        guard !syllables.isEmpty else { return nil }
-        var out = ""
-        for syllable in syllables {
-            guard let code = code(forSyllable: syllable) else { return nil }
-            out += code
+    public func code(forPinyin pinyin: String) -> String? { codes(forPinyin: pinyin, limit: 1).first }
+
+    /// Every way the scheme takes for typing the phrase, the usual one first, so a table looked
+    /// up by what was typed finds it whichever spelling the user is used to. With more ways
+    /// than `limit`: the usual one, and the one of somebody who takes the other spelling throughout.
+    public func codes(forPinyin pinyin: String, limit: Int = 8) -> [String] {
+        let syllables = pinyin.split(separator: " ").map { codes(forSyllable: String($0)) }
+        guard !syllables.isEmpty, !syllables.contains(where: \.isEmpty) else { return [] }
+        let usual = syllables.map { $0[0] }.joined()
+        guard limit > 1, syllables.contains(where: { $0.count > 1 }) else { return [usual] }
+        guard syllables.reduce(1, { $0 * $1.count }) <= limit else {
+            return [usual, syllables.map { $0.count > 1 ? $0[1] : $0[0] }.joined()]
         }
-        return out
+        // The last syllable varies fastest, so the usual spelling comes first.
+        return syllables.reduce([""]) { codes, options in codes.flatMap { code in options.map { code + $0 } } }
     }
 }

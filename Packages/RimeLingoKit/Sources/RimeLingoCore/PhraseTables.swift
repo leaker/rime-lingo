@@ -17,9 +17,21 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
     public var layout: DoublePinyin? { schemas.first.flatMap(DoublePinyin.layout(forSchema:)) }
 
     /// The code a word gets here, as that scheme types it.
-    public func code(for word: String) -> String? {
-        guard let pinyin = VocabularyParser.pinyin(for: word) else { return nil }
-        return layout?.code(forPinyin: pinyin) ?? pinyin.replacingOccurrences(of: " ", with: "")
+    public func code(for word: String) -> String? { codes(for: word).first }
+
+    /// Every code that types the word here, the usual one first: a double pinyin scheme takes
+    /// more than one spelling for some syllables ("ju" and "jv" in 小鹤).
+    public func codes(for word: String) -> [String] {
+        guard let pinyin = VocabularyParser.pinyin(for: word) else { return [] }
+        let codes = layout?.codes(forPinyin: pinyin) ?? []
+        return codes.isEmpty ? [pinyin.replacingOccurrences(of: " ", with: "")] : codes
+    }
+
+    /// The codes pinning may have given the word here: each spelling the scheme takes, and the
+    /// full pinyin that versions up to 0.2.16 wrote into the table of a layout they did not know.
+    public func pinCodes(for word: String) -> Set<String> {
+        guard let pinyin = VocabularyParser.pinyin(for: word) else { return [] }
+        return Set(codes(for: word) + [pinyin.replacingOccurrences(of: " ", with: "")])
     }
 
     /// A phrase from another table as it is typed here. A code that spells the Chinese text's
@@ -28,7 +40,7 @@ public struct PhraseTable: Sendable, Hashable, Identifiable {
     public func adopting(_ phrase: CustomPhrases.Phrase) -> CustomPhrases.Phrase {
         guard phrase.text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }),
               let pinyin = VocabularyParser.pinyin(for: phrase.text), let code = code(for: phrase.text) else { return phrase }
-        let spellings = [pinyin.replacingOccurrences(of: " ", with: "")] + DoublePinyin.allCases.compactMap { $0.code(forPinyin: pinyin) }
+        let spellings = [pinyin.replacingOccurrences(of: " ", with: "")] + DoublePinyin.allCases.flatMap { $0.codes(forPinyin: pinyin) }
         guard spellings.contains(phrase.code) else { return phrase }
         return .init(text: phrase.text, code: code, weight: phrase.weight)
     }
