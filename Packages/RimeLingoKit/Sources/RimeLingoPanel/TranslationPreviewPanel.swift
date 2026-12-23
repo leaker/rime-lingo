@@ -21,9 +21,12 @@ public struct TranslationPreviewState: Sendable, Equatable {
     public var footnote: String
     /// A short key hint at the right end of the header, drawn only when there is spare room.
     public var trailing: String
+    /// The translation as a whole can be written into the application now; false for one
+    /// that can only be read (it is being replaced, or replacing is off).
+    public var canInsert: Bool
 
     public init(targetLabel: String, status: Status, text: String = "", isStale: Bool = false, message: String = "",
-                footnote: String = "", trailing: String = "", kind: Kind = .live) {
+                footnote: String = "", trailing: String = "", kind: Kind = .live, canInsert: Bool = true) {
         self.kind = kind
         self.targetLabel = targetLabel
         self.status = status
@@ -32,6 +35,7 @@ public struct TranslationPreviewState: Sendable, Equatable {
         self.message = message
         self.footnote = footnote
         self.trailing = trailing
+        self.canInsert = canInsert
     }
 }
 

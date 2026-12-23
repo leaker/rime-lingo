@@ -167,7 +167,7 @@ extension InputEngine {
             targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
             message: waitingMessage(snapshot.message, for: snapshot),
             footnote: tip ?? keys, trailing: tip == nil ? "" : keys,
-            kind: .selection)
+            kind: .selection, canInsert: snapshot.canSubmit)
         previewPanel.show(state, caret: selectionAnchor, avoiding: panel.occupiedFrame)
     }
 

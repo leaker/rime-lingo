@@ -294,6 +294,25 @@ struct TranslationPreviewPanelTests {
     }
 
     @MainActor
+    @Test func aTranslationThatDoesNotFitSaysSo() {
+        let view = View()
+        view.state = Self.ready()
+        #expect(view.layout.noticeRect == .zero)
+
+        let long = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 40)
+        view.state = TranslationPreviewState(targetLabel: "英语", status: .ready, text: long, footnote: Self.hint)
+        let layout = view.layout
+        #expect(layout.noticeRect.minY >= layout.textRect.maxY)
+        #expect(layout.footnoteRect.minY >= layout.noticeRect.maxY)
+        #expect(NSRect(origin: .zero, size: layout.size).contains(layout.noticeRect))
+        #expect(View.truncationNotice(for: Self.ready(long)) == "译文较长，这里只显示开头 · 写入的是全文（共 \(long.count) 字）")
+
+        var readOnly = Self.ready(long)
+        readOnly.canInsert = false
+        #expect(View.truncationNotice(for: readOnly) == "译文较长，这里只显示开头（共 \(long.count) 字）")
+    }
+
+    @MainActor
     @Test func narrowScreensLowerTheWidthLimit() {
         let view = View()
         view.widthLimit = 260

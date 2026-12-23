@@ -18,6 +18,8 @@ final class TranslationPreviewView: NSView {
         /// `.zero` when there is no translation to show.
         var textRect: NSRect = .zero
         var lineCount = 0
+        /// `.zero` when the whole translation is on screen.
+        var noticeRect: NSRect = .zero
         /// `.zero` when the state has no footnote.
         var footnoteRect: NSRect = .zero
     }
@@ -93,6 +95,13 @@ final class TranslationPreviewView: NSView {
 
     nonisolated static func textOpacity(for state: TranslationPreviewState) -> CGFloat {
         state.isStale ? staleOpacity : 1
+    }
+
+    /// Said when the translation does not fit: what is on screen is its beginning, while the
+    /// whole of it is what gets written.
+    nonisolated static func truncationNotice(for state: TranslationPreviewState) -> String {
+        state.canInsert ? "译文较长，这里只显示开头 · 写入的是全文（共 \(state.text.count) 字）"
+            : "译文较长，这里只显示开头（共 \(state.text.count) 字）"
     }
 
     // MARK: - Fonts & strings
@@ -176,15 +185,22 @@ final class TranslationPreviewView: NSView {
         let footnoteWidth = state.footnote.isEmpty ? 0 : width(state.footnote, smallFont)
 
         var textSize = NSSize.zero
+        var noticeWidth: CGFloat = 0
         if !state.text.isEmpty {
             let maxHeight = textLineHeight * CGFloat(Self.maxLines)
             let bounds = body(state).boundingRect(with: NSSize(width: limit, height: maxHeight + 0.5), options: Self.bodyOptions)
             let lines = min(Self.maxLines, max(1, Int((bounds.height / textLineHeight).rounded())))
             textSize = NSSize(width: min(limit, ceil(bounds.width)), height: textLineHeight * CGFloat(lines))
             result.lineCount = lines
+            // Without a height limit: does the whole translation fit into those lines?
+            let whole = body(state).boundingRect(with: NSSize(width: limit, height: .greatestFiniteMagnitude),
+                                                 options: .usesLineFragmentOrigin)
+            if Int((whole.height / textLineHeight).rounded()) > Self.maxLines {
+                noticeWidth = width(Self.truncationNotice(for: state), smallFont)
+            }
         }
 
-        let contentWidth = min(limit, max(Self.minWidth - Self.padX * 2, headerWidth, footnoteWidth, textSize.width))
+        let contentWidth = min(limit, max(Self.minWidth - Self.padX * 2, headerWidth, footnoteWidth, noticeWidth, textSize.width))
         var y = Self.padY
 
         // Header: language pill, status line (truncated when short of room), stale badge.
@@ -217,6 +233,12 @@ final class TranslationPreviewView: NSView {
             y += Self.rowGap
             result.textRect = NSRect(x: Self.padX, y: y, width: contentWidth, height: textSize.height)
             y += textSize.height
+        }
+
+        if noticeWidth > 0 {
+            y += Self.rowGap
+            result.noticeRect = NSRect(x: Self.padX, y: y, width: contentWidth, height: smallHeight)
+            y += smallHeight
         }
 
         // Key hints: one line, truncated at the tail when wider than the panel may get.
@@ -268,6 +290,9 @@ final class TranslationPreviewView: NSView {
         }
         if layout.textRect != .zero {
             body(state).draw(with: layout.textRect, options: Self.bodyOptions)
+        }
+        if layout.noticeRect != .zero {
+            line(Self.truncationNotice(for: state), smallFont, nsColor(palette.text)).draw(with: layout.noticeRect, options: Self.bodyOptions)
         }
         if layout.footnoteRect != .zero {
             line(state.footnote, smallFont, nsColor(palette.secondary)).draw(with: layout.footnoteRect, options: Self.bodyOptions)

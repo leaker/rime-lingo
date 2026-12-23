@@ -235,7 +235,8 @@ extension RimeLingoInputController {
                 targetLabel: snapshot.targetLabel, status: status, text: snapshot.text, isStale: snapshot.isStale,
                 message: engine.waitingMessage(engine.shortcutBindings.liveMessage(snapshot), for: snapshot), footnote: tip ?? keys,
                 // The one-time footnote already names the keys.
-                trailing: tip != nil || keys.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "")
+                trailing: tip != nil || keys.isEmpty ? engine.shortcutBindings.liveTrailingHint(snapshot) : "",
+                canInsert: snapshot.canSubmit)
         }
         // While visible the panel stays where the last key put it (see `repositionLivePreview`);
         // the client is asked for the cursor only when the panel appears.
