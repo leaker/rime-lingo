@@ -9,17 +9,28 @@ struct AppOptionsView: View {
     @Environment(SettingsModel.self) private var model
     /// The app just chosen that was in the list before.
     @State private var alreadyListed: String?
+    @State private var lastRemoved: SettingsStore.AppOption?
 
     var body: some View {
         Form {
-            Section { PaneHeader(title: "应用", subtitle: "为编程类等应用设置默认英文（首次进入为英文，之后记住你在该应用里的选择，不影响其他应用）、使用英文标点、关闭内联预编辑或启用 Vim 模式。", symbol: "square.grid.2x2") }
+            Section { PaneHeader(title: "应用", subtitle: "为编程类等应用设置默认英文（首次进入为英文，之后记住你在该应用里的选择，不影响其他应用）、使用英文标点、让拼音留在候选窗，或启用 Vim 模式。", symbol: "square.grid.2x2") }
 
             Section { SmartSetupCard() }
 
             Section(model.appOptions.isEmpty ? "" : "已配置的应用") {
                 ForEach(model.appOptions) { option in
-                    AppOptionRow(option: option)
+                    AppOptionRow(option: option) { removed in
+                        model.removeAppOption(removed.bundleID)
+                        lastRemoved = removed
+                    }
                         .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                if let lastRemoved, !model.appOptions.contains(where: { $0.bundleID == lastRemoved.bundleID }) {
+                    HStack(spacing: 10) {
+                        Text("已移除「\(appName(lastRemoved.bundleID))」的设置。").foregroundStyle(.secondary)
+                        Button("撤销") { model.setAppOption(lastRemoved); self.lastRemoved = nil }.buttonStyle(.link)
+                    }
+                    .font(.callout)
                 }
                 Button {
                     chooseApp()
@@ -202,7 +213,7 @@ struct SuggestionRow: View {
     private var extras: String {
         var parts: [String] = []
         if suggestion.option.vimMode { parts.append("Vim 模式") }
-        if suggestion.option.noInline { parts.append("不内联") }
+        if suggestion.option.noInline { parts.append("拼音留在候选窗") }
         if suggestion.option.asciiPunct { parts.append("英文标点") }
         return parts.joined(separator: " · ")
     }
@@ -229,9 +240,16 @@ private struct SuggestionList: View {
     }
 }
 
+/// The name an app goes by here; its identifier when it is not installed.
+@MainActor private func appName(_ bundleID: String) -> String {
+    NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundleID
+}
+
 private struct AppOptionRow: View {
     @Environment(SettingsModel.self) private var model
     let option: SettingsStore.AppOption
+    let remove: (SettingsStore.AppOption) -> Void
 
     var body: some View {
         let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: option.bundleID)
@@ -239,7 +257,7 @@ private struct AppOptionRow: View {
             Image(nsImage: appURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)!)
                 .resizable().frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(appURL.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? option.bundleID)
+                Text(appName(option.bundleID))
                 Text(option.bundleID).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -258,14 +276,18 @@ private struct AppOptionRow: View {
                 .fixedSize()
                 Toggle("英文标点", isOn: binding(\.asciiPunct))
                     .help("在这个 App 里打中文时也输出英文标点")
-                Toggle("不内联", isOn: binding(\.noInline))
-                Toggle("Vim", isOn: binding(\.vimMode))
+                Toggle("拼音留在候选窗", isOn: binding(\.noInline))
+                    .help("拼音不写进这个 App 的输入框，只显示在候选窗里。打字时输入框会闪动或错位的 App 适合打开。")
+                Toggle("Vim 模式", isOn: binding(\.vimMode))
+                    .help("按 esc 回到命令状态时自动切到英文")
             }
             .toggleStyle(.checkbox)
             .labeledContentStyle(.automatic)
             .fixedSize()
-            Button(role: .destructive) { model.removeAppOption(option.bundleID) } label: { Image(systemName: "trash") }
+            Button(role: .destructive) { remove(option) } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
+                .help("移除，恢复成和其他应用一样")
+                .accessibilityLabel("移除")
         }
     }
 
@@ -450,6 +472,7 @@ private struct SubscriptionsSection: View {
 private struct SubscriptionRow: View {
     @Environment(SettingsModel.self) private var model
     let item: VocabularySubscription
+    @State private var confirmsRemoval = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -493,9 +516,12 @@ private struct SubscriptionRow: View {
                 .fixedSize()
                 .controlSize(.small)
                 .help("自动检查新版本的频率")
-                Button("移除", role: .destructive) { Task { await model.removeSubscription(item.id) } }
+                Button("移除…", role: .destructive) { confirmsRemoval = true }
                     .controlSize(.small)
                     .disabled(model.subscriptionActivity != nil)
+                    .confirmationDialog("移除「\(item.name)」？", isPresented: $confirmsRemoval) {
+                        Button("移除", role: .destructive) { Task { await model.removeSubscription(item.id) } }
+                    } message: { Text("它的 \(item.entryCount) 条词会从候选里消失。以后可以用同一个链接重新订阅。") }
             }
         }
         .padding(.vertical, 4)
