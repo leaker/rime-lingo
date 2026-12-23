@@ -186,6 +186,7 @@ final class UpdateService {
                     return
                 }
                 InputEngine.shared.logger.info("restarting into \(version, privacy: .public)")
+                LiveResume.save(InputEngine.shared.liveTarget)
                 NSApp.terminate(nil)
             case .failed:
                 await reportFailure()

@@ -39,7 +39,7 @@ final class InputEngine {
     private(set) var shortcutBindings = ShortcutBindings(features: RimeLingoFeatures())
     /// Live translation is on with this target. Process-wide and memory only: every
     /// field that gets the keyboard starts its own session for it, and a restart of the
-    /// input method turns it off, except the one of an update (`resumeLiveAfterUpdate`).
+    /// input method turns it off, except the one that finishes an update (`LiveResume`).
     var liveTarget: TranslationTarget? {
         didSet { if liveTarget == nil, oldValue != nil { translationEnded() } }
     }
@@ -227,6 +227,8 @@ final class InputEngine {
         features = RimeLingoFeatures.load(paths)
         if isStartup { CredentialStore(account: "openai-compatible").bind(toAddress: features.aiBaseURL) }
         shortcutBindings = ShortcutBindings(features: features)
+        // Checked right below like the mode of a running process: the language may be gone.
+        if isStartup { liveTarget = LiveResume.take() }
         WithheldKeyWatch.shared.refresh()
         if features.traditional != wasTraditional { eligibleController?.applyScriptOption() }
         if features.asciiPunct != wasAsciiPunct, asciiPunct != nil {
