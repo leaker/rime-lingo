@@ -131,6 +131,7 @@ struct AboutView: View {
                         .font(.callout).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                RerunOnboardingButton()
                 Button("反馈…") { showsFeedback = true }
             }
             .padding(20)

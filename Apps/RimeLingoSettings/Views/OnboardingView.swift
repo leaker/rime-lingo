@@ -174,6 +174,16 @@ struct OnboardingView: View {
         }
     }
 
+    /// Someone coming from another Mac brings everything in a backup file.
+    private func restore() {
+        end()
+        // The settings window is back once the guide has faded out.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            DistributedNotificationCenter.default().postNotificationName(
+                .init("com.leelib.rimelingo.settings.showPane"), object: nil, userInfo: ["pane": Pane.sync.rawValue], deliverImmediately: true)
+        }
+    }
+
     private func end() {
         model.removeSamplePhrases()
         finish()
@@ -187,7 +197,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private func content(for step: Step) -> some View {
         switch step {
-        case .welcome: WelcomeStep(start: { go(1) }, skip: end)
+        case .welcome: WelcomeStep(start: { go(1) }, restore: restore, skip: end)
         default:
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -261,6 +271,7 @@ private struct WelcomeStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     let start: () -> Void
+    let restore: () -> Void
     let skip: () -> Void
 
     var body: some View {
@@ -290,9 +301,13 @@ private struct WelcomeStep: View {
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .opacity(shown ? 1 : 0)
-            Button("跳过引导，直接打开设置", action: skip)
+            VStack(spacing: 10) {
+                Button("有备份文件？从备份恢复", action: restore)
+                    .help("打开「同步与备份」，选「恢复…」")
+                Button("跳过引导，直接打开设置", action: skip)
+                    .help("之后可以在「关于」里重新运行")
+            }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
-                .help("之后可以在「高级」里重新运行")
                 .opacity(shown ? 1 : 0)
             Spacer()
         }
@@ -300,6 +315,12 @@ private struct WelcomeStep: View {
         .onAppear {
             withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.9, bounce: 0.2).delay(0.1)) { shown = true }
         }
+    }
+}
+
+enum KeyboardSettings {
+    static func open() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
     }
 }
 
@@ -320,7 +341,7 @@ private struct EnableStep: View {
                 // Kept for the relogin state too: the heuristic behind it could be wrong, and
                 // adding RimeLingo by hand is the next step either way.
                 Button {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                    KeyboardSettings.open()
                 } label: {
                     Label("打开键盘设置", systemImage: "keyboard")
                 }
@@ -980,7 +1001,7 @@ private struct AmbientGlow: View {
 // MARK: - Presentation
 
 /// On first launch (or with `--onboarding`) the window shows only the guide, the way
-/// Mac apps greet a new user; the settings appear once it is done. 「高级」 can run it again.
+/// Mac apps greet a new user; the settings appear once it is done. 「关于」 can run it again.
 private struct OnboardingHost: ViewModifier {
     var bypassed = false
     // Visiting About may remove the guide view; keep its progress and unsaved choices here.
@@ -1034,7 +1055,7 @@ extension View {
     func onboardingHost(bypassed: Bool = false) -> some View { modifier(OnboardingHost(bypassed: bypassed)) }
 }
 
-/// 「重新运行新手引导」 in 高级.
+/// 「新手引导」 in 关于.
 struct RerunOnboardingButton: View {
     @AppStorage("onboarding.completed") private var completed = false
 

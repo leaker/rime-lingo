@@ -21,7 +21,7 @@ struct AdvancedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PaneHeader(title: "高级", subtitle: "直接编辑手写补丁层（rimelingo/imported/*.custom.yaml），语法与 RIME 的 custom.yaml 相同。", symbol: "wrench.and.screwdriver")
+            PaneHeader(title: "高级", subtitle: "给熟悉 RIME 的人：直接编写 custom.yaml 补丁，用来改设置里没有的选项。平常打字用不到这一页。", symbol: "wrench.and.screwdriver")
             HStack {
                 Picker("配置", selection: $target) {
                     ForEach(targets, id: \.id) { Text(drafts[$0.id] == nil ? $0.title : "\($0.title)（未保存）").tag($0.id) }
@@ -29,9 +29,8 @@ struct AdvancedView: View {
                 .frame(width: 280)
                 .disabled(validating)
                 Spacer()
-                Button { NSWorkspace.shared.open(model.paths.userDataDir) } label: { Label("打开用户目录", systemImage: "folder") }
+                Button { NSWorkspace.shared.open(model.paths.userDataDir) } label: { Label("打开配置文件夹", systemImage: "folder") }
                 Button { NSWorkspace.shared.open(model.paths.logDir) } label: { Label("日志", systemImage: "doc.text.magnifyingglass") }
-                RerunOnboardingButton()
             }
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))

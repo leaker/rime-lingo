@@ -72,6 +72,8 @@ struct OverviewView: View {
         return false
     }
 
+    private static let openKeyboardSettings = StatusCard.Action(title: "打开键盘设置") { KeyboardSettings.open() }
+
     private var statusGrid: some View {
         Grid(horizontalSpacing: 14, verticalSpacing: 14) {
             GridRow {
@@ -83,7 +85,8 @@ struct OverviewView: View {
                         : state == .ready ? "按 ⌃空格 切换到灵译输入法即可输入"
                         : state == .needsRelogin ? "注销或重启一次 Mac，灵译输入法才会出现在输入法列表里"
                         : "系统设置 › 键盘 › 输入法 中添加灵译输入法",
-                    symbol: "keyboard.badge.ellipsis", ok: model.isInstalled && state == .ready
+                    symbol: "keyboard.badge.ellipsis", ok: model.isInstalled && state == .ready,
+                    action: model.isInstalled && state == .notAdded ? Self.openKeyboardSettings : nil
                 )
                 StatusCard(
                     title: "设置", value: applyFailed ? "应用失败" : !model.isDeployed ? "等待首次应用" : model.hasPendingChanges ? "正在应用…" : "已生效",
@@ -164,6 +167,13 @@ struct StatusCard: View {
     let detail: String
     let symbol: String
     let ok: Bool
+    /// What to do about it, when that is one click away.
+    var action: Action?
+
+    struct Action {
+        let title: String
+        let run: @MainActor () -> Void
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -175,6 +185,7 @@ struct StatusCard: View {
             }
             Text(value).font(.title3.weight(.semibold))
             Text(detail.isEmpty ? " " : detail).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(2)
+            if let action { Button(action.title, action: action.run).controlSize(.small) }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
