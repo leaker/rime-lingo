@@ -503,6 +503,15 @@ final class RimeLingoInputController: IMKInputController {
         event.timestamp > 0 ? event.timestamp : nil
     }
 
+    /// Sticky Keys (Accessibility) holds Shift for the user and lets go of it right behind
+    /// the next key: the very shape of a slipped tap, typed on purpose. Asked at each Shift
+    /// press, so turning it on takes effect at once.
+    private static var stickyKeysAreOn: Bool {
+        let domain = "com.apple.universalaccess" as CFString
+        CFPreferencesAppSynchronize(domain)
+        return CFPreferencesCopyAppValue("stickyKey" as CFString, domain) as? Bool ?? false
+    }
+
     /// The Shift tap slipped past this letter (`ShiftTapSlip`): the capital is still the
     /// whole composition. It is taken back and librime gets the lone tap it missed, so the
     /// key does what Settings says a tap does. False when that did not switch to English
@@ -840,7 +849,7 @@ final class RimeLingoInputController: IMKInputController {
                 let isShift = keysym == RimeKey.shiftL || keysym == RimeKey.shiftR
                 if pressed {
                     // A lone Shift only: with another modifier down it is a shortcut.
-                    if isShift, flags == .shift, let time = Self.keyboardTime(of: event) {
+                    if isShift, flags == .shift, !Self.stickyKeysAreOn, let time = Self.keyboardTime(of: event) {
                         shiftTap.shiftPressed(at: time)
                     } else {
                         shiftTap.cancel()
