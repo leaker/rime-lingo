@@ -923,6 +923,16 @@ struct PhrasesView: View {
             Button("删除", role: .destructive) { model.deletePhrases(ids) }
         }
         .onDeleteCommand { deleteSelection() }
+        // An empty table is only stripes: say what goes here, or that nothing matched.
+        .overlay {
+            if filtered.isEmpty {
+                Text(search.isEmpty ? "这张表还没有短语。在上面填词条和编码，按回车添加。" : "没有符合「\(search)」的短语。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.background, in: Capsule())
+                    .allowsHitTesting(false)
+            }
+        }
         // After the row is there to scroll to.
         .onChange(of: newest) { _, id in if let id { Task { table.scrollTo(id) } } }
         }
