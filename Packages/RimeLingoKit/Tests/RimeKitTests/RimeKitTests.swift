@@ -171,6 +171,25 @@ struct RimeKitTests {
         #expect(session.option("ascii_mode"))
     }
 
+    /// A Shift tap whose release slipped past the first letter: librime saw Shift+letter
+    /// and stayed in Chinese mode. Taking the letter back and replaying the lone tap
+    /// switches, with nothing committed (`ShiftTapSlip`).
+    @Test func aSlippedShiftTapCanBeReplayed() throws {
+        let session = try RimeEngine.shared.createSession()
+        session.setOption("ascii_mode", false)
+        session.processKey(RimeKey.shiftL)
+        session.processKey(RimeKey.keysym(forCharacter: "H"), modifiers: RimeKey.shiftMask)
+        session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        #expect(!session.option("ascii_mode"))
+        session.clearComposition()
+        session.processKey(RimeKey.shiftL)
+        session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        #expect(session.option("ascii_mode"))
+        #expect(session.input.isEmpty)
+        #expect(session.consumeCommit() == nil)
+        #expect(session.processKey(RimeKey.keysym(forCharacter: "h")) == false)
+    }
+
     /// Caps Lock goes to English and back, like Squirrel (#11). The frontend sees the
     /// lock state after the toggle and must hand librime the state before it.
     @Test func capsLockTogglesAsciiModeBothWays() throws {

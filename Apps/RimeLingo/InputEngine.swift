@@ -89,6 +89,9 @@ final class InputEngine {
     var commitCodeOnLeave = true
     /// `ascii_state/reset_on_return`: coming back from another input source starts in Chinese.
     var resetOnReturn = false
+    /// `ascii_state/retype_after_tap`: a Shift tap that slipped past the first letter of the
+    /// English word still switches, and the letter is typed in English (`ShiftTapSlip`).
+    var retypeAfterShiftTap = true
     /// `style/rimelingo/arrow_keys_follow_layout`: horizontal lists move with ← → and page with ↑ ↓.
     var arrowKeysFollowLayout = true
     /// Set when the system switched to an input source other than RimeLingo; the next
@@ -824,6 +827,7 @@ final class InputEngine {
         asciiState.scope = frontend.value(at: "ascii_state/scope")?.stringValue.flatMap(AsciiStateScope.init(rawValue:)) ?? .global
         commitCodeOnLeave = frontend.value(at: "ascii_state/commit_on_leave")?.stringValue != "candidate"
         resetOnReturn = frontend.value(at: "ascii_state/reset_on_return")?.boolValue ?? false
+        retypeAfterShiftTap = frontend.value(at: "ascii_state/retype_after_tap")?.boolValue ?? true
         arrowKeysFollowLayout = frontend.value(at: "style/rimelingo/arrow_keys_follow_layout")?.boolValue ?? true
         refreshTheme(force: true)
     }

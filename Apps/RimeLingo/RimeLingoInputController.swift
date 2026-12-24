@@ -50,6 +50,10 @@ final class RimeLingoInputController: IMKInputController {
     var menuHold = ModifierHold()
     /// Caps Lock presses that macOS spends on switching to and from ABC.
     private var capsSwitch = CapsLockSourceSwitch()
+    /// Follows one Shift hold to catch a tap whose release slipped past the next letter.
+    private var shiftTap = ShiftTapSlip()
+    /// The letter of such a tap, to be typed again once the release has been handled.
+    private var slippedLetter: ShiftTapSlip.Letter?
     /// 输入图层: committed text waiting at the cursor (underlined) until it is confirmed.
     var draft = DraftBuffer()
     /// Active live translation session, nil when there is none
@@ -366,6 +370,8 @@ final class RimeLingoInputController: IMKInputController {
             this.menuHold.cancel()
             this.recentText.reset()
             this.lastModifiers = []
+            this.shiftTap.cancel()
+            this.slippedLetter = nil
             this.lastDeviceFlags = 0
             this.modifierSides = ModifierSides()
             this.closeMenu()
@@ -483,7 +489,50 @@ final class RimeLingoInputController: IMKInputController {
             endedComposition: wasComposing && !isComposing) {
             InputEngine.shared.sessionKeyRepeat.consumed(keyCode: event.keyCode)
         }
+        if let letter = slippedLetter {
+            slippedLetter = nil
+            retype(letter, client: client)
+        }
         return consumed
+    }
+
+    /// When the event happened at the keyboard. The time it is handled lags by whatever
+    /// was queued in front of it, which squeezes the gaps `ShiftTapSlip` measures.
+    private static func keyboardTime(of event: NSEvent) -> TimeInterval {
+        let now = ProcessInfo.processInfo.systemUptime
+        return event.timestamp > 0 && event.timestamp <= now ? event.timestamp : now
+    }
+
+    /// The Shift tap slipped past this letter (`ShiftTapSlip`): the capital is still the
+    /// whole composition. It is taken back and librime gets the lone tap it missed, so the
+    /// key does what Settings says a tap does. False when that did not switch to English
+    /// (the key is set not to switch): the capital is put back as it was.
+    private func undoSlippedTap(_ letter: ShiftTapSlip.Letter, shift keysym: Int32, session: RimeSession) -> Bool {
+        let capital = String(letter.character).uppercased()
+        guard isComposing, !session.option("ascii_mode"), session.input == capital,
+              let scalar = capital.unicodeScalars.first, capital.unicodeScalars.count == 1 else { return false }
+        session.clearComposition()
+        session.processKey(keysym)
+        session.processKey(keysym, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        if session.option("ascii_mode") { return true }
+        let key = Int32(scalar.value)
+        session.processKey(key, modifiers: RimeKey.shiftMask)
+        session.processKey(key, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        return false
+    }
+
+    /// Types the letter of a slipped tap again, now that the tap has switched to English:
+    /// the path of an ordinary key press. A key English mode leaves to the application
+    /// cannot be handed back from here, so its text goes in instead.
+    private func retype(_ letter: ShiftTapSlip.Letter, client: (any IMKTextInput)?) {
+        let text = String(letter.character)
+        guard !blockedBySecureContext(client: client), let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+            isARepeat: false, keyCode: letter.keyCode) else { return }
+        guard !handle(event, client: client), !blockedBySecureContext(client: client) else { return }
+        client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        hasMarkedText = false
     }
 
     private func dispatch(_ event: NSEvent, client: (any IMKTextInput)?) -> Bool {
@@ -493,6 +542,8 @@ final class RimeLingoInputController: IMKInputController {
         let context = secureContext(client: client)
         if context.isSecure {
             discardPendingState()
+            shiftTap.cancel()
+            slippedLetter = nil
             // Memory only: which modifiers are down, so the comparison below is not
             // against stale flags once the context is eligible again.
             if event.type == .flagsChanged {
@@ -547,6 +598,7 @@ final class RimeLingoInputController: IMKInputController {
             engine.lastUserKeyAt = Date()
             if menuHold.isArmed { engine.panel.hideHoldCue(animated: true) }
             menuHold.keyPressed() // a key while the modifier is down is a shortcut, not a hold
+            shiftTap.keyPressed(at: Self.keyboardTime(of: event))
             let flags = event.modifierFlags
             // A hint of the translation mode goes with the next key. Not with a repeat:
             // holding the shortcut that raised it would clear it at once.
@@ -688,7 +740,15 @@ final class RimeLingoInputController: IMKInputController {
             engine.cancelStatus()
             forwardedToRime = true
             let wasComposing = isComposing
+            let wasChinese = !session.option("ascii_mode")
             handled = session.processKey(keysym, modifiers: mask)
+            // Shift+letter in Chinese mode that started a composition by itself: still ours
+            // to take back if the release shows the Shift was a tap that slipped.
+            if handled, wasChinese, !wasComposing, !event.isARepeat, mask == RimeKey.shiftMask,
+               (0x41...0x5a).contains(keysym), let scalar = UnicodeScalar(UInt32(keysym)),
+               session.input == String(Character(scalar)) {
+                shiftTap.retypable(.init(character: Character(String(scalar).lowercased()), keyCode: event.keyCode))
+            }
             // IMK never delivers key-ups. Report the release of each real press (not
             // auto-repeats), as Weasel and fcitx do, so schemas can tell taps from a held
             // key: 万象's backspace limit otherwise swallows every ⌫ once the
@@ -765,6 +825,7 @@ final class RimeLingoInputController: IMKInputController {
             guard flags != lastModifiers else { return false }
             guard let keysym = RimeKey.keysym(forVirtualKey: event.keyCode) else { return false }
             if keysym == RimeKey.capsLock {
+                shiftTap.cancel()
                 capsSwitch.pressed(asciiBefore: session.option("ascii_mode"), at: Date())
                 // Caps Lock toggles on a single event; report press + release.
                 let mask = RimeKey.capsLockMask(fromCocoaFlags: flags.rawValue)
@@ -776,6 +837,25 @@ final class RimeLingoInputController: IMKInputController {
                     ? RimeKey.mask(fromCocoaFlags: lastModifiers.rawValue)
                     : RimeKey.mask(fromCocoaFlags: lastModifiers.rawValue) | RimeKey.releaseMask
                 handled = session.processKey(keysym, modifiers: mask)
+                let isShift = keysym == RimeKey.shiftL || keysym == RimeKey.shiftR
+                if pressed {
+                    // A lone Shift only: with another modifier down it is a shortcut.
+                    if isShift, flags == .shift { shiftTap.shiftPressed(at: Self.keyboardTime(of: event)) } else { shiftTap.cancel() }
+                } else if isShift, flags.isEmpty, let release = shiftTap.shiftReleased(at: Self.keyboardTime(of: event)) {
+                    var retyped = false
+                    if let letter = release.retype, engine.retypeAfterShiftTap,
+                       undoSlippedTap(letter, shift: keysym, session: session) {
+                        slippedLetter = letter
+                        retyped = true
+                    }
+                    // Timing of a hold with keys in it, for tuning. Never which keys.
+                    if release.keys > 0 {
+                        let ms = { (seconds: TimeInterval) in Int((seconds * 1000).rounded()) }
+                        DebugLog.write("shift hold held=\(ms(release.held)) keys=\(release.keys) sinceKey=\(release.sinceKey.map(ms) ?? -1) retyped=\(retyped)")
+                    }
+                } else {
+                    shiftTap.cancel()
+                }
             }
 
         default:
