@@ -418,7 +418,7 @@
       "id": "ascii_state.retype_after_tap",
       "group": "switching",
       "title": "单按 Shift 后马上打字也切换",
-      "description": "中文状态下单按 Shift 切到英文、紧接着打字时，Shift 还没完全松开就按下的第一个字母，也按切换后的英文输入。平时在中文状态下用 Shift 加字母快速打大写、发现被当成了切换时，可以关闭。",
+      "description": "中文状态下单按 Shift 切到英文、紧接着打字时，Shift 还没完全松开就按下的第一个字母，也按切换后的英文输入。对雾凇拼音和它的各种双拼有效；朙月拼音这类方案的大写字母直接上屏，仍要松开 Shift 再打字。平时在中文状态下用 Shift 加字母快速打大写、发现被当成了切换时，可以关闭。",
       "file": "frontend",
       "keypath": "ascii_state/retype_after_tap",
       "type": "bool",

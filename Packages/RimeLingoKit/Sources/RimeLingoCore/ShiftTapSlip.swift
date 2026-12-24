@@ -14,11 +14,16 @@ public import Foundation
 /// more in capitals typed on purpose while in Chinese mode. In English mode capitals at
 /// the start of a word overlap that range entirely (6 ms and up), which is why the caller
 /// only asks while in Chinese mode and only for a letter that is still its own composition.
+/// The letter of a slipped tap also arrives a tap's length after Shift went down (64 and
+/// 96 ms): Shift and a letter pressed together are a capital, however short the hold.
 ///
-/// Pure state, fed with the times the events happened at the keyboard.
+/// Pure state, fed with the times the events happened at the keyboard. A caller that
+/// cannot tell when an event happened cancels instead of guessing.
 public struct ShiftTapSlip: Sendable, Equatable {
     /// Longest gap from the letter going down to Shift coming up that reads as a slip.
-    public static let slip: TimeInterval = 0.040
+    public static let slip: TimeInterval = 0.030
+    /// The letter of a slipped tap comes at least this long after Shift went down.
+    public static let earliestLetter: TimeInterval = 0.030
     /// A Shift held longer than this was not a tap.
     public static let longestTap: TimeInterval = 0.200
 
@@ -43,6 +48,18 @@ public struct ShiftTapSlip: Sendable, Equatable {
         public var sinceKey: TimeInterval?
         /// The letter to type again in lower case after switching, when this was a slip.
         public var retype: Letter?
+    }
+
+    /// The letter of a Shift+letter press that can still be taken back: typed in Chinese
+    /// mode with nothing being composed, and accepted by the engine as a composition of
+    /// that one capital. Nil for anything else: a repeat, another modifier or Caps Lock,
+    /// a symbol, or a scheme whose speller leaves capitals to the application.
+    public static func letter(keysym: Int32, shiftOnly: Bool, isRepeat: Bool, handled: Bool,
+                              wasChinese: Bool, wasComposing: Bool, input: String, keyCode: UInt16) -> Letter? {
+        guard shiftOnly, !isRepeat, handled, wasChinese, !wasComposing,
+              (0x41...0x5a).contains(keysym), let scalar = UnicodeScalar(UInt32(keysym)),
+              input == String(Character(scalar)) else { return nil }
+        return Letter(character: Character(String(scalar).lowercased()), keyCode: keyCode)
     }
 
     private var pressedAt: TimeInterval?
@@ -81,8 +98,8 @@ public struct ShiftTapSlip: Sendable, Equatable {
         let held = time - pressedAt
         let sinceKey = lastKeyAt.map { time - $0 }
         var release = Release(held: held, keys: keys, sinceKey: sinceKey, retype: nil)
-        if let letter, let sinceKey, keys == 1,
-           held >= 0, held <= Self.longestTap, sinceKey >= 0, sinceKey <= Self.slip {
+        if let letter, let sinceKey, keys == 1, held <= Self.longestTap,
+           sinceKey >= 0, sinceKey <= Self.slip, held - sinceKey >= Self.earliestLetter {
             release.retype = letter
         }
         return release

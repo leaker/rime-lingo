@@ -178,9 +178,10 @@ struct RimeKitTests {
         let session = try RimeEngine.shared.createSession()
         session.setOption("ascii_mode", false)
         session.processKey(RimeKey.shiftL)
-        session.processKey(RimeKey.keysym(forCharacter: "H"), modifiers: RimeKey.shiftMask)
+        #expect(session.processKey(RimeKey.keysym(forCharacter: "H"), modifiers: RimeKey.shiftMask))
         session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
         #expect(!session.option("ascii_mode"))
+        #expect(session.input == "H")
         session.clearComposition()
         session.processKey(RimeKey.shiftL)
         session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
@@ -188,6 +189,25 @@ struct RimeKitTests {
         #expect(session.input.isEmpty)
         #expect(session.consumeCommit() == nil)
         #expect(session.processKey(RimeKey.keysym(forCharacter: "h")) == false)
+    }
+
+    /// The key that was tapped does not switch (left Control here, which the fixture leaves
+    /// unbound): the replay changes nothing and the capital goes back as it was.
+    @Test func aSlippedTapOfAKeyThatDoesNotSwitchPutsTheCapitalBack() throws {
+        let session = try RimeEngine.shared.createSession()
+        session.setOption("ascii_mode", false)
+        let capital = RimeKey.keysym(forCharacter: "H")
+        session.processKey(capital, modifiers: RimeKey.shiftMask)
+        let before = session.context()
+        session.clearComposition()
+        session.processKey(RimeKey.controlL)
+        session.processKey(RimeKey.controlL, modifiers: RimeKey.controlMask | RimeKey.releaseMask)
+        #expect(!session.option("ascii_mode"))
+        session.processKey(capital, modifiers: RimeKey.shiftMask)
+        #expect(session.input == "H")
+        #expect(session.context() == before)
+        #expect(session.consumeCommit() == nil)
+        session.clearComposition()
     }
 
     /// Caps Lock goes to English and back, like Squirrel (#11). The frontend sees the

@@ -45,7 +45,7 @@ enum Fixtures {
         - punct_translator
         - script_translator
     speller:
-      alphabet: zyxwvutsrqponmlkjihgfedcba
+      alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
       delimiter: " '"
     translator:
       dictionary: test_pinyin

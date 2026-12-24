@@ -18,13 +18,45 @@ struct ShiftTapSlipTests {
     @Test func aReleaseRightBehindTheLetterIsASlippedTap() {
         #expect(hold(key: 0.064, up: 0.016)?.retype == h)
         #expect(hold(key: 0.096, up: 0.009)?.retype == h)
-        #expect(hold(key: 0.060, up: 0.039)?.retype == h)
-        #expect(hold(key: 0.060, up: 0.041)?.retype == nil)
+        #expect(hold(key: 0.060, up: 0.029)?.retype == h)
+        #expect(hold(key: 0.060, up: 0.031)?.retype == nil)
+    }
+
+    /// Shift and the letter go down together (a chord, a one-shot Shift, a key macro):
+    /// a capital, however quickly Shift comes up.
+    @Test func aLetterPressedWithShiftIsACapital() {
+        #expect(hold(key: 0.001, up: 0.001)?.retype == nil)
+        #expect(hold(key: 0.005, up: 0.020)?.retype == nil)
+        #expect(hold(key: 0.016, up: 0.025)?.retype == nil)
+        #expect(hold(key: 0.029, up: 0.010)?.retype == nil)
+        #expect(hold(key: 0.031, up: 0.010)?.retype == h)
+    }
+
+    /// What the caller may take back: Shift+letter in Chinese mode that became a
+    /// composition of that one capital.
+    @Test func onlyACapitalThatIsTheWholeCompositionCanBeTakenBack() {
+        func letter(keysym: Int32 = 0x48, shiftOnly: Bool = true, isRepeat: Bool = false, handled: Bool = true,
+                    wasChinese: Bool = true, wasComposing: Bool = false, input: String = "H") -> ShiftTapSlip.Letter? {
+            ShiftTapSlip.letter(keysym: keysym, shiftOnly: shiftOnly, isRepeat: isRepeat, handled: handled,
+                                wasChinese: wasChinese, wasComposing: wasComposing, input: input, keyCode: 4)
+        }
+        #expect(letter() == h)
+        #expect(letter(shiftOnly: false) == nil)            // Caps Lock on, or ⌃⇧H
+        #expect(letter(isRepeat: true) == nil)
+        #expect(letter(handled: false) == nil)              // the speller leaves capitals to the app
+        #expect(letter(wasChinese: false) == nil)           // a capital typed in English mode
+        #expect(letter(wasComposing: true) == nil)
+        #expect(letter(input: "nihaoH") == nil)
+        #expect(letter(input: "") == nil)                   // committed at once
+        #expect(letter(keysym: 0x68) == nil)                // lower case: Shift was not part of it
+        #expect(letter(keysym: 0x3f, input: "?") == nil)    // Shift+/ is punctuation typed on purpose
+        #expect(letter(keysym: 0x5a, input: "Z")?.character == "z")
     }
 
     /// Capitals typed on purpose in Chinese mode: Shift stayed down 46 ms and more.
     @Test func aLaterReleaseIsACapitalTypedOnPurpose() {
         #expect(hold(key: 0.087, up: 0.046)?.retype == nil)
+        #expect(hold(key: 0.072, up: 0.040)?.retype == nil)
         #expect(hold(key: 0.093, up: 0.081)?.retype == nil)
         #expect(hold(key: 0.037, up: 0.153)?.retype == nil)
     }

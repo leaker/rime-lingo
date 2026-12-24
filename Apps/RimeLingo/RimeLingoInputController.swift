@@ -496,11 +496,11 @@ final class RimeLingoInputController: IMKInputController {
         return consumed
     }
 
-    /// When the event happened at the keyboard. The time it is handled lags by whatever
-    /// was queued in front of it, which squeezes the gaps `ShiftTapSlip` measures.
-    private static func keyboardTime(of event: NSEvent) -> TimeInterval {
-        let now = ProcessInfo.processInfo.systemUptime
-        return event.timestamp > 0 && event.timestamp <= now ? event.timestamp : now
+    /// When the event happened at the keyboard, nil for an event that does not say. The
+    /// time it is handled is no substitute: it lags by whatever was queued in front, which
+    /// squeezes the gaps `ShiftTapSlip` measures.
+    private static func keyboardTime(of event: NSEvent) -> TimeInterval? {
+        event.timestamp > 0 ? event.timestamp : nil
     }
 
     /// The Shift tap slipped past this letter (`ShiftTapSlip`): the capital is still the
@@ -598,7 +598,7 @@ final class RimeLingoInputController: IMKInputController {
             engine.lastUserKeyAt = Date()
             if menuHold.isArmed { engine.panel.hideHoldCue(animated: true) }
             menuHold.keyPressed() // a key while the modifier is down is a shortcut, not a hold
-            shiftTap.keyPressed(at: Self.keyboardTime(of: event))
+            if let time = Self.keyboardTime(of: event) { shiftTap.keyPressed(at: time) } else { shiftTap.cancel() }
             let flags = event.modifierFlags
             // A hint of the translation mode goes with the next key. Not with a repeat:
             // holding the shortcut that raised it would clear it at once.
@@ -744,10 +744,10 @@ final class RimeLingoInputController: IMKInputController {
             handled = session.processKey(keysym, modifiers: mask)
             // Shift+letter in Chinese mode that started a composition by itself: still ours
             // to take back if the release shows the Shift was a tap that slipped.
-            if handled, wasChinese, !wasComposing, !event.isARepeat, mask == RimeKey.shiftMask,
-               (0x41...0x5a).contains(keysym), let scalar = UnicodeScalar(UInt32(keysym)),
-               session.input == String(Character(scalar)) {
-                shiftTap.retypable(.init(character: Character(String(scalar).lowercased()), keyCode: event.keyCode))
+            if let letter = ShiftTapSlip.letter(
+                keysym: keysym, shiftOnly: mask == RimeKey.shiftMask, isRepeat: event.isARepeat, handled: handled,
+                wasChinese: wasChinese, wasComposing: wasComposing, input: session.input, keyCode: event.keyCode) {
+                shiftTap.retypable(letter)
             }
             // IMK never delivers key-ups. Report the release of each real press (not
             // auto-repeats), as Weasel and fcitx do, so schemas can tell taps from a held
@@ -840,8 +840,13 @@ final class RimeLingoInputController: IMKInputController {
                 let isShift = keysym == RimeKey.shiftL || keysym == RimeKey.shiftR
                 if pressed {
                     // A lone Shift only: with another modifier down it is a shortcut.
-                    if isShift, flags == .shift { shiftTap.shiftPressed(at: Self.keyboardTime(of: event)) } else { shiftTap.cancel() }
-                } else if isShift, flags.isEmpty, let release = shiftTap.shiftReleased(at: Self.keyboardTime(of: event)) {
+                    if isShift, flags == .shift, let time = Self.keyboardTime(of: event) {
+                        shiftTap.shiftPressed(at: time)
+                    } else {
+                        shiftTap.cancel()
+                    }
+                } else if isShift, flags.isEmpty, let time = Self.keyboardTime(of: event),
+                          let release = shiftTap.shiftReleased(at: time) {
                     var retyped = false
                     if let letter = release.retype, engine.retypeAfterShiftTap,
                        undoSlippedTap(letter, shift: keysym, session: session) {
