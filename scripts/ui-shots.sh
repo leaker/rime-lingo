@@ -34,10 +34,11 @@ import CoreGraphics
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
 let owner = CommandLine.arguments[1]
 // With a pid, only that process's window: a Settings window the user has open elsewhere
-// (same name) must never be captured.
+// (same name) must never be captured. The pid also finds a build whose windows carry
+// another name (a development build's are named in Chinese, with a suffix).
 let pid = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2]) : nil
-for w in list where (w[kCGWindowOwnerName as String] as? String) == owner && (w[kCGWindowLayer as String] as? Int) == 0
-    && (pid == nil || (w[kCGWindowOwnerPID as String] as? Int) == pid) {
+for w in list where (w[kCGWindowLayer as String] as? Int) == 0
+    && (pid.map { (w[kCGWindowOwnerPID as String] as? Int) == $0 } ?? ((w[kCGWindowOwnerName as String] as? String) == owner)) {
     print(w[kCGWindowNumber as String]!); break
 }
 SWIFT
