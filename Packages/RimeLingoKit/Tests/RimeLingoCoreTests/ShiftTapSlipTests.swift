@@ -130,4 +130,121 @@ struct ShiftTapSlipTests {
         #expect(hold(key: 0.064, up: -0.010)?.retype == nil)
         #expect(hold(key: -0.300, up: 0.010)?.retype == nil)
     }
+
+    // MARK: English mode: asked while the key is still in hand
+
+    /// Shift down at 100, one letter `key` seconds later, in English mode.
+    private func watch(key: Double, keysym: Int32 = 0x4e, shiftOnly: Bool = true, isRepeat: Bool = false,
+                       isEnglish: Bool = true, isComposing: Bool = false,
+                       before: (inout ShiftTapSlip) -> Void = { _ in }) -> ShiftTapSlip.Watch? {
+        var slip = ShiftTapSlip()
+        before(&slip)
+        slip.shiftPressed(at: 100)
+        slip.keyPressed(at: 100 + key)
+        return slip.watch(keysym: keysym, shiftOnly: shiftOnly, isRepeat: isRepeat, isEnglish: isEnglish,
+                          isComposing: isComposing, keyCode: 45)
+    }
+
+    /// The two slipped taps measured in English mode: the letter 96 ms into the hold.
+    @Test func aLetterATapsLengthIntoTheHoldIsWatched() throws {
+        let found = try #require(watch(key: 0.096))
+        #expect(found.letter == ShiftTapSlip.Letter(character: "n", keyCode: 45))
+        #expect(found.keyAt == 100.096)
+        #expect(abs(found.deadline - (100.096 + ShiftTapSlip.englishSlip)) < 1e-9)
+    }
+
+    @Test func aCapitalWhateverHappensNextIsNotWatched() {
+        #expect(watch(key: 0.096, shiftOnly: false) == nil) // Caps Lock or another modifier
+        #expect(watch(key: 0.096, isRepeat: true) == nil)
+        #expect(watch(key: 0.096, isEnglish: false) == nil) // Chinese mode asks at the release
+        #expect(watch(key: 0.096, isComposing: true) == nil)
+        #expect(watch(key: 0.096, keysym: 0x3f) == nil) // ?
+        #expect(watch(key: 0.096, keysym: 0x6e) == nil) // lower case
+        #expect(watch(key: 0.016) == nil) // pressed together with Shift
+        #expect(watch(key: 0.029) == nil)
+        #expect(watch(key: 0.031) != nil)
+        #expect(watch(key: 0.250) == nil) // Shift held: not a tap any more
+    }
+
+    /// The window never reaches past the longest tap.
+    @Test func theDeadlineStopsAtTheLongestTap() throws {
+        let found = try #require(watch(key: 0.195))
+        #expect(abs(found.deadline - (100 + ShiftTapSlip.longestTap)) < 1e-9)
+    }
+
+    @Test func onlyTheFirstKeyOfTheHoldIsWatched() {
+        var slip = ShiftTapSlip()
+        slip.shiftPressed(at: 100)
+        slip.keyPressed(at: 100.06)
+        slip.keyPressed(at: 100.09)
+        #expect(slip.watch(keysym: 0x4e, shiftOnly: true, isRepeat: false, isEnglish: true,
+                           isComposing: false, keyCode: 45) == nil)
+        var none = ShiftTapSlip()
+        none.keyPressed(at: 100.06) // no lone Shift press being followed
+        #expect(none.watch(keysym: 0x4e, shiftOnly: true, isRepeat: false, isEnglish: true,
+                           isComposing: false, keyCode: 45) == nil)
+    }
+
+    /// 20 of the 28 capitals typed on purpose came right after the tap that switched to
+    /// English (the first word of the English text), the closest 17 ms ahead of the release.
+    @Test func theFirstKeyAfterSwitchingToEnglishIsACapital() {
+        #expect(watch(key: 0.077, before: { $0.switchedToEnglish() }) == nil)
+        // Something typed since: the next Shift+letter is watched again.
+        #expect(watch(key: 0.077, before: { $0.switchedToEnglish(); $0.keyPressed(at: 99) }) != nil)
+        // The tap that switched ends its own hold without forgetting it has switched.
+        #expect(watch(key: 0.077, before: {
+            $0.shiftPressed(at: 98)
+            _ = $0.shiftReleased(at: 98.08)
+            $0.switchedToEnglish()
+        }) == nil)
+    }
+
+    /// A clock that starts at `start` and moves on by what is waited, with Shift coming up
+    /// at `up`.
+    private func look(start: Double, deadline: Double, up: Double?) -> (ShiftTapSlip.Look, waited: Double) {
+        var time = start
+        let found = ShiftTapSlip.look(until: deadline, now: { time },
+                                      shiftIsDown: { up.map { time < $0 } ?? true }, wait: { time += $0 })
+        return (found, time - start)
+    }
+
+    @Test func shiftAlreadyUpIsASlippedTapAtOnce() {
+        let (found, waited) = look(start: 100.005, deadline: 100.016, up: 100.004)
+        #expect(found == .up)
+        #expect(waited == 0)
+    }
+
+    @Test func shiftComingUpBeforeTheDeadlineIsASlippedTap() {
+        let (found, waited) = look(start: 100.003, deadline: 100.016, up: 100.0095)
+        #expect(found == .up)
+        #expect(waited < 0.0081)
+    }
+
+    /// The capitals typed on purpose: Shift up 17 ms and more behind the letter.
+    @Test func shiftStillDownAtTheDeadlineIsACapital() {
+        let (found, waited) = look(start: 100.003, deadline: 100.016, up: 100.0185)
+        #expect(found == .down)
+        #expect(waited < 0.0135)
+        #expect(look(start: 100.003, deadline: 100.016, up: nil).0 == .down)
+    }
+
+    /// Handled late: Shift being up no longer says when it came up.
+    @Test func aFirstLookPastTheDeadlineDoesNotGuess() {
+        #expect(look(start: 100.030, deadline: 100.016, up: 100.004) == (.late, waited: 0))
+        // Just past it still counts, up or down.
+        #expect(look(start: 100.017, deadline: 100.016, up: 100.004).0 == .up)
+        #expect(look(start: 100.017, deadline: 100.016, up: nil) == (.down, waited: 0))
+    }
+
+    /// A key stamped ahead of the clock is not waited for.
+    @Test func aDeadlineFarOffIsNotWaitedFor() {
+        #expect(look(start: 50, deadline: 100.016, up: nil) == (.late, waited: 0))
+    }
+
+    /// A wait that overruns ends the look without one more reading.
+    @Test func anOverrunWaitEndsAsACapital() {
+        var time = 100.003
+        let found = ShiftTapSlip.look(until: 100.016, now: { time }, shiftIsDown: { true }, wait: { _ in time += 0.5 })
+        #expect(found == .down)
+    }
 }

@@ -191,6 +191,24 @@ struct RimeKitTests {
         #expect(session.processKey(RimeKey.keysym(forCharacter: "h")) == false)
     }
 
+    /// English mode, the tap back to Chinese slipped past the first letter and the letter
+    /// was kept from the engine: the release sent ahead of it is that of a lone tap, the
+    /// letter starts a composition, and the real release that follows changes nothing.
+    @Test func aTapSlippedInEnglishModeSwitchesBeforeTheLetter() throws {
+        let session = try RimeEngine.shared.createSession()
+        session.setOption("ascii_mode", true)
+        session.processKey(RimeKey.shiftL)
+        session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        #expect(!session.option("ascii_mode"))
+        let letter = RimeKey.keysym(forCharacter: "n")
+        #expect(session.processKey(letter))
+        session.processKey(letter, modifiers: RimeKey.releaseMask)
+        session.processKey(RimeKey.shiftL, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+        #expect(!session.option("ascii_mode"))
+        #expect(session.input == "n")
+        #expect(session.consumeCommit() == nil)
+    }
+
     /// The key that was tapped does not switch (left Control here, which the fixture leaves
     /// unbound): the replay changes nothing and the capital goes back as it was.
     @Test func aSlippedTapOfAKeyThatDoesNotSwitchPutsTheCapitalBack() throws {

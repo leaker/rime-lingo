@@ -89,8 +89,8 @@ final class InputEngine {
     var commitCodeOnLeave = true
     /// `ascii_state/reset_on_return`: coming back from another input source starts in Chinese.
     var resetOnReturn = false
-    /// `ascii_state/retype_after_tap`: a Shift tap that slipped past the first letter of the
-    /// English word still switches, and the letter is typed in English (`ShiftTapSlip`).
+    /// `ascii_state/retype_after_tap`: a Shift tap that slipped past the first letter typed
+    /// after it still switches, and the letter is typed in the new mode (`ShiftTapSlip`).
     var retypeAfterShiftTap = true
     /// `style/rimelingo/arrow_keys_follow_layout`: horizontal lists move with ← → and page with ↑ ↓.
     var arrowKeysFollowLayout = true

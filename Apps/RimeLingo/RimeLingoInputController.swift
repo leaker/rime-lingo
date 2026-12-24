@@ -54,6 +54,8 @@ final class RimeLingoInputController: IMKInputController {
     private var shiftTap = ShiftTapSlip()
     /// The letter of such a tap, to be typed again once the release has been handled.
     private var slippedLetter: ShiftTapSlip.Letter?
+    /// Which Shift the hold `shiftTap` follows was started with.
+    private var tappedShift = RimeKey.shiftL
     /// 输入图层: committed text waiting at the cursor (underlined) until it is confirmed.
     var draft = DraftBuffer()
     /// Active live translation session, nil when there is none
@@ -530,9 +532,10 @@ final class RimeLingoInputController: IMKInputController {
         return false
     }
 
-    /// Types the letter of a slipped tap again, now that the tap has switched to English:
-    /// the path of an ordinary key press. A key English mode leaves to the application
-    /// cannot be handed back from here, so its text goes in instead.
+    /// Types the letter of a slipped tap again, now that the tap has switched: the path of
+    /// an ordinary key press. A key that path leaves to the application (English mode, or a
+    /// letter the scheme does not spell with) cannot be handed back from here, so its text
+    /// goes in instead.
     private func retype(_ letter: ShiftTapSlip.Letter, client: (any IMKTextInput)?) {
         let text = String(letter.character)
         guard !blockedBySecureContext(client: client), let event = NSEvent.keyEvent(
@@ -750,6 +753,33 @@ final class RimeLingoInputController: IMKInputController {
             forwardedToRime = true
             let wasComposing = isComposing
             let wasChinese = !session.option("ascii_mode")
+            // Shift+letter in English mode, a tap's length after Shift went down: once handed
+            // back, the capital is the application's. So the keyboard is read here, for a
+            // few milliseconds at most, to see whether Shift is already up (`ShiftTapSlip`).
+            if engine.retypeAfterShiftTap, let watch = shiftTap.watch(
+                keysym: keysym, shiftOnly: mask == RimeKey.shiftMask, isRepeat: event.isARepeat,
+                isEnglish: !wasChinese, isComposing: wasComposing, keyCode: event.keyCode) {
+                let clock = { ProcessInfo.processInfo.systemUptime }
+                let started = clock()
+                let look = ShiftTapSlip.look(until: watch.deadline, now: clock,
+                                             shiftIsDown: { NSEvent.modifierFlags.contains(.shift) },
+                                             wait: { Thread.sleep(forTimeInterval: $0) })
+                // Timing only, for tuning. Never which key.
+                let ms = { (seconds: TimeInterval) in Int((seconds * 1000).rounded()) }
+                DebugLog.write("shift watch lag=\(ms(started - watch.keyAt)) waited=\(ms(clock() - started)) look=\(look.rawValue)")
+                if look == .up {
+                    // The tap slipped past this letter. librime has not seen the letter, so
+                    // the release it gets now is that of a lone tap, and the letter is typed
+                    // after it in lower case. The real release, on its way, finds no tap left.
+                    session.processKey(tappedShift, modifiers: RimeKey.shiftMask | RimeKey.releaseMask)
+                    if !session.option("ascii_mode") {
+                        shiftTap.cancel()
+                        slippedLetter = watch.letter
+                        return true
+                    }
+                    // The key is set not to switch: the capital it is.
+                }
+            }
             handled = session.processKey(keysym, modifiers: mask)
             // Shift+letter in Chinese mode that started a composition by itself: still ours
             // to take back if the release shows the Shift was a tap that slipped.
@@ -845,12 +875,14 @@ final class RimeLingoInputController: IMKInputController {
                 let mask = pressed
                     ? RimeKey.mask(fromCocoaFlags: lastModifiers.rawValue)
                     : RimeKey.mask(fromCocoaFlags: lastModifiers.rawValue) | RimeKey.releaseMask
+                let wasEnglish = session.option("ascii_mode")
                 handled = session.processKey(keysym, modifiers: mask)
                 let isShift = keysym == RimeKey.shiftL || keysym == RimeKey.shiftR
                 if pressed {
                     // A lone Shift only: with another modifier down it is a shortcut.
                     if isShift, flags == .shift, !Self.stickyKeysAreOn, let time = Self.keyboardTime(of: event) {
                         shiftTap.shiftPressed(at: time)
+                        tappedShift = keysym
                     } else {
                         shiftTap.cancel()
                     }
@@ -870,6 +902,8 @@ final class RimeLingoInputController: IMKInputController {
                 } else {
                     shiftTap.cancel()
                 }
+                // Whatever else the release was: a tap that has just switched to English.
+                if !pressed, isShift, !wasEnglish, session.option("ascii_mode") { shiftTap.switchedToEnglish() }
             }
 
         default:
