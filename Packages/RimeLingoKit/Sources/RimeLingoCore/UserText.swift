@@ -13,7 +13,7 @@ public func userText(_ error: any Error) -> String {
     case is any CustomNSError, is URLError, is CocoaError, is POSIXError: error.localizedDescription
     default:
         if type(of: error) is NSError.Type { error.localizedDescription }
-        else { (error as? any CustomStringConvertible)?.description ?? error.localizedDescription }
+        else { String(describing: error) }
     }
 }
 

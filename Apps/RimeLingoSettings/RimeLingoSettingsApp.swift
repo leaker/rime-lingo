@@ -121,7 +121,7 @@ final class SettingsAppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    private func askAboutDownload() -> NSApplication.ModalResponse {
+    @MainActor private func askAboutDownload() -> NSApplication.ModalResponse {
         let alert = NSAlert()
         alert.messageText = "翻译模型还在下载"
         alert.informativeText = "可以关闭窗口让它继续下载，下载完会自动退出。现在停止的话，已下载的部分会保留，下次接着下载。"

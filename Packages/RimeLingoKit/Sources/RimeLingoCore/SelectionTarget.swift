@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import NaturalLanguage
 
 /// The language a selection is translated into when a language shortcut asks for one.
