@@ -2,14 +2,25 @@ import AppKit
 import Carbon
 import RimeLingoCore
 
-/// Secure Event Input as it concerns one application. The system-wide flag alone would
-/// pause Chinese input everywhere while any process keeps it on; see
-/// `SecureContextPolicy.secureEventInputApplies`. Sampled at every call, never cached.
+/// Secure Event Input as it concerns one application, when the user has it followed
+/// (`pausesChinese`). The system-wide flag alone would pause Chinese input everywhere
+/// while any process keeps it on; see `SecureContextPolicy.secureEventInputApplies`.
+/// Sampled at every call, never cached.
 @MainActor
 enum SecureInput {
-    /// On, and it concerns the application with this bundle identifier.
+    /// `secure_input/pause_chinese`: Secure Event Input pauses Chinese input in the
+    /// application it is put down to. Off unless the user turns it on. The flag says
+    /// little about the field being typed in: the window server puts it down to whichever
+    /// application was in front when any process turned it on (a browser driven in the
+    /// background that fills a password field), and an application may keep it long
+    /// after its password field lost focus. Nothing else hangs on it: system and browser
+    /// password fields restrict the input sources themselves, and the authentication
+    /// surfaces are told by who they are (`SecureContextPolicy.secureClients`).
+    static var pausesChinese = false
+
+    /// Followed, on, and it concerns the application with this bundle identifier.
     static func applies(to bundleID: String?) -> Bool {
-        guard IsSecureEventInputEnabled() else { return false }
+        guard pausesChinese, IsSecureEventInputEnabled() else { return false }
         return SecureContextPolicy.secureEventInputApplies(ownerBundleID: ownerBundleID(), clientBundleID: bundleID)
     }
 

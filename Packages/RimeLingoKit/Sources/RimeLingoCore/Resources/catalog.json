@@ -492,6 +492,17 @@
       "doc": "#ascii_composer"
     },
     {
+      "id": "secure_input.pause_chinese",
+      "group": "switching",
+      "title": "安全输入时暂停中文",
+      "description": "打开后，系统把「安全输入」记在当前应用名下时，按键原样交给应用，不出候选，也不翻译和润色，光标旁提示一次「安全输入中，中文已暂停」。有的应用用自己画的密码框，终端也有「安全键盘输入」选项：想让输入法在这些地方自动让开，可以打开。默认关闭，因为安全输入是全系统共用的状态：后台程序打开它时，系统会记在最前面的应用名下，正常打字也跟着暂停。系统和浏览器的密码框、锁屏、系统授权对话框本来就不出中文，和这个开关无关。",
+      "file": "frontend",
+      "keypath": "secure_input/pause_chinese",
+      "type": "bool",
+      "default": false,
+      "doc": "#secure_input"
+    },
+    {
       "id": "spelling.fuzzy.zh_z",
       "group": "spelling",
       "title": "打 z、c、s 也出 zh、ch、sh",

@@ -828,6 +828,7 @@ final class InputEngine {
         commitCodeOnLeave = frontend.value(at: "ascii_state/commit_on_leave")?.stringValue != "candidate"
         resetOnReturn = frontend.value(at: "ascii_state/reset_on_return")?.boolValue ?? false
         retypeAfterShiftTap = frontend.value(at: "ascii_state/retype_after_tap")?.boolValue ?? true
+        SecureInput.pausesChinese = frontend.value(at: "secure_input/pause_chinese")?.boolValue ?? false
         arrowKeysFollowLayout = frontend.value(at: "style/rimelingo/arrow_keys_follow_layout")?.boolValue ?? true
         refreshTheme(force: true)
     }

@@ -125,8 +125,10 @@ struct SecureContextPolicyTests {
         #expect(Policy.menuNotice(for: .eligible, frontWhenTurnedOn: "Example").isEmpty)
         #expect(Policy.menuNotice(for: .secureClient, frontWhenTurnedOn: "Example").isEmpty)
         #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: "Example")
-                == ["安全输入中，中文已暂停", "离开密码框后自动恢复", "系统记在「Example」名下，也可能是后台程序开的"])
-        #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: nil) == ["安全输入中，中文已暂停", "离开密码框后自动恢复"])
+                == ["安全输入中，中文已暂停", "离开密码框后自动恢复", "系统记在「Example」名下，也可能是后台程序开的",
+                    "这项暂停可以在设置的「中英切换」页关闭"])
+        #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: nil)
+                == ["安全输入中，中文已暂停", "离开密码框后自动恢复", "这项暂停可以在设置的「中英切换」页关闭"])
         #expect(Policy.menuNotice(for: .unknownClient, frontWhenTurnedOn: nil) == ["无法识别当前应用，中文已暂停"])
     }
 }

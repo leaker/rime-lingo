@@ -8,7 +8,8 @@ public enum SecureContextPolicy {
         case eligible
         /// The client is a system authentication surface (see `secureClients`).
         case secureClient
-        /// Some process holds Secure Event Input; which one is not known.
+        /// Secure Event Input is on and put down to this client, and the user has it
+        /// followed (`secure_input/pause_chinese`); which process holds it is not known.
         case secureEventInput
         /// The client did not identify itself, so eligibility cannot be established.
         case unknownClient
@@ -21,7 +22,8 @@ public enum SecureContextPolicy {
     }
 
     /// The lines at the top of the input menu while Chinese input is paused: what is going on,
-    /// when it ends, and where to look. Empty otherwise.
+    /// when it ends, where to look, and where the pause the user chose is turned off.
+    /// Empty otherwise.
     /// - Parameter frontWhenTurnedOn: name of the application the window server names for
     ///   Secure Event Input. It was in front when the flag went on and need not be the
     ///   process that turned it on, so the line does not say it did.
@@ -30,6 +32,7 @@ public enum SecureContextPolicy {
         guard decision == .secureEventInput else { return ["无法识别当前应用，中文已暂停"] }
         return ["安全输入中，中文已暂停", "离开密码框后自动恢复"]
             + (frontWhenTurnedOn.map { ["系统记在「\($0)」名下，也可能是后台程序开的"] } ?? [])
+            + ["这项暂停可以在设置的「中英切换」页关闭"]
     }
 
     /// Clients that are always secure, whatever the system-wide flag says: the flag may
@@ -77,8 +80,8 @@ public enum SecureContextPolicy {
 
     /// - Parameters:
     ///   - bundleID: the client's bundle identifier as it reports it now.
-    ///   - secureEventInput: Secure Event Input is on now and concerns this client
-    ///     (`secureEventInputApplies`).
+    ///   - secureEventInput: the user has Secure Event Input followed, it is on now and
+    ///     it concerns this client (`secureEventInputApplies`).
     public static func decision(bundleID: String?, secureEventInput: Bool) -> Decision {
         guard let bundleID, !bundleID.isEmpty else { return .unknownClient }
         if secureClients.contains(bundleID.lowercased()) { return .secureClient }

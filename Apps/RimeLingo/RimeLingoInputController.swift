@@ -90,10 +90,11 @@ final class RimeLingoInputController: IMKInputController {
     // MARK: - Secure context
 
     /// Whether this context is secure right now: lock screen, login window, system
-    /// authorization dialogs, a field of the application Secure Event Input belongs to
-    /// (any field when that application cannot be named), or a client that does not
-    /// identify itself. Sampled at every call and never cached; only the
-    /// client's identity is asked for, never anything in the field.
+    /// authorization dialogs, a client that does not identify itself, or, when the user
+    /// has Secure Event Input followed (`SecureInput.pausesChinese`), a field of the
+    /// application it is put down to (any field when that application cannot be named).
+    /// Sampled at every call and never cached; only the client's identity is asked for,
+    /// never anything in the field.
     func secureContext(client: (any IMKTextInput)? = nil) -> SecureContextPolicy.Decision {
         let bundleID = (client ?? textClient)?.bundleIdentifier()
         return SecureContextPolicy.decision(bundleID: bundleID, secureEventInput: SecureInput.applies(to: bundleID))

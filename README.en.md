@@ -132,7 +132,9 @@ Selections in read-only content (web page text, PDFs) are not supported.
 
 ### Password fields
 
-In password fields key presses go straight to the system, no candidate window appears and no translation starts. At most, RimeLingo shows a hint at the cursor once, saying that Chinese input is paused. Meanwhile the top of the input menu in the menu bar says so too (from 0.2.17); Chinese input comes back by itself when you leave the password field.
+System and browser password fields allow only Latin keyboards, and on the lock screen and in system authorization dialogs RimeLingo hands every key press to the system. No candidate window appears there and no translation starts.
+
+Some applications draw their own password fields and only turn on the system's Secure Input; Secure Keyboard Entry in a terminal does the same. There RimeLingo works as in any other field (from 0.2.19), so switch to English before typing a password. To have the input method step aside by itself, turn on 安全输入时暂停中文 (Pause Chinese during Secure Input) on the 中英切换 page of Settings: while paused, a hint at the cursor says so once, the top of the input menu says so too, and Chinese input comes back when you leave. It is off by default because Secure Input is one state for the whole system: when a program in the background turns it on, macOS puts it down to whichever application is in front, and ordinary typing gets paused as well.
 
 
 ## Configuration

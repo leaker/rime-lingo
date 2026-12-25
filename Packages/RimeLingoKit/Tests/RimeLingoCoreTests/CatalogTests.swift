@@ -59,6 +59,18 @@ extension CatalogTests {
         #expect(grave.options?.map(\.value) == ["`", "·"])
     }
 
+    /// Secure Event Input pauses Chinese input only for those who turn that on: in
+    /// Settings and in the shipped rimelingo.yaml alike.
+    @Test func secureInputPauseIsOffUntilTurnedOn() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let shipped = try ConfigValue.load(contentsOf: repo.appendingPathComponent("SharedSupport/rimelingo.yaml"))
+        let pause = try #require(catalog.setting("secure_input.pause_chinese"))
+        #expect(pause.type == .bool && pause.file == "frontend")
+        #expect(pause.default == false)
+        #expect(shipped.value(at: pause.keypath) == false)
+    }
+
     @Test func rightShiftDefaultIsTheShippedOne() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
