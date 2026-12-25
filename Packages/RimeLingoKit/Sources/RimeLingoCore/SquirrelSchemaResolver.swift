@@ -257,7 +257,7 @@ extension SquirrelImporter {
 
     /// Only the YAML header (up to the `...` line) is a document; the entries follow it, so
     /// the start of the file is enough. Nil when unreadable, empty when it does not parse.
-    private static func dictionaryHeader(_ url: URL) -> ConfigValue? {
+    static func dictionaryHeader(_ url: URL) -> ConfigValue? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 1 << 16) else { return nil }

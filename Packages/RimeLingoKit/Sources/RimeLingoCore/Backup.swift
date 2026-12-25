@@ -400,7 +400,8 @@ public struct BackupManager: Sendable {
     static func isRootFile(_ name: String) -> Bool {
         // Plain configs (`pinyin.yaml`, `symbols.yaml`) and the preset vocabulary are what
         // schemas include; composed `*.custom.yaml` and per-installation files are not kept.
-        guard !isPerInstallationFile(name) else { return false }
+        // Packs of RimeLingo's own names are written again before every deploy.
+        guard !isPerInstallationFile(name), !BuiltInWords.isPackFile(name) else { return false }
         let name = volumeName(name)
         return name.hasSuffix(".yaml") || name.hasSuffix(".lua")
             || name.hasSuffix(".txt") && (name.contains("custom_phrase") || name.hasPrefix("essay"))

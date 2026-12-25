@@ -349,6 +349,12 @@ public struct ConfigLayers: Sendable {
             // Keep the previous tables; vocabulary is never worth failing a deploy for.
             Logger(subsystem: "com.leelib.rimelingo", category: "vocabulary").error("vocabulary tables: \(String(describing: error), privacy: .public)")
         }
+        // RimeLingo's own names, as a pack of each main dictionary in use.
+        do {
+            try BuiltInWords(paths: paths).ensurePacks()
+        } catch {
+            Logger(subsystem: "com.leelib.rimelingo", category: "vocabulary").error("built-in words: \(String(describing: error), privacy: .public)")
+        }
         // A broken layer aborts the deploy; the previous build stays in place.
         for target in Set(managedTargets() + extraTargets).sorted(by: { $0.configID < $1.configID }) {
             try installShim(target)
