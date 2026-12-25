@@ -8,6 +8,8 @@ public enum SecureContextPolicy {
         case eligible
         /// The client is a system authentication surface (see `secureClients`).
         case secureClient
+        /// The screen is locked: whichever program draws the field, it belongs to the unlock.
+        case screenLocked
         /// Secure Event Input is on and put down to this client, and the user has it
         /// followed (`secure_input/pause_chinese`); which process holds it is not known.
         case secureEventInput
@@ -36,8 +38,11 @@ public enum SecureContextPolicy {
     }
 
     /// Clients that are always secure, whatever the system-wide flag says: the flag may
-    /// only turn on after the first keys have arrived. Lowercased bundle identifiers,
-    /// read from the bundles shipped in /System/Library (none of them was launched).
+    /// only turn on after the first keys have arrived, and by default it is not followed
+    /// at all. With RimeLingo as the only enabled input source their fields do reach the
+    /// input method (seen in the debug log of such a Mac), and a password composed as
+    /// pinyin there locks the user out. Lowercased bundle identifiers, read from the
+    /// bundles shipped in /System/Library.
     public static let secureClients: Set<String> = [
         // CoreServices/loginwindow.app: lock-screen unlock and the login window.
         "com.apple.loginwindow",
@@ -82,7 +87,11 @@ public enum SecureContextPolicy {
     ///   - bundleID: the client's bundle identifier as it reports it now.
     ///   - secureEventInput: the user has Secure Event Input followed, it is on now and
     ///     it concerns this client (`secureEventInputApplies`).
-    public static func decision(bundleID: String?, secureEventInput: Bool) -> Decision {
+    ///   - screenLocked: the login session says the screen is locked. Decided before the
+    ///     client is looked at, so the unlock does not hang on `secureClients` naming
+    ///     the program that draws it.
+    public static func decision(bundleID: String?, secureEventInput: Bool, screenLocked: Bool = false) -> Decision {
+        if screenLocked { return .screenLocked }
         guard let bundleID, !bundleID.isEmpty else { return .unknownClient }
         if secureClients.contains(bundleID.lowercased()) { return .secureClient }
         return secureEventInput ? .secureEventInput : .eligible
@@ -98,6 +107,37 @@ public enum SecureContextPolicy {
         guard !screenLocked else { return false }
         guard let frontmostBundleID else { return onConsole }
         return !secureClients.contains(frontmostBundleID.lowercased())
+    }
+}
+
+/// Whether the screen is locked, as the login session last said. Asking costs about
+/// 0.6 ms (measured on macOS 27, `CGSessionCopyCurrentDictionary`) and the question comes
+/// up several times per key, so "not locked" is kept for a moment; "locked" is asked
+/// again every time, so that the first key after an unlock is typed as usual.
+public struct ScreenLockSample: Sendable {
+    /// How long "not locked" is taken on trust. A lock within that time is still seen:
+    /// the lock screen's field becoming active samples again (`refresh`).
+    public static let trust = 1.0
+
+    private var locked = false
+    private var takenAt: Double?
+
+    public init() {}
+
+    /// - Parameters:
+    ///   - now: a monotonic clock, in seconds.
+    ///   - sample: asks the login session.
+    public mutating func isLocked(now: Double, sample: () -> Bool) -> Bool {
+        if !locked, let takenAt, now >= takenAt, now - takenAt < Self.trust { return false }
+        return refresh(now: now, sample: sample)
+    }
+
+    /// Asks now: a field became active, or the system announced a lock or an unlock.
+    @discardableResult
+    public mutating func refresh(now: Double, sample: () -> Bool) -> Bool {
+        locked = sample()
+        takenAt = now
+        return locked
     }
 }
 

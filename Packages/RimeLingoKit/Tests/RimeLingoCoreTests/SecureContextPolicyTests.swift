@@ -56,6 +56,59 @@ struct SecureContextPolicyTests {
         #expect(decision.isSecure)
     }
 
+    /// Whichever program draws the lock screen, and whatever the flag says: the unlock
+    /// does not depend on the list of authentication surfaces naming it.
+    @Test(arguments: ["com.apple.loginwindow", "com.example.NewLockScreen", "com.apple.Safari", "", nil] as [String?], [false, true])
+    func everyFieldIsSecureWhileTheScreenIsLocked(bundleID: String?, flag: Bool) {
+        let decision = SecureContextPolicy.decision(bundleID: bundleID, secureEventInput: flag, screenLocked: true)
+        #expect(decision == .screenLocked)
+        #expect(decision.isSecure)
+        #expect(!decision.showsPausedHint)
+        #expect(SecureContextPolicy.menuNotice(for: decision, frontWhenTurnedOn: "Example").isEmpty)
+    }
+
+    @Test func anUnlockedScreenLeavesTheDecisionToTheClient() {
+        #expect(SecureContextPolicy.decision(bundleID: "com.apple.Safari", secureEventInput: false, screenLocked: false) == .eligible)
+        #expect(SecureContextPolicy.decision(bundleID: "com.apple.loginwindow", secureEventInput: false, screenLocked: false) == .secureClient)
+    }
+
+    @Test func notLockedIsTrustedForAMomentAndLockedIsAskedAgainEveryTime() {
+        var lock = ScreenLockSample()
+        var asked = 0
+        var locked = false
+        let sample = { asked += 1; return locked }
+        var answers = [lock.isLocked(now: 10, sample: sample), lock.isLocked(now: 10.5, sample: sample)]
+        #expect(answers == [false, false])
+        #expect(asked == 1)
+        // Locked meanwhile: seen once the moment of trust is over.
+        locked = true
+        answers = [lock.isLocked(now: 10.9, sample: sample), lock.isLocked(now: 11, sample: sample)]
+        #expect(answers == [false, true])
+        #expect(asked == 2)
+        // Unlocked: the very next question finds out.
+        answers = [lock.isLocked(now: 11.01, sample: sample)]
+        locked = false
+        answers.append(lock.isLocked(now: 11.02, sample: sample))
+        #expect(answers == [true, false])
+        #expect(asked == 4)
+    }
+
+    @Test func aFieldBecomingActiveAsksTheSessionAtOnce() {
+        var lock = ScreenLockSample()
+        let before = lock.isLocked(now: 10) { false }
+        let refreshed = lock.refresh(now: 10.1) { true }
+        let after = lock.isLocked(now: 10.2) { true }
+        #expect([before, refreshed, after] == [false, true, true])
+    }
+
+    /// A clock that went backwards is no reason to trust an old answer.
+    @Test func anAnswerFromTheFutureIsNotTrusted() {
+        var lock = ScreenLockSample()
+        let first = lock.isLocked(now: 100) { false }
+        let second = lock.isLocked(now: 50) { true }
+        #expect([first, second] == [false, true])
+    }
+
     @Test func clientIdentityIgnoresLetterCase() {
         #expect(SecureContextPolicy.decision(bundleID: "COM.APPLE.LOGINWINDOW", secureEventInput: false) == .secureClient)
     }
@@ -124,6 +177,7 @@ struct SecureContextPolicyTests {
         typealias Policy = SecureContextPolicy
         #expect(Policy.menuNotice(for: .eligible, frontWhenTurnedOn: "Example").isEmpty)
         #expect(Policy.menuNotice(for: .secureClient, frontWhenTurnedOn: "Example").isEmpty)
+        #expect(Policy.menuNotice(for: .screenLocked, frontWhenTurnedOn: "Example").isEmpty)
         #expect(Policy.menuNotice(for: .secureEventInput, frontWhenTurnedOn: "Example")
                 == ["安全输入中，中文已暂停", "离开密码框后自动恢复", "系统记在「Example」名下，也可能是后台程序开的",
                     "这项暂停可以在设置的「中英切换」页关闭"])

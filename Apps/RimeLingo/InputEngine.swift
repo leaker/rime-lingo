@@ -178,6 +178,7 @@ final class InputEngine {
             reloadSchemeMenuHotkeys()
             reloadFrontend()
             observeReloadRequests()
+            ScreenLock.observe()
             startUsageStats()
             return scheduleVocabularyUpdates()
         }
@@ -194,6 +195,7 @@ final class InputEngine {
             finishImport(deployed: true)
         }
         observeReloadRequests()
+        ScreenLock.observe()
         scheduleVocabularyUpdates()
         startUsageStats()
     }

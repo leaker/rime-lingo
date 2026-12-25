@@ -89,15 +89,17 @@ final class RimeLingoInputController: IMKInputController {
 
     // MARK: - Secure context
 
-    /// Whether this context is secure right now: lock screen, login window, system
-    /// authorization dialogs, a client that does not identify itself, or, when the user
-    /// has Secure Event Input followed (`SecureInput.pausesChinese`), a field of the
-    /// application it is put down to (any field when that application cannot be named).
-    /// Sampled at every call and never cached; only the client's identity is asked for,
-    /// never anything in the field.
+    /// Whether this context is secure right now: any field while the screen is locked,
+    /// the login window, system authorization dialogs, a client that does not identify
+    /// itself, or, when the user has Secure Event Input followed
+    /// (`SecureInput.pausesChinese`), a field of the application it is put down to (any
+    /// field when that application cannot be named). Asked anew at every call, except
+    /// that "the screen is not locked" is trusted for a second (`ScreenLockSample`); only
+    /// the client's identity is asked for, never anything in the field.
     func secureContext(client: (any IMKTextInput)? = nil) -> SecureContextPolicy.Decision {
         let bundleID = (client ?? textClient)?.bundleIdentifier()
-        return SecureContextPolicy.decision(bundleID: bundleID, secureEventInput: SecureInput.applies(to: bundleID))
+        return SecureContextPolicy.decision(
+            bundleID: bundleID, secureEventInput: SecureInput.applies(to: bundleID), screenLocked: ScreenLock.isLocked)
     }
 
     /// True in a secure context, after dropping everything pending here. Asked right
@@ -274,6 +276,7 @@ final class RimeLingoInputController: IMKInputController {
         engine.activeController = self
         secureHint.activated()
         heldDraft.fieldLeft()
+        ScreenLock.refresh()
         // A secure context gets no session, no Chinese/English state and no theme work,
         // and nothing pending in this controller survives into it.
         let context = secureContext(client: client)
