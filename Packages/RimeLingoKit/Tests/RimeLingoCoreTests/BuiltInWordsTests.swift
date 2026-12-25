@@ -216,6 +216,61 @@ struct BuiltInWordsTests {
         #expect(!BackupManager.isRootFile("rimelingo_words_rime_ice.dict.yaml"))
         #expect(BackupManager.isRootFile("my_words.dict.yaml"))
     }
+
+    /// The filter RimeLingo ships, in the repository's shared data.
+    static let shortcutScript = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("SharedSupport").appendingPathComponent(BuiltInWords.shortcutScript)
+
+    @Test func theInitialsOfANameAreItsShortcut() throws {
+        #expect(BuiltInWords.words.map(\.initials) == ["ly", "lysrf"])
+        // The shipped filter reads the key the schemes list the shortcuts under.
+        #expect(try String(contentsOf: Self.shortcutScript, encoding: .utf8).contains("get_map(\"\(BuiltInWords.shortcutNamesKey)\")"))
+        #expect(BuiltInWords.shortcutFilter == "lua_filter@*" + Self.shortcutScript.deletingPathExtension().lastPathComponent)
+    }
+
+    @Test func shortcutsAreListedInFullPinyinSchemesThatHaveThePack() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writePlainDictionary()
+        try write("---\nname: shape\nversion: '1'\n...\n灵\tvo\t10\n", "shape.dict.yaml")
+        let schemes = ["full", "double_pinyin_flypy", "rime_frost_double_pinyin", "shape"]
+        try write("schema_list: [\(schemes.map { "{schema: \($0)}" }.joined(separator: ", "))]\n", "default.yaml")
+        for scheme in schemes { try write(schema(scheme, dictionary: scheme == "shape" ? "shape" : "plain"), "\(scheme).schema.yaml") }
+        let words = BuiltInWords(paths: paths)
+        let layers = ConfigLayers(paths: paths)
+        func names(_ scheme: String) -> ConfigValue? { layers.generatedValue(.schema(scheme), keypath: "rimelingo_names") }
+        func filters(_ scheme: String) -> ConfigValue? { layers.generatedValue(.schema(scheme), keypath: "engine/filters/+") }
+
+        // A shared directory without the filter (an older one): the packs alone.
+        try words.ensurePacks()
+        #expect(names("full") == nil && filters("full") == nil)
+        #expect(layers.generatedValue(.schema("full"), keypath: "translator/packs/+") == ["rimelingo_words_plain"])
+
+        try FileManager.default.createDirectory(at: shared.appendingPathComponent("lua"), withIntermediateDirectories: true)
+        try write("return {}\n", BuiltInWords.shortcutScript)
+        #expect(try words.ensurePacks())
+        #expect(names("full") == .map([.init("ly", "灵译"), .init("lysrf", "灵译输入法")]))
+        #expect(filters("full") == ["lua_filter@*rimelingo_names"])
+        #expect(try layers.composedPatch(.schema("full")).contains { $0.key == "engine/filters/+" })
+        // A double pinyin layout reads those keys as its own syllables; a shape scheme has no pack.
+        for scheme in schemes.dropFirst() {
+            #expect(names(scheme) == nil && filters(scheme) == nil, "\(scheme)")
+        }
+        #expect(layers.generatedValue(.schema("double_pinyin_flypy"), keypath: "translator/packs/+") == ["rimelingo_words_plain"])
+        #expect(try words.ensurePacks() == false)
+
+        // Filters listed by others stay, ours comes once and last.
+        try layers.setGenerated(.schema("full"), keypath: "engine/filters/+", value: ["lua_filter@*rimelingo_names", "lua_filter@*theirs"])
+        #expect(try words.ensurePacks())
+        #expect(filters("full") == ["lua_filter@*theirs", "lua_filter@*rimelingo_names"])
+
+        // The dictionary stops spelling the names: pack, shortcuts and filter go, theirs stays.
+        try write("---\nname: plain\nversion: '3'\n...\n灵\tvo\t10\n", "plain.dict.yaml")
+        #expect(try words.ensurePacks())
+        #expect(names("full") == nil && filters("full") == ["lua_filter@*theirs"])
+        #expect(layers.generatedValue(.schema("full"), keypath: "translator/packs/+") == nil)
+        #expect(try words.ensurePacks() == false)
+    }
 }
 
 /// The pack against a real librime deploy: the names are ordinary words of the dictionary.
@@ -265,5 +320,76 @@ struct BuiltInWordsEngineTests {
         #expect(session.selectCandidate(onCurrentPage: index))
         #expect(session.consumeCommit() == "灵译")
         #expect(candidates("lingyi").first == "灵译")
+    }
+
+    /// `ly` is hundreds of words, and a new one comes far down that list: the filter brings
+    /// the name to the end of the first page, and from there it is learned like the others.
+    @Test(.enabled("needs librime's lua plugin: scripts/stage-plugins.sh") { await MainActor.run { RimeEngine.shared.availablePlugins.contains("lua") } })
+    func typedByTheirInitialsTheNamesAreOnTheFirstPage() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("rimelingo-words-initials-\(UUID().uuidString)")
+        let paths = RimeLingoPaths(userDataDir: root.appendingPathComponent("user"), sharedDataDir: root.appendingPathComponent("shared"))
+        let shared = paths.sharedDataDir!
+        let engine = RimeEngine.shared
+        defer { engine.finalize(); try? fm.removeItem(at: root) }
+        for dir in [shared.appendingPathComponent("lua"), paths.userDataDir] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        try fm.copyItem(at: BuiltInWordsTests.shortcutScript, to: shared.appendingPathComponent(BuiltInWords.shortcutScript))
+        try "schema_list: [{schema: words_test}, {schema: words_short}]\nmenu: {page_size: 5}\n"
+            .write(to: shared.appendingPathComponent("default.yaml"), atomically: true, encoding: .utf8)
+        for (id, menu) in [("words_test", ""), ("words_short", "menu: {page_size: 2}\n")] {
+            try ("""
+            schema: {schema_id: \(id), name: 测试, version: '1'}
+            engine:
+              processors: [speller, selector, express_editor]
+              segmentors: [abc_segmentor, fallback_segmentor]
+              translators: [script_translator]
+              filters: [uniquifier]
+            speller:
+              alphabet: abcdefghijklmnopqrstuvwxyz
+              delimiter: " '"
+              algebra: ['abbrev/^([a-z]).+$/$1/']
+            translator: {dictionary: words_test, enable_user_dict: true}
+
+            """ + menu).write(to: shared.appendingPathComponent("\(id).schema.yaml"), atomically: true, encoding: .utf8)
+        }
+        // Six words typed more often than any `ling yi`, as in a real dictionary.
+        let common = "利用\tli yong\t900000\n来源\tlai yuan\t800000\n旅游\tlv you\t700000\n领域\tling yu\t600000\n留言\tliu yan\t500000\n理由\tli you\t450000\n"
+        try ("---\nname: words_test\nversion: '1'\nsort: by_weight\n...\n" + BuiltInWordsTests.characters + BuiltInWordsTests.homophones
+            + "输入法\tshu ru fa\t121505\n" + common)
+            .write(to: shared.appendingPathComponent("words_test.dict.yaml"), atomically: true, encoding: .utf8)
+
+        engine.initialize(RimeTraits(sharedDataDir: shared, userDataDir: paths.userDataDir, minLogLevel: 2))
+        try ConfigLayers(paths: paths).prepareForDeploy()
+        engine.deployAndWait()
+
+        let session = try engine.createSession()
+        func candidates(_ keys: String) -> [String] {
+            session.clearComposition()
+            session.simulate(keySequence: keys)
+            return session.context().candidates.map(\.text)
+        }
+        // By weight the name is the ninth word of `ly`: it takes the last place of the first
+        // page, and the word that was there opens the second.
+        #expect(session.selectSchema("words_test"))
+        #expect(candidates("ly") == ["利用", "来源", "旅游", "领域", "灵译"])
+        #expect(candidates("ly{Page_Down}") == ["留言", "理由", "另一", "灵异", "另议"])
+        #expect(candidates("lysrf").first == "灵译输入法")
+        #expect(candidates("lingyi").prefix(3) == ["另一", "灵异", "灵译"])
+        #expect(candidates("liyong").first == "利用")
+
+        // A page of two: the first two places stay with the words typed most.
+        #expect(session.selectSchema("words_short"))
+        #expect(candidates("ly") == ["利用", "来源"])
+        #expect(candidates("ly{Page_Down}") == ["灵译", "旅游"])
+
+        // The candidate is the dictionary's own: picked, it is learned and moves up as any word
+        // would (how far is the engine's business), and it is not listed a second time.
+        #expect(session.selectSchema("words_test"))
+        let index = try #require(candidates("ly").firstIndex(of: "灵译"))
+        #expect(index == 4)
+        #expect(session.selectCandidate(onCurrentPage: index))
+        #expect(session.consumeCommit() == "灵译")
+        #expect(try #require(candidates("ly").firstIndex(of: "灵译")) < 2)
+        #expect((candidates("ly") + candidates("ly{Page_Down}")).filter { $0 == "灵译" }.count == 1)
     }
 }

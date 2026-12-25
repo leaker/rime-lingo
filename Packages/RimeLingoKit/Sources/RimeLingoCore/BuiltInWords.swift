@@ -7,11 +7,17 @@ import Foundation
 /// A pack shares the syllables of its dictionary, hence one pack per dictionary, spelled the
 /// way that dictionary spells the characters (万象 writes tones, 雾凇 does not) and weighted
 /// on that dictionary's scale.
+///
+/// Typed by their initials (`ly`, `lysrf`) the names are words like any other too, but `ly`
+/// is also 利用, 旅游 and hundreds more, and a new word comes far down that list. A candidate
+/// filter brings the name onto the first page there, behind the words people type most.
 public struct BuiltInWords: Sendable {
     public struct Word: Sendable, Equatable {
         public let text: String
         /// Toneless pinyin, one syllable per character.
         public let syllables: [String]
+        /// The first letter of each syllable, as people shorten a word they type often.
+        public var initials: String { syllables.map { String($0.prefix(1)) }.joined() }
     }
 
     /// One row of a pack: a word as one dictionary holds it.
@@ -28,6 +34,12 @@ public struct BuiltInWords: Sendable {
 
     static let packPrefix = "rimelingo_words_"
     static let mountKey = "translator/packs/+"
+    /// The candidate filter that brings a name onto the first page, the file it is read from
+    /// (shipped in the shared data directory) and the keys it listens for, per scheme.
+    static let shortcutFilter = "lua_filter@*rimelingo_names"
+    static let shortcutScript = "lua/rimelingo_names.lua"
+    static let shortcutFilterKey = "engine/filters/+"
+    static let shortcutNamesKey = "rimelingo_names"
 
     public let paths: RimeLingoPaths
 
@@ -96,15 +108,29 @@ public struct BuiltInWords: Sendable {
             changed = true
         }
 
-        // Mounts: each scheme lists the pack of its dictionary, and no other pack of ours.
+        // Mounts: each scheme lists the pack of its dictionary, and no other pack of ours. A
+        // scheme typed in full pinyin also gets the names' initials; a double pinyin layout
+        // reads those keys as syllables of its own.
+        let hasScript = locate(Self.shortcutScript) != nil
+        let filter = ConfigValue.string(Self.shortcutFilter)
         for schema in schemas {
             let pack = dictionaryOf[schema].map(Self.packName(for:)).flatMap { packs.contains($0) ? $0 : nil }
             let listed = layers.generatedValue(.schema(schema), keypath: Self.mountKey)?.listValue ?? []
             let wanted = listed.filter { !($0.stringValue ?? "").hasPrefix(Self.packPrefix) } + (pack.map { [ConfigValue.string($0)] } ?? [])
-            guard wanted != listed else { continue }
+
+            let shortcuts: [ConfigValue.Entry] = pack == nil || !hasScript || DoublePinyin.layout(forSchema: schema) != nil ? []
+                : Self.words.map { .init($0.initials, .string($0.text)) }
+            let names = layers.generatedValue(.schema(schema), keypath: Self.shortcutNamesKey)
+            let wantedNames: ConfigValue? = shortcuts.isEmpty ? nil : .map(shortcuts)
+            let filters = layers.generatedValue(.schema(schema), keypath: Self.shortcutFilterKey)?.listValue ?? []
+            let wantedFilters = filters.filter { $0 != filter } + (shortcuts.isEmpty ? [] : [filter])
+
+            guard wanted != listed || wantedNames != names || wantedFilters != filters else { continue }
             try layers.updateGenerated(.schema(schema)) { patch in
-                patch.removeAll { $0.key == Self.mountKey }
+                patch.removeAll { [Self.mountKey, Self.shortcutNamesKey, Self.shortcutFilterKey].contains($0.key) }
                 if !wanted.isEmpty { patch.append(.init(Self.mountKey, .list(wanted))) }
+                if let wantedNames { patch.append(.init(Self.shortcutNamesKey, wantedNames)) }
+                if !wantedFilters.isEmpty { patch.append(.init(Self.shortcutFilterKey, .list(wantedFilters))) }
             }
             changed = true
         }
