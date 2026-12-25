@@ -152,8 +152,10 @@ struct SubscriptionTests {
             let table = try String(contentsOf: paths.userDataDir.appendingPathComponent(file), encoding: .utf8)
             let code = try #require(layout.code(forPinyin: "ying yong"))
             #expect(table.contains("应用\t\(code)\t80"), "\(layout)")
-            #expect(ConfigLayers(paths: paths).generatedValue(.schema(layout.schemaIDs[0]), keypath: "rimelingo_online")?["user_dict"]
-                    == .string(String(file.dropLast(4))))
+            for scheme in layout.schemaIDs {
+                #expect(ConfigLayers(paths: paths).generatedValue(.schema(scheme), keypath: "rimelingo_online")?["user_dict"]
+                        == .string(String(file.dropLast(4))), "\(scheme)")
+            }
         }
     }
 

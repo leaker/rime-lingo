@@ -46,6 +46,10 @@ struct DoublePinyinTests {
         #expect(DoublePinyin.layout(forSchema: "double_pinyin_custom") == nil)
         #expect(DoublePinyin.layout(forSchema: "double_pinyin_mspy") == .mspy)
         #expect(DoublePinyin.layout(forSchema: "rime_ice") == nil)
+        // 白霜 ships the same layouts under its own ids.
+        #expect(DoublePinyin.layout(forSchema: "rime_frost_double_pinyin") == .ziranma)
+        #expect(DoublePinyin.layout(forSchema: "rime_frost_double_pinyin_flypy") == .flypy)
+        #expect(DoublePinyin.layout(forSchema: "rime_frost") == nil)
     }
 
     /// The expected keys come from each layout's speller/algebra in rime-ice.

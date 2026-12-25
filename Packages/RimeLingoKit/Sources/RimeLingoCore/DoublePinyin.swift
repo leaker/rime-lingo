@@ -18,9 +18,11 @@ public enum DoublePinyin: String, Sendable, CaseIterable {
     /// 拼音加加 (double_pinyin_jiajia)
     case jiajia
 
-    /// Schema ids that use this layout.
+    /// Schema ids that use this layout: 雾凇's, and 白霜's copy of it (the same spelling rules
+    /// under another id).
     public var schemaIDs: [String] {
-        self == .ziranma ? ["double_pinyin"] : ["double_pinyin_\(rawValue)"]
+        let id = self == .ziranma ? "double_pinyin" : "double_pinyin_\(rawValue)"
+        return [id, "rime_frost_" + id]
     }
 
     public static func layout(forSchema id: String) -> DoublePinyin? {

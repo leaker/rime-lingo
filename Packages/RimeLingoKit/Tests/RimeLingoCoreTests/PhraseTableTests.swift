@@ -135,6 +135,7 @@ struct PhraseTableTests {
         func table(_ schemas: [String]) -> PhraseTable { PhraseTable(name: "custom_phrase", schemas: schemas) }
         #expect(table(["rime_ice"]).code(for: "智能") == "zhineng")
         #expect(table(["double_pinyin_mspy", "double_pinyin_abc"]).code(for: "智能") == "ving")
+        #expect(table(["rime_frost_double_pinyin_mspy"]).code(for: "智能") == "ving")
         #expect(table(["rime_ice", "double_pinyin_abc"]).code(for: "智能") == "zhineng")
         #expect(table([]).code(for: "智能") == "zhineng")
     }
