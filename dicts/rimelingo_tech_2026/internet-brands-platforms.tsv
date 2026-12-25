@@ -1,5 +1,3 @@
-172 lines — need 160. Duplicates in pinyin column? uniq -d on column 1 (词条) shows 搭子 and 栓Q duplicated? Wait — awk -F'\t' '{print $1}' ... shows duplicates of the word itself. "搭子" appears twice? I wrote 搭子 once... Oh "搭子文化"? No I removed it. Hmm, "栓Q" appears once. Wait maybe the issue: I wrote "搭子" at line 2 and... let me check. Actually maybe duplicates come from lines where tab parsing differs. Let me grep.2:搭子	da zi	internet_slang	92
-22:栓Q	shuan q	internet_slang	78
 显眼包	xian yan bao	internet_slang	90
 搭子	da zi	internet_slang	92
 情绪价值	qing xu jia zhi	internet_slang	93
