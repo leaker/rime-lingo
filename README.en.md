@@ -132,9 +132,11 @@ Selections in read-only content (web page text, PDFs) are not supported.
 
 ### Password fields
 
-System and browser password fields allow only Latin keyboards, and on the lock screen and in system authorization dialogs RimeLingo hands every key press to the system. No candidate window appears there and no translation starts.
+On the lock screen and in system authorization dialogs RimeLingo hands every key press to the system: what you type is always English, no candidate window appears and no translation starts.
 
-Some applications draw their own password fields and only turn on the system's Secure Input; Secure Keyboard Entry in a terminal does the same. There RimeLingo works as in any other field (from 0.2.19), so switch to English before typing a password. To have the input method step aside by itself, turn on 安全输入时暂停中文 (Pause Chinese during Secure Input) on the 中英切换 page of Settings: while paused, a hint at the cursor says so once, the top of the input menu says so too, and Chinese input comes back when you leave. It is off by default because Secure Input is one state for the whole system: when a program in the background turns it on, macOS puts it down to whichever application is in front, and ordinary typing gets paused as well.
+Password fields in applications come in two cases. With an English keyboard such as ABC among your input sources, the system switches to it in a password field by itself. With RimeLingo as the only input source there is no keyboard to switch to, and Chinese may come up in a password field: switch to English before typing the password, or turn on 安全输入时暂停中文 (Pause Chinese during Secure Input) on the 中英切换 page of Settings.
+
+With that turned on, RimeLingo pauses Chinese input while macOS puts Secure Input down to the application you are in: a hint at the cursor says so once, the top of the input menu says so too, and Chinese input comes back when you leave. A terminal with Secure Keyboard Entry on counts as well. From 0.2.19 it is off by default: Secure Input is one state for the whole system, and when a program in the background turns it on, macOS puts it down to whichever application is in front, so ordinary typing gets paused as well.
 
 
 ## Configuration

@@ -56,9 +56,10 @@ ascii_state:
 
 # Secure Event Input (RimeLingo): true pauses Chinese input in the application macOS
 # puts it down to. That is whichever application was in front when any process turned
-# it on, so a program in the background can pause ordinary typing. System and browser
-# password fields, the lock screen and authorization dialogs take no Chinese input
-# either way.
+# it on, so a program in the background can pause ordinary typing. The lock screen and
+# authorization dialogs take no Chinese input either way. In the password fields of
+# applications the system switches to an enabled Latin keyboard (ABC) by itself; with
+# RimeLingo as the only input source, turn this on or switch to English there.
 secure_input:
   pause_chinese: false
 
